@@ -45,8 +45,10 @@ namespace widgets {
 // task makes it longer, and it can be up to one LVGL tick early, which the caller's margin covers. One sound waits at
 // most: the next call's sound takes its place, and the toast's going by any way — a newer toast, a press, ClearToast,
 // its dwell, its screen's deletion — drops it, so news already gone never sounds late.
+//
+// `sound` names this call's sound in place of the kind's (`sound.complete` for a Mark complete's done); kNone, the default: the kind's.
 void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by = nullptr,
-               lv_obj_t *tap_target = nullptr, uint32_t sound_delay_ms = 0);
+               lv_obj_t *tap_target = nullptr, uint32_t sound_delay_ms = 0, ToastSound sound = ToastSound::kNone);
 // `gone` is called after a press, the focus leaving the control that raised it, or the end of its dwell takes an
 // outcome away, so a screen can show again what that outcome replaced (Vibe check's wait). It is not called when a
 // screen replaces or clears a toast itself. nullptr: none.

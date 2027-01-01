@@ -53,7 +53,7 @@ lv_indev_t *s_keys = nullptr;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
 void (*s_key_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
-int s_success = 0, s_error = 0;
+int s_success = 0, s_error = 0, s_complete = 0;
 }  // namespace
 
 namespace lvgl_display {
@@ -78,6 +78,7 @@ void PlayCue(Cue cue)
 {
     s_success += cue == Cue::kSuccess;
     s_error += cue == Cue::kError;
+    s_complete += cue == Cue::kComplete;
 }
 }  // namespace lvgl_display
 
@@ -396,6 +397,8 @@ lv_obj_t *PinOf(lv_obj_t *row) { return Child(Line(row), 4); }
 lv_obj_t *TagOf(lv_obj_t *row) { return Child(Line(row), 5); }
 std::string TagWords(lv_obj_t *row) { return TextOf(Child(TagOf(row), 0)); }
 lv_obj_t *BodyOf(lv_obj_t *row) { return Child(row, 2); }
+// The line through a to-do's words, the object after them; nullptr where the row has none.
+lv_obj_t *StrikeOf(lv_obj_t *row) { return lv_obj_get_child_count(row) > 3 ? Child(row, 3) : nullptr; }
 bool Pinned(int index) { return !Hidden(PinOf(RowOf(index))); }
 bool Ticked(int index) { return lv_obj_has_state(Mark(RowOf(index)), LV_STATE_CHECKED); }
 std::string CounterWords() { return TextOf(Child(Tl().counter, 1)); }
@@ -596,7 +599,7 @@ void TestPin()
     Check(!OnCard("20261130-091500-t001")->follow_up, "the card's recording is no follow-up again");
     Check(widgets::ToastShowing() && ToastWords() == "Removed from follow-ups" && s_success == ok0 + 2, "the toast says Removed from follow-ups (" + ToastWords() + ")");
     SaveFrame("d1_removed");
-    // A done to-do that is followed up stays done: the two flags are each their own.
+    // A done to-do that is followed up stays done.
     Open(Nine());
     Choose(2, 1);
     Check(Pinned(2) && Ticked(2) && folloup::Todos().list.days[0].items[2].checked && OnCard("20261130-080200-t003")->completed, "a done to-do followed up is still done");
@@ -606,16 +609,17 @@ void TestPin()
 void TestComplete()
 {
     Open(Nine());
-    const int ok0 = s_success;
+    const int ok0 = s_success, done0 = s_complete, bad0 = s_error;
     lv_obj_t *row_before = RowOf(0);
     Choose(0, 2);  // Mark complete
     Check(RowOf(0) == row_before, "the row is the same object after Mark complete: it changed in place, nothing was rebuilt");
     Check(folloup::Todos().list.days[0].items[0].checked && Ticked(0), "Mark complete sets the to-do's done flag and ticks its box");
-    Check(OnCard("20261130-091500-t001")->completed && !OnCard("20261130-091500-t001")->follow_up_completed, "the card's to-do is done, its own flag and not Follow-ups'");
+    Check(OnCard("20261130-091500-t001")->completed && !OnCard("20261130-091500-t001")->follow_up_completed, "the card's to-do is done, and no follow-up");
     Check(!folloup::Todos().list.days[0].items[0].pinned && !Pinned(0) && std::string(folloup::Todos().list.days[0].items[0].tag) == "To-do", "the pin and the kind are as they were");
     Check(Rows() == 9 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 9" && lv_obj_get_style_opa(RowOf(0), LV_PART_MAIN) == LV_OPA_COVER,
           "a done to-do keeps its place and its count, and is never greyed");
-    Check(widgets::ToastShowing() && ToastWords() == "Marked complete" && s_success == ok0 + 1, "the toast says Marked complete, with the success sound (" + ToastWords() + ")");
+    Check(widgets::ToastShowing() && ToastWords() == "Marked complete" && s_complete == done0 + 1 && s_success == ok0 && s_error == bad0,
+          "the toast says Marked complete, with the complete sound once and no other (" + ToastWords() + ")");
     Check(lv_group_get_focused(G()) == RowOf(0) && lv_obj_has_state(RowOf(0), LV_STATE_FOCUS_KEY), "the focus and the ring stay on the to-do");
     const Box toast = Coords(widgets::ToastNow().box);
     Check(toast.H() == 64 && toast.y1 > Coords(RowOf(0)).y2 + 8, "the toast stands clear of the ringed to-do: its ring stays");
@@ -628,7 +632,8 @@ void TestComplete()
     Click(lv_group_get_obj_by_index(G(), 2));
     Check(!folloup::Todos().list.days[0].items[0].checked && !Ticked(0) && RowOf(0) == row_before, "Mark incomplete clears the flag and unticks the box, in place");
     Check(!OnCard("20261130-091500-t001")->completed, "the card's to-do is not done again");
-    Check(ToastWords() == "Marked incomplete" && s_success == ok0 + 2, "the toast says Marked incomplete (" + ToastWords() + ")");
+    Check(ToastWords() == "Marked incomplete" && s_success == ok0 + 1 && s_complete == done0 + 1 && s_error == bad0,
+          "the toast says Marked incomplete, with the success sound (" + ToastWords() + ")");
     SaveFrame("d1_incompleted");
     // The card's next listing draws the same: the writes cost no change on the glass.
     world::Poll();
@@ -709,13 +714,14 @@ void TestRefusals()
             world::write_ok = false;
         }
         const std::vector<RecordingEntry> before = world::listing;
-        const int bad0 = s_error, ok0 = s_success;
+        const int bad0 = s_error, ok0 = s_success, done0 = s_complete;
         const bool pinned = Pinned(row.index), ticked = Ticked(row.index);
         Choose(row.index, row.option);
         if (row.dialog) {
             Click(lv_group_get_obj_by_index(G(), 1));
         }
-        Check(ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0, std::string(row.frame) + ": the error toast says \"" + row.words + "\" (" + ToastWords() + ")");
+        Check(ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0 && s_complete == done0,
+              std::string(row.frame) + ": the error toast says \"" + row.words + "\" (" + ToastWords() + ")");
         Check(Rows() == 9 && Pinned(row.index) == pinned && Ticked(row.index) == ticked && folloup::Todos().list.days[0].count == 3,
               std::string(row.frame) + ": the screen and the list are as they were");
         bool same = world::listing.size() == before.size();
@@ -972,6 +978,55 @@ void TestExtremes()
     Check(TextOf(BodyOf(RowOf(1))) == "No transcript", "its end: the to-do says No transcript");
 }
 
+// A to-do has one done state (FOLLOUP_UI_PORT §5), so its words are struck in To-dos and in Follow-ups alike, ticked in either. A state line
+// ("No transcript", "Transcribing…") is never struck, and a transcript that lands on a done to-do is.
+void TestStrike()
+{
+    const auto follow_ups = [] {  // Follow-ups as it shows next, and its first row: the follow-up "Call the bank about the card limit"
+        Home();
+        world::ArchiveChanged();
+        world::Poll();
+        Settle();
+        router::PushRoute("followups");
+        Settle();
+        return widgets::TimelineRow(*folloup::followups::TimelineParts(), 0);
+    };
+    const auto to_dos = [] {
+        Home();
+        world::ArchiveChanged();
+        world::Poll();
+        Settle();
+        PushTodos();
+    };
+    const auto choose_completion = [](lv_obj_t *row) {  // Follow-ups' sheet: Open, Mark complete or Mark incomplete, Delete
+        Click(row);
+        Click(lv_group_get_obj_by_index(G(), 1));
+    };
+
+    Open(Nine());
+    Check(StrikeOf(RowOf(0)) == nullptr && StrikeOf(RowOf(2)) != nullptr, "an open to-do has no line through its words, a done one has");
+    Choose(1, 2);  // Mark complete on the follow-up
+    Check(Ticked(1) && StrikeOf(RowOf(1)) != nullptr, "Mark complete strikes the words in place");
+    lv_obj_t *row = follow_ups();
+    Check(TextOf(BodyOf(row)) == "Call the bank about..." && StrikeOf(row) != nullptr, "ticked in To-dos, its words are struck in Follow-ups");
+    choose_completion(row);
+    Check(StrikeOf(row) == nullptr, "Mark incomplete in Follow-ups clears the line");
+    to_dos();
+    Check(!Ticked(1) && StrikeOf(RowOf(1)) == nullptr, "and To-dos shows it open, with no line");
+    choose_completion(follow_ups());
+    to_dos();
+    Check(Ticked(1) && StrikeOf(RowOf(1)) != nullptr, "ticked in Follow-ups, its words are struck in To-dos");
+
+    Open(Nine());
+    Choose(3, 2);  // the audio-only one: Mark complete
+    Check(Ticked(3) && TextOf(BodyOf(RowOf(3))) == "No transcript" && StrikeOf(RowOf(3)) == nullptr, "a done to-do with no transcript is not struck");
+    TranscribeFromDetails(3);
+    Check(Ticked(3) && TextOf(BodyOf(RowOf(3))) == "Transcribing\xE2\x80\xA6" && StrikeOf(RowOf(3)) == nullptr, "nor while it is being transcribed");
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
+    Check(Ticked(3) && TextOf(BodyOf(RowOf(3))) == "Order the compost a..." && StrikeOf(RowOf(3)) != nullptr, "the transcript that lands on a done to-do is struck");
+}
+
 // The other lists: one left, long words, audio-only to-dos first, then the extremes.
 void TestOtherLists()
 {
@@ -1118,6 +1173,7 @@ void RunChecks()
     static const router::Route kDetails[] = {{"details", folloup::details::Make}, {"followups", router::NoParam<folloup::followups::Make>}};
     router::AddRoutes({kDetails, 2});
     TestTranscribing();
+    TestStrike();
     TestOtherLists();
     TestRingUnderToast();
     TestStickyTile();

@@ -99,13 +99,42 @@ inline bool Newer(const RecordingMetadata &a, const char *a_id, const RecordingM
     return std::strcmp(a_id, b_id) > 0;
 }
 
-// Archive may move it, past the newest kKeptRecordings: never an open follow-up, nor a To-do not yet done. A follow-up
-// marked done may go, as a done To-do may: Mark complete keeps `follow_up` set and sets `follow_up_completed`, so the
-// done one is told by the second (FOLLOUP_UI_PORT §5).
+// Whether it is done: the one answer the box in Follow-ups, the box in To-dos and Home's tracker give
+// (FOLLOUP_UI_PORT §5). A To-do is done by either flag, as a card may hold one ticked in one list alone; a Note or an
+// Idea only as a follow-up.
+inline bool Done(const RecordingMetadata &metadata)
+{
+    return metadata.follow_up_completed || (metadata.tag == RecordingTag::kTask && metadata.completed);
+}
+
+// Done or open again, from either list: a To-do by its own flag, and a follow-up of any kind by `follow_up_completed`,
+// with `follow_up` set, so its row stays in Follow-ups.
+inline void SetDone(RecordingMetadata &metadata, bool done)
+{
+    if (metadata.tag == RecordingTag::kTask) {
+        metadata.completed = done;
+    }
+    if (metadata.follow_up || metadata.follow_up_completed) {
+        metadata.follow_up = true;
+        metadata.follow_up_completed = done;
+    }
+}
+
+// Made a follow-up, or no longer one. A To-do stays as done as it was; a Note or an Idea starts open.
+inline void SetFollowUp(RecordingMetadata &metadata, bool follow_up)
+{
+    const bool done = metadata.tag == RecordingTag::kTask && Done(metadata);
+    metadata.follow_up = follow_up;
+    metadata.follow_up_completed = false;
+    if (metadata.tag == RecordingTag::kTask) {
+        SetDone(metadata, done);
+    }
+}
+
+// Archive may move it, past the newest kKeptRecordings: never an open follow-up, nor a To-do not yet done.
 inline bool Archivable(const RecordingMetadata &metadata)
 {
-    return !(metadata.follow_up && !metadata.follow_up_completed) &&
-           !(metadata.tag == RecordingTag::kTask && !metadata.completed);
+    return Done(metadata) || !(metadata.follow_up || metadata.tag == RecordingTag::kTask);
 }
 
 // The characters of a transcript the index keeps. A list's row shows at most 27 (a 432 px row at 15.6 px a character),
@@ -246,9 +275,9 @@ constexpr size_t kMaxTranscriptBytes = 64 * 1024;
 bool ReadTranscript(const std::string &recording_id, std::string *words);
 
 // Each rewrites one recording's metadata, then follows the index. False when the recording's `.wav` is not found or the
-// write failed.
+// write failed. Completed by SetDone, a follow-up by SetFollowUp.
 bool MarkRecordingCompleted(const std::string &recording_id, bool completed);
-bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool follow_up_completed);
+bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up);
 bool UpdateRecordingTag(const std::string &recording_id, RecordingTag tag);
 
 // Writes the clip as a new recording, its folder made if the card has none, then follows the index.

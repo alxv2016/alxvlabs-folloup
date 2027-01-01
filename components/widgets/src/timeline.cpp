@@ -31,6 +31,9 @@ constexpr int32_t kRailX = kMargin + dt::kSpacingSm;  // the rail stands `sm` in
 constexpr int32_t kRowX = kRailX + dt::kSpacingStrokeHairline + dt::kSpacingSm + dt::kSpacingSm;  // 8 px clear of the rail, and the ring's 8
 constexpr int32_t kRowW = dt::kSpacingEdge + dt::kSpacingContent - kRowX;  // to the content column's right edge
 constexpr int32_t kCounterY = kBand + dt::kSpacingStepGap;
+constexpr int32_t kBoxedX = kInset + dt::kSpacingLg + dt::kSpacingSm;  // the record line's and the words' x beside a box
+constexpr int32_t kWordsY = kInset + kHeadH + dt::kSpacingXs;          // the words, `xs` under the record line
+constexpr int32_t kStrikeH = dt::kSpacingStrokeDefault;                // the line through a ticked row's words (`timeline-strike`)
 
 struct Place {
     int kind;  // 0 a day's header, 1 a recording
@@ -46,6 +49,8 @@ struct Row {
     char *text;            // one allocation of LVGL's heap, which is PSRAM first whatever its size
                            // (APP_ARCHITECTURE §11)
     lv_obj_t *obj, *mark;  // nullptr while its page is not built
+    lv_obj_t *words;       // its words' label, nullptr while its page is not built
+    lv_obj_t *strike;      // the line through them: built only, and only while the row is ticked and the words are the person's
     void *node;            // its place in the focus group's list, for PlaceRows
     int day, index, page;  // `index` in its day
 };
@@ -304,12 +309,39 @@ void PlaceRows(State *s)
     }
 }
 
-// One recording's row at (x, y) of the sheet: the shell, the mark, the record line, the words. The mark goes back through `mark_out`, so
-// a toggle reaches it without counting children.
-lv_obj_t *MakeRow(State *s, lv_obj_t *sheet, const TimelineItem &item, int32_t y, size_t index, lv_obj_t **mark_out)
+// Draws or clears the line through a built row's words (DESIGN → Components → Timeline). A ticked row's own words carry one object,
+// `spacing.stroke.default` thick, over their ink as LVGL cut them, the three full stops included, on the middle of the font's x-height. The
+// kit draws it: LVGL's `text_decor` takes its thickness from the font, 1 px in these fonts (FOLLOUP_UI_PORT §5).
+void ShowStrike(const State *s, Row &row)
 {
+    if (s->no_checkbox || !row.item.checked || row.item.state_words) {
+        if (row.strike != nullptr) {
+            lv_obj_delete(row.strike);
+            row.strike = nullptr;
+        }
+        return;
+    }
+    if (row.strike != nullptr) {
+        return;
+    }
+    lv_obj_update_layout(row.words);  // LVGL writes the three full stops into the label's text as it lays it out
+    const lv_font_t *font = lv_obj_get_style_text_font(row.words, LV_PART_MAIN);
+    const lv_area_t ink = ui::TextInk(font, lv_label_get_text(row.words));
+    const lv_area_t x_height = ui::TextInk(font, "x");
+    const int32_t line_top = kWordsY + lv_obj_get_style_pad_top(row.words, LV_PART_MAIN);
+    row.strike = Plain(row.obj, kBoxedX + ink.x1, line_top + (x_height.y1 + x_height.y2 + 1 - kStrikeH) / 2, lv_area_get_width(&ink),
+                       kStrikeH);
+    lv_obj_set_style_bg_color(row.strike, ui::Level(dt::kColorTextPrimary), 0);
+    lv_obj_set_style_bg_opa(row.strike, LV_OPA_COVER, 0);
+}
+
+// One recording's row at (x, y) of the sheet: the shell, the mark, the record line, the words and their line. Its parts go into `built`, so a
+// toggle reaches them without counting children.
+void MakeRow(State *s, lv_obj_t *sheet, Row &built, int32_t y, size_t index)
+{
+    const TimelineItem &item = built.item;
     // The record line after the mark and `sm`, to the row's inset on the right; with no mark it starts at the inset.
-    const int32_t hx = s->no_checkbox ? kInset : kInset + dt::kSpacingLg + dt::kSpacingSm;
+    const int32_t hx = s->no_checkbox ? kInset : kBoxedX;
     const int32_t line_w = kRowW - kInset - hx;
     lv_obj_t *row = MakeListRowShell(sheet, kRowW, s->row_h, dt::kRoundedMd, OnRowClicked, s);
     lv_obj_set_pos(row, kRowX, y);
@@ -322,7 +354,8 @@ lv_obj_t *MakeRow(State *s, lv_obj_t *sheet, const TimelineItem &item, int32_t y
         mark = MakeCheckMark(row, item.checked);
         lv_obj_set_pos(mark, kInset, (2 * kInset + RecordLineDigitsCentre2() - dt::kSpacingLg) / 2);
     }
-    *mark_out = mark;
+    built.obj = row;
+    built.mark = mark;
     const RecordLine line = MakeRecordLine(row, line_w, RecordLineLook::kRow);
     lv_obj_set_pos(line.root, hx, kInset);
     SetRecordLine(line, {item.audio_only, item.time, item.duration, item.tag, item.pinned});
@@ -335,8 +368,9 @@ lv_obj_t *MakeRow(State *s, lv_obj_t *sheet, const TimelineItem &item, int32_t y
     lv_label_set_long_mode(words, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_width(words, line_w);
     ui::FitLineBox(words, ui::Type::kCaption);
-    lv_obj_set_pos(words, hx, kInset + kHeadH + dt::kSpacingXs);
-    return row;
+    lv_obj_set_pos(words, hx, kWordsY);
+    built.words = words;
+    ShowStrike(s, built);
 }
 
 }  // namespace
@@ -438,7 +472,7 @@ void Keep(State *s, const std::vector<Place> &places, const TimelineDay *days, i
             s->heads.push_back({label, nullptr, nullptr, nullptr, p.page, p.y, static_cast<int>(s->rows.size()), 0,
                                 p.continued, p.day != last_day});
         } else {
-            Row row{days[p.day].items[p.item], nullptr, nullptr, nullptr, nullptr, p.day, p.item, p.page};
+            Row row{days[p.day].items[p.item], nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, p.day, p.item, p.page};
             row.text = CopyStrings(row.item);
             s->rows.push_back(row);
             ++s->heads.back().count;
@@ -478,7 +512,7 @@ void Unbuild(State *s, Head &head)
     for (int i = head.first; i < head.first + head.count; ++i) {
         lv_group_remove_obj(s->rows[i].obj);
         lv_obj_delete(s->rows[i].obj);
-        s->rows[i].obj = s->rows[i].mark = nullptr;
+        s->rows[i].obj = s->rows[i].mark = s->rows[i].words = s->rows[i].strike = nullptr;
     }
     for (lv_obj_t **part : {&head.tag, &head.word, &head.rail}) {
         if (*part != nullptr) {
@@ -501,8 +535,7 @@ void Build(State *s, Head &head)
     }
     int32_t row_y = y + kHeadH + dt::kSpacingStepGap + kRowOff;
     for (int i = head.first; i < head.first + head.count; ++i, row_y += s->pitch) {
-        Row &row = s->rows[i];
-        row.obj = MakeRow(s, s->sheet, row.item, row_y, static_cast<size_t>(i), &row.mark);
+        MakeRow(s, s->sheet, s->rows[i], row_y, static_cast<size_t>(i));
     }
 }
 
@@ -588,8 +621,9 @@ void SetTimelineChecked(const Timeline &timeline, int index, bool checked)
         return;
     }
     s->rows[index].item.checked = checked;  // a row whose page is not built draws it when it is
-    if (s->rows[index].mark != nullptr) {
+    if (s->rows[index].obj != nullptr) {
         SetCheckMark(s->rows[index].mark, checked);
+        ShowStrike(s, s->rows[index]);
     }
     UpdateCounter(s);
 }

@@ -57,7 +57,7 @@ void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 lv_indev_t *s_touch = nullptr;  // the panel, as LVGL reads it: for the taps that must reach a control, or not
 lv_point_t s_point = {0, 0};
 bool s_finger = false;
-int s_success = 0, s_error = 0;
+int s_success = 0, s_error = 0, s_complete = 0;
 }  // namespace
 
 namespace lvgl_display {
@@ -82,6 +82,7 @@ void PlayCue(Cue cue)
 {
     s_success += cue == Cue::kSuccess;
     s_error += cue == Cue::kError;
+    s_complete += cue == Cue::kComplete;
 }
 }  // namespace lvgl_display
 
@@ -405,6 +406,11 @@ void TestLife()
     Show(widgets::ToastKind::kDone, "Transcript saved", foot);
     const Box done = Coords(widgets::ToastNow().box);
     Check(wait.x1 == done.x1 && wait.y1 == done.y1 && wait.x2 == done.x2 && wait.y2 == done.y2, "the outcome stands in the wait's place");
+    // A done whose sound the caller names, a Mark complete's, sounds that one in place of success.
+    s_success = s_error = s_complete = 0;
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kDone, "Marked complete", foot, nullptr, nullptr, 0, widgets::ToastSound::kComplete);
+    Settle();
+    Check(s_complete == 1 && s_success == 0 && s_error == 0, "a named sound plays once, and the kind's does not");
     // A screen's change takes it with it: Summary's tests push and pop the screens (summary_lvgl_test.cpp).
     widgets::ClearToast();
     Settle();

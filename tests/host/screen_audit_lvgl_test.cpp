@@ -1796,8 +1796,8 @@ void StickyWorld()
     });
 }
 
-// Vibe check: nine ideas when the session begins; three are followed up on the screen (VibeAfterThree), and six of nine
-// stand, the reading corner on show. The deck picks the idea on show at random (esp_random, a counter on the host), so the
+// Vibe check: nine ideas when the session begins; three are followed up on the screen (VibeAfterThree), and six are
+// left, the reading corner on show. The deck picks the idea on show at random (esp_random, a counter on the host), so the
 // order below puts the reading corner where the picks leave it.
 void VibeWorld()
 {

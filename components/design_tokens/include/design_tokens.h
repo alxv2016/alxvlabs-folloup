@@ -254,6 +254,10 @@ inline constexpr SoundNote kSoundError[] = {
     {SoundWave::kPulse50, 2794, 2093, 200, 255}};
 // sound.success: only once the action succeeded — a rise of a fourth (G7, C8).
 inline constexpr SoundNote kSoundSuccess[] = {{SoundWave::kPulse25, 3136, 0, 80, 255}, {SoundWave::kPulse25, 4186, 0, 180, 255}};
+// sound.complete: a Mark complete took — "ta-ta-taa", two short G7s and a long C8 (the person's B, 2026-12-31, of three they heard).
+inline constexpr SoundNote kSoundComplete[] = {
+    {SoundWave::kPulse25, 3136, 0, 60, 255}, {SoundWave::kPulse25, 0, 0, 30, 0}, {SoundWave::kPulse25, 3136, 0, 60, 255},
+    {SoundWave::kPulse25, 0, 0, 30, 0}, {SoundWave::kPulse25, 4186, 0, 300, 255}};
 // sound.recording-start: BYTE-90's nudge moved up — a bip and a higher bip a fifth up (A7, E8).
 inline constexpr SoundNote kSoundRecordingStart[] = {
     {SoundWave::kPulse25, 3520, 0, 70, 255}, {SoundWave::kPulse25, 0, 0, 45, 0}, {SoundWave::kPulse25, 5274, 0, 120, 255}};

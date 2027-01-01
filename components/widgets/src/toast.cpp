@@ -228,6 +228,8 @@ void Play(ToastSound sound)
         lvgl_display::PlayCue(lvgl_display::Cue::kSuccess);
     } else if (sound == ToastSound::kError) {
         lvgl_display::PlayCue(lvgl_display::Cue::kError);
+    } else if (sound == ToastSound::kComplete) {
+        lvgl_display::PlayCue(lvgl_display::Cue::kComplete);
     }
 }
 
@@ -407,7 +409,7 @@ void Build(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_t
 }  // namespace
 
 void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_top, lv_obj_t *raised_by,
-               lv_obj_t *tap_target, uint32_t sound_delay_ms)
+               lv_obj_t *tap_target, uint32_t sound_delay_ms, ToastSound sound)
 {
     if (screen == nullptr) {
         return;
@@ -421,7 +423,7 @@ void ShowToast(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowe
         Remove();  // another screen's toast, still alive until the router deletes that screen: this screen's own is new
         s_state.Gone();
     }
-    const ToastStep step = s_state.Show(kind, words);
+    const ToastStep step = s_state.Show(kind, words, sound);
     if (step.draw == ToastDraw::kNothing) {
         if (s_state.Showing()) {
             Cue(step.sound, sound_delay_ms);

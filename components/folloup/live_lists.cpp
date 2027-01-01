@@ -119,8 +119,7 @@ void List::Build(bool card, const std::vector<archive::RecordingEntry> &entries,
         const bool transcript = metadata.has_transcript && !words.empty();
         item.words = transcript ? words : std::string();
         item.audio_only = !transcript;
-        item.checked = kind == Kind::kFollowups ? metadata.follow_up_completed
-                                                : (kind == Kind::kTodos && metadata.completed);
+        item.checked = (kind == Kind::kFollowups || kind == Kind::kTodos) && archive::Done(metadata);
         item.pinned = metadata.follow_up;
         day->items.push_back(std::move(item));
     }
@@ -191,6 +190,18 @@ const char *List::TagOf(const char *id) const
         }
     }
     return nullptr;
+}
+
+bool List::Pinned(const char *id) const
+{
+    for (const Day &day : days_) {
+        for (const Item &item : day.items) {
+            if (item.id == id) {
+                return item.pinned;
+            }
+        }
+    }
+    return false;
 }
 
 bool List::SetChecked(const char *id, bool checked)
@@ -335,7 +346,7 @@ void StickyList::Build(const FollowupsData &followups)
         for (int i = 0; i < day.count; ++i) {
             const FollowupItem &row = day.items[i];
             // The old's filter, `follow_up` (the pin): the list also holds rows with only `follow_up_completed`,
-            // ones the old completed. And not `follow_up_completed` (the box), which Mark complete sets here.
+            // ones the old completed. And not done (the box), whichever list marked it.
             if (!row.pinned || row.checked) {
                 continue;
             }
@@ -388,18 +399,18 @@ IdeaWords IdeaWordsOf(FollowupBody body)
 
 IdeaDeck::IdeaDeck()
 {
-    Link({}, nullptr, true);
+    Link({}, nullptr);
 }
 
 void IdeaDeck::Begin(const FollowupsData &ideas, Random random)
 {
     whole_id_.clear();  // a session reads the card again: its words may have changed since the last
-    Link(ideas, random, true);
+    Link(ideas, random);
 }
 
 void IdeaDeck::Follow(const FollowupsData &ideas, Random random)
 {
-    Link(ideas, random, false);
+    Link(ideas, random);
 }
 
 bool IdeaDeck::Another(Random random)
@@ -460,11 +471,10 @@ int IdeaDeck::IndexOfShown() const
     return -1;
 }
 
-// The old's `LoadIdeas`: the deck read again, the session's count set at its start or grown, the idea on show kept
-// while it is there, and an empty deck ending the session (`ResetSessionIfEmpty`). The deck's own view keeps Wi-Fi
-// and Gemini off and no transcription running: the model's `Ideas()` lays the live link and request over it
-// (FOLLOUP_UI_PORT §19, Transcribe).
-void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
+// The old's `LoadIdeas`: the deck read again, the idea on show kept while it is there, and none on show in an empty
+// deck. The deck's own view keeps Wi-Fi and Gemini off and no transcription running: the model's `Ideas()` lays the
+// live link and request over it (FOLLOUP_UI_PORT §19, Transcribe).
+void IdeaDeck::Link(const FollowupsData &ideas, Random random)
 {
     items_.clear();
     whole_at_ = -1;  // the items are the list's again
@@ -476,23 +486,15 @@ void IdeaDeck::Link(const FollowupsData &ideas, Random random, bool begin)
         }
     }
     const int count = static_cast<int>(items_.size());
-    if (begin || count > initial_) {
-        initial_ = count;
-    }
     int shown = IndexOfShown();
     if (shown < 0) {
-        Pick(random, false);
+        Pick(random, false);  // with no idea it leaves none on show
         shown = IndexOfShown();
-    }
-    if (count == 0) {
-        shown_.clear();
-        initial_ = 0;
     }
     view_ = {.card = ideas.card,
              .items = items_.data(),
              .count = count,
              .shown = shown,
-             .initial = initial_,
              .wifi = false,
              .gemini = false,
              .transcribe = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false},

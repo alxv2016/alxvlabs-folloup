@@ -428,20 +428,30 @@ void TestMarks(const std::string &note_id, const std::string &task_id, const std
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 0), "the done count follows the mark");
     Check(!s_events.empty() && s_events.back().completed_todo_count == 1, "the handler hears the to-do done");
 
-    Check(archive::MarkRecordingFollowUp(note_id, true, false), "a Note is made a follow-up");
+    Check(archive::MarkRecordingFollowUp(note_id, true), "a Note is made a follow-up");
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "the follow-up count follows the mark");
     Check(s_events.back().follow_up_recording_count == 1, "the handler hears the follow-up");
-    // A completed follow-up stays a row of Follow-ups, so it is still counted, whichever of the flags is set: the old's
-    // complete cleared `follow_up`, the port's keeps it (FOLLOUP_UI_PORT §5).
-    Check(archive::MarkRecordingFollowUp(note_id, false, true), "a follow-up is completed as the old did");
-    Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "a completed follow-up is still counted");
-    Check(archive::MarkRecordingFollowUp(note_id, true, false), "and made open again");
+    // A completed follow-up stays a row of Follow-ups, so it is still counted; a Note's is no To-do done
+    // (FOLLOUP_UI_PORT §5).
+    Check(archive::MarkRecordingCompleted(note_id, true), "a Note's follow-up is completed");
+    Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "still counted in Follow-ups, and not as a to-do done");
+    Check(archive::MarkRecordingCompleted(note_id, false), "and made open again");
 
     Check(archive::MarkRecordingCompleted(task_id, false), "a To-do is marked open again");
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 0, 1), "the to-do is open again");
 
+    // A To-do that is a follow-up has one done state: marked done it counts in the tracker, and the pin coming or going
+    // leaves it as it is (FOLLOUP_UI_PORT §5).
+    Check(archive::MarkRecordingFollowUp(task_id, true) && archive::MarkRecordingCompleted(task_id, true),
+          "a To-do is made a follow-up and marked done");
+    Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 2), "the tracker counts it done, and Follow-ups still has it");
+    Check(archive::MarkRecordingFollowUp(task_id, false), "its follow-up is removed");
+    Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "it is a to-do done all the same");
+    Check(archive::MarkRecordingCompleted(task_id, false), "and it is open again");
+    Check(Counts(archive::GetSnapshot(), 3, 2, 1, 0, 1), "the tracker goes back");
+
     Check(!archive::MarkRecordingCompleted("rec_missing", true), "a mark on a recording not on the card fails");
-    Check(!archive::MarkRecordingFollowUp("", true, false), "a mark with no id fails");
+    Check(!archive::MarkRecordingFollowUp("", true), "a mark with no id fails");
 
     // A tag changed in place: the Idea stays in recordings/ and is counted as a To-do.
     Check(archive::UpdateRecordingTag(idea_id, archive::RecordingTag::kTask), "an Idea is made a To-do");
@@ -635,7 +645,7 @@ void TestIndex()
     one_run(task.success, "a To-do saved into the index");
     one_run(archive::SaveTranscript(note.recording_id, "Sketch the case in Fusion").transcript_saved,
             "a transcript saved into the index");
-    one_run(archive::MarkRecordingFollowUp(note.recording_id, true, false), "a follow-up marked in the index");
+    one_run(archive::MarkRecordingFollowUp(note.recording_id, true), "a follow-up marked in the index");
     one_run(archive::MarkRecordingCompleted(task.recording_id, true), "a To-do done in the index");
     one_run(archive::UpdateRecordingTag(note.recording_id, archive::RecordingTag::kIdea), "a retag in the index");
     const archive::SaveResult gone = Save(archive::RecordingTag::kNote);
@@ -785,7 +795,7 @@ void TestCheckOvertaken(const std::string &note_id)
 
     // The card fails between the check's two holds: the index is as it was, and what it would have read still is due.
     s_card_fails = true;
-    (void)archive::MarkRecordingFollowUp(saved, true, false);
+    (void)archive::MarkRecordingFollowUp(saved, true);
     s_card_fails = false;
     s_mid_listing = [] { s_card_fails = true; };
     Check(!archive::CheckCard() && !archive::IndexStands(), "a card that fails the second hold fails the check");
@@ -803,7 +813,7 @@ void TestCheckRereadOvertaken()
     WriteAll(fs::path(s_mount) / "recordings" / (saved + ".txt"), "words from a computer");
     archive::InvalidateIndex();
     s_mid_listing = [&] {
-        s_mid_listing = [&] { (void)archive::MarkRecordingFollowUp(saved, true, false); };
+        s_mid_listing = [&] { (void)archive::MarkRecordingFollowUp(saved, true); };
     };
     Check(HoldsToList("a mark as its recording is read again") == 3 &&
               archive::GetSnapshot().follow_up_recording_count == marked + 1,
@@ -1104,9 +1114,10 @@ ArchiveCard TestArchiveAtHundred()
     card.note = Save(archive::RecordingTag::kNote).recording_id;
     card.done_todo = Save(archive::RecordingTag::kTask).recording_id;
     const std::string done_follow_up = Save(archive::RecordingTag::kNote).recording_id;
-    Check(archive::MarkRecordingFollowUp(card.follow_up, true, false) &&
+    Check(archive::MarkRecordingFollowUp(card.follow_up, true) &&
               archive::MarkRecordingCompleted(card.done_todo, true) &&
-              archive::MarkRecordingFollowUp(done_follow_up, true, true),
+              archive::MarkRecordingFollowUp(done_follow_up, true) &&
+              archive::MarkRecordingCompleted(done_follow_up, true),
           "the oldest marked a follow-up, done, and a follow-up done");
     card.kept = static_cast<int>(archive::kKeptRecordings);
     while (archive::GetSnapshot().recording_count < card.kept) {
@@ -1313,6 +1324,27 @@ void TestArchive()
                   {.tag = archive::RecordingTag::kNote, .follow_up = true, .follow_up_completed = true}) &&
               archive::Archivable({.tag = archive::RecordingTag::kNote}),
           "it may move a done To-do, a done follow-up, a Note and an Idea");
+    // A To-do done in one list alone, as a card may hold it, is done; the next mark brings both flags in step.
+    for (const bool by_follow_up : {false, true}) {
+        archive::RecordingMetadata todo = {.tag = archive::RecordingTag::kTask, .completed = !by_follow_up,
+                                           .follow_up = true, .follow_up_completed = by_follow_up};
+        Check(archive::Done(todo) && archive::Archivable(todo), "done by either flag");
+        archive::SetFollowUp(todo, true);
+        Check(todo.completed && todo.follow_up && todo.follow_up_completed, "pinned again, still done, by both flags");
+        archive::SetDone(todo, false);
+        Check(!archive::Done(todo) && !todo.completed && todo.follow_up, "open again, by both flags, still a follow-up");
+    }
+    // A follow-up the old firmware completed has `follow_up` cleared: opened again, it is an open follow-up.
+    for (const archive::RecordingTag tag : {archive::RecordingTag::kNote, archive::RecordingTag::kTask}) {
+        archive::RecordingMetadata old = {.tag = tag, .follow_up_completed = true};
+        archive::SetDone(old, false);
+        Check(!archive::Done(old) && old.follow_up, "a follow-up the old completed opens again, still a follow-up");
+    }
+    archive::RecordingMetadata note = {.tag = archive::RecordingTag::kNote, .completed = true, .follow_up = true};
+    Check(!archive::Done(note), "a Note is done only as a follow-up");
+    archive::SetDone(note, true);
+    archive::SetFollowUp(note, true);
+    Check(!archive::Done(note) && note.follow_up, "a Note followed up again starts open");
 
     const OwnCard own("archive_older");
     if (!own.made()) {
@@ -1445,7 +1477,7 @@ void TestCacheFallsBack(const std::vector<std::string> &ids, const std::string &
           "and the check reads the change from the card");
 
     // The cache task meets a flash that refuses: it ends, and the change stays due for the power-off's flush.
-    Check(archive::MarkRecordingFollowUp(ids[0], true, false), "a change the flash will refuse");
+    Check(archive::MarkRecordingFollowUp(ids[0], true), "a change the flash will refuse");
     host_stub::g_now_us += 4000000;  // past the quiet time
     s_flash_budget = 100;
     s_cache_task(nullptr);
@@ -1453,7 +1485,7 @@ void TestCacheFallsBack(const std::vector<std::string> &ids, const std::string &
     Check(archive::FlushCache() && CopyLists(ids[0], "|follow"), "the flush after it writes what the task could not");
 
     // Pulled before its change was written: the copy is still its card's, and holds the change when it is back.
-    Check(archive::CheckCard() && archive::MarkRecordingFollowUp(ids[4], true, false), "a change, then the card pulled");
+    Check(archive::CheckCard() && archive::MarkRecordingFollowUp(ids[4], true), "a change, then the card pulled");
     s_card_out = true;
     const bool written = archive::FlushCache();
     s_card_out = false;
@@ -1516,20 +1548,20 @@ void TestCacheNewRecording()
     Check(archive::CheckCard() && Listed(first), "so the power cut just after it leaves it listed");
     (void)RunCacheTask();
 
-    Check(archive::MarkRecordingFollowUp(first, true, false), "a mark");
+    Check(archive::MarkRecordingFollowUp(first, true), "a mark");
     const int64_t quiet = RunCacheTask();
     Check(quiet >= 3000 && quiet < 3500 && CopyLists(first, "|follow"),
           "waits for 3 s of quiet: " + std::to_string(quiet) + " ms");
 
     std::string second;
-    Check(archive::MarkRecordingFollowUp(first, false, false), "another mark, and a save as the task waits");
+    Check(archive::MarkRecordingFollowUp(first, false), "another mark, and a save as the task waits");
     s_mid_quiet = [&] { second = Save(archive::RecordingTag::kTask).recording_id; };
     const int64_t cut_short = RunCacheTask();
     Check(cut_short <= 101 && CopyLists(second), "cuts the wait short: " + std::to_string(cut_short) + " ms");
 
     // Saved under a mount not checked yet, and an older mark written before that check: the check adds the recording,
     // and its copy waits no longer than a save's.
-    Check(archive::CheckCard() && archive::MarkRecordingFollowUp(first, true, false), "a mark, then a remount");
+    Check(archive::CheckCard() && archive::MarkRecordingFollowUp(first, true), "a mark, then a remount");
     ++s_mount_generation;
     const std::string third = Save(archive::RecordingTag::kNote).recording_id;
     Check(RunCacheTask() > 1000, "the mark's copy waits for what is left of its quiet, the recording not in it");
@@ -2179,7 +2211,7 @@ void TestScanOvertaken(const std::vector<std::string> &ids)
 
     // A mark during a scan that stops is that scan's alone: the next takes the file as the card then has it.
     end = ScanWithLast([&] {
-        (void)archive::MarkRecordingFollowUp(ids[8], true, false);
+        (void)archive::MarkRecordingFollowUp(ids[8], true);
         (void)archive::StopScan();
     });
     std::string json = ReadAll(OnCard(ids[8], ".json"));
@@ -2273,7 +2305,7 @@ void TestScanKeepsWrites(const std::vector<std::string> &ids, int count)
             marked = true;
             for (const std::string &id : ids) {
                 if (id != ids[2]) {  // its `.json` is gone: a mark that fails asks for a check, which ends the scan
-                    (void)archive::MarkRecordingFollowUp(id, true, false);
+                    (void)archive::MarkRecordingFollowUp(id, true);
                 }
             }
         }

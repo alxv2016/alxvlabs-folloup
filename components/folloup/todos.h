@@ -1,6 +1,6 @@
 // To-dos: every recording of the kind To-do, grouped by day, newest first, with the status bar, a title and the global footer — the earlier firmware's To-dos page on the kit's
 // timeline, with its box, over the model (FOLLOUP_UI_PORT §3, §12). A to-do's actions are Open, Follow up or Remove follow-up (the pin, kind kept), Mark complete or Mark
-// incomplete (the to-do's own done flag, which Follow-ups' completion is not) and Delete, which asks first; each tells its outcome as the kit's Toast.
+// incomplete (the one done state, which Follow-ups shows and sets too) and Delete, which asks first; each tells its outcome as the kit's Toast.
 
 #pragma once
 

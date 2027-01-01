@@ -6,6 +6,7 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "lvgl_display.h"
 #include "router/router.h"
 #include "timeline_page.h"
 #include "ui.h"
@@ -72,12 +73,16 @@ const FollowupItem *Find(const char *id)
 // the box stays as it was and an error toast says why: the words of the option that was picked when the recording is gone from the model, as To-dos' are, and the card-gone
 // sentence To-dos says. A recording gone from the list since the sheet opened is still asked of the model, which knows whether the card went with it (kNoCard) or not
 // (kFailed). The box is found by the recording, not by where it stood, since the list may have been read again under the sheet.
+// A Mark complete the model takes sounds `sound.complete` as the box is ticked, with no toast; a Mark incomplete is silent (DESIGN → Motion → Sound).
 void ToggleCompleted()
 {
     const FollowupItem *item = Find(s.acting.c_str());
     const bool want = item != nullptr ? !item->checked : !s.acting_checked;
     if (AnswerWrite(s.root, SetFollowupCompleted(s.acting.c_str(), want), want ? words::kCompleteFailed : words::kIncompleteFailed, words::kNothingChanged)) {
         widgets::SetTimelineChecked(s.timeline, RowOf(Followups(), s.acting), want);
+        if (want) {
+            lvgl_display::PlayCue(lvgl_display::Cue::kComplete);
+        }
     }
 }
 

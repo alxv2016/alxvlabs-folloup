@@ -51,7 +51,7 @@ uint32_t s_key = 0;       // the button Press holds down
 bool s_key_down = false;
 lv_group_t *s_bound = nullptr;
 uint32_t s_ms = 0;
-int s_success = 0, s_error = 0;  // the sounds the screen asked for
+int s_success = 0, s_error = 0, s_complete = 0;  // the sounds the screen asked for
 }  // namespace
 
 namespace lvgl_display {
@@ -76,6 +76,7 @@ void PlayCue(Cue cue)
 {
     s_success += cue == Cue::kSuccess;
     s_error += cue == Cue::kError;
+    s_complete += cue == Cue::kComplete;
 }
 }  // namespace lvgl_display
 
@@ -359,8 +360,33 @@ lv_obj_t *Line(lv_obj_t *row) { return Child(row, 1); }
 lv_obj_t *TimeOf(lv_obj_t *row) { return Child(Line(row), 1); }
 lv_obj_t *TagOf(lv_obj_t *row) { return Child(Line(row), 5); }
 lv_obj_t *BodyOf(lv_obj_t *row) { return Child(row, 2); }
+// The line through a boxed row's words, the object after them; nullptr where the row has none.
+lv_obj_t *StrikeOf(lv_obj_t *row) { return lv_obj_get_child_count(row) > 3 ? Child(row, 3) : nullptr; }
 
 std::string CounterWords() { return TextOf(Child(Tl().counter, 1)); }
+
+// The row's words struck (DESIGN → Components → Timeline): one object, 3 px, no touch of its own, from the words' left edge (the row's x 40)
+// for `width` px, its rows 59..61 of the row, on the middle of the x-height.
+bool Struck(lv_obj_t *row, int width)
+{
+    lv_obj_t *line = StrikeOf(row);
+    if (line == nullptr || lv_obj_get_child_count(row) != 4) {
+        return false;
+    }
+    const Box r = Coords(row), l = Coords(line);
+    return l.x1 == r.x1 + 40 && l.W() == width && l.y1 == r.y1 + 59 && l.H() == 3 && !lv_obj_has_flag(line, LV_OBJ_FLAG_CLICKABLE);
+}
+
+// The screen as LVGL renders it now, one byte a pixel.
+std::vector<uint8_t> Frame()
+{
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+    return std::vector<uint8_t>(s_l8, s_l8 + sizeof s_l8);
+}
+
+bool InBox(const Box &b, int x, int y) { return x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2; }
+bool SameBox(const Box &a, const Box &b) { return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2; }
 
 // The row, across every day, of the recording `id`; -1 when the list has none.
 int IndexOf(const char *id)
@@ -597,12 +623,15 @@ void TestActions()
     Check(Coords(box).y1 == 392, "the sheet's top stands at 392 (" + N(Coords(box).y1) + ")");
     // Mark complete: the sheet closes, the box is ticked, the row keeps its place and the focus.
     lv_obj_t *row_before = RowOf(0);
+    const int success0 = s_success, error0 = s_error, complete0 = s_complete;
     Click(lv_group_get_obj_by_index(g, 1));
+    Check(s_complete == complete0 + 1 && s_success == success0 && s_error == error0, "Mark complete sounds sound.complete once, and no other");
     Check(RowOf(0) == row_before, "the row is the same object after Mark complete: it changed in place, nothing was rebuilt");
     Check(!widgets::SelectSheetOpen(), "choosing an option closes the sheet");
     Check(folloup::Followups().days[0].items[0].checked, "Mark complete sets the recording's completed flag");
     Check(widgets::TimelineRows(Tl()) == 12, "a completed follow-up stays in the list");
     Check(lv_obj_has_state(Mark(RowOf(0)), LV_STATE_CHECKED), "and its box is ticked");
+    Check(StrikeOf(RowOf(0)) != nullptr, "and its words are struck");
     Check(lv_group_get_focused(lvgl_display::Group()) == RowOf(0), "focus is back on the row");
     Check(Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 12", "nothing moved and the counter still counts it");
     // On a completed recording the second option reads Mark incomplete and puts it back.
@@ -611,6 +640,8 @@ void TestActions()
     Check(option_words(1) == "Mark incomplete", "on a completed follow-up the second option reads Mark incomplete (" + option_words(1) + ")");
     Click(lv_group_get_obj_by_index(g, 1));
     Check(!folloup::Followups().days[0].items[0].checked && !lv_obj_has_state(Mark(RowOf(0)), LV_STATE_CHECKED), "Mark incomplete unticks it");
+    Check(s_complete == complete0 + 1 && s_success == success0 && s_error == error0, "Mark incomplete sounds no word: no toast, and no celebration");
+    Check(StrikeOf(RowOf(0)) == nullptr, "and clears the line through its words");
     // Cancel closes with nothing changed.
     Click(RowOf(1));
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 3));
@@ -656,7 +687,7 @@ void TestRefusedWrites()
         } else {
             world::mounted = false;
         }
-        const int bad0 = s_error, ok0 = s_success;
+        const int bad0 = s_error, ok0 = s_success, done0 = s_complete;
         const bool ticked = lv_obj_has_state(Mark(RowOf(row.index)), LV_STATE_CHECKED);
         const std::string id = folloup::Followups().days[row.index < 4 ? 0 : 1].items[row.index < 4 ? row.index : row.index - 3].recording_id;
         Ring(row.index);
@@ -667,7 +698,7 @@ void TestRefusedWrites()
             Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
         }
         Check(!widgets::SelectSheetOpen() && !widgets::DialogOpen(), std::string(row.frame) + ": the sheet and the dialog have closed");
-        Check(widgets::ToastShowing() && ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0,
+        Check(widgets::ToastShowing() && ToastWords() == row.words && s_error == bad0 + 1 && s_success == ok0 && s_complete == done0,
               std::string(row.frame) + ": the error toast says \"" + row.words + "\", with the error sound once (" + ToastWords() + ")");
         Check(widgets::TimelineRows(Tl()) == 12 && folloup::Followups().day_count == 4 && folloup::Followups().days[0].count == 3 &&
                   lv_obj_has_state(Mark(RowOf(row.index)), LV_STATE_CHECKED) == ticked && CounterWords() == N(row.index + 1) + " of 12",
@@ -690,7 +721,7 @@ void TestRefusedGone()
 {
     for (const bool done : {false, true}) {
         Open(Card::kPopulated);
-        const int bad0 = s_error, ok0 = s_success;
+        const int bad0 = s_error, ok0 = s_success, done0 = s_complete;
         const int index = done ? 2 : 0;  // the card's third is completed
         Ring(index);
         Click(RowOf(index));
@@ -700,7 +731,7 @@ void TestRefusedGone()
               "the card listed again under the sheet: nothing drawn, the rows it was opened on stand");
         Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
         const std::string want = done ? "Couldn\xE2\x80\x99t mark incomplete. Try again." : "Couldn\xE2\x80\x99t mark complete. Try again.";
-        Check(widgets::ToastShowing() && ToastWords() == want && s_error == bad0 + 1 && s_success == ok0,
+        Check(widgets::ToastShowing() && ToastWords() == want && s_error == bad0 + 1 && s_success == ok0 && s_complete == done0,
               std::string(done ? "Mark incomplete" : "Mark complete") + " on a recording the card no longer has: the option's error (" + ToastWords() + ")");
         Check(widgets::TimelineRows(Tl()) == 11 && IndexOf(id.c_str()) < 0 && folloup::Followups().days[0].count == 2,
               "the sheet closed, the page shows the list as the card has it: eleven rows, the recording gone (" +
@@ -708,15 +739,16 @@ void TestRefusedGone()
     }
 }
 
-// A write that goes through tells nothing: the toast stays out and no sound plays (the page's own change is the answer).
+// A write that goes through shows no toast: the page's own change is the answer, and a Mark complete sounds sound.complete with it.
 void TestTakenWriteTellsNothing()
 {
     Open(Card::kPopulated);
-    const int bad0 = s_error, ok0 = s_success;
+    const int bad0 = s_error, ok0 = s_success, done0 = s_complete;
     Ring(0);
     Click(RowOf(0));
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
-    Check(!widgets::ToastShowing() && s_error == bad0 && s_success == ok0, "a Mark complete the model takes tells no news and sounds nothing");
+    Check(!widgets::ToastShowing() && s_error == bad0 && s_success == ok0 && s_complete == done0 + 1,
+          "a Mark complete the model takes shows no toast and sounds sound.complete alone");
     Open(Card::kPopulated);
 }
 
@@ -965,6 +997,7 @@ void TestWindowBuilt(Long &l, const std::string &at)
     widgets::SetTimelineChecked(l.t, 250, true);
     widgets::SetTimelineChecked(l.t, 3, true);
     Check(lv_obj_has_state(Mark(widgets::TimelineRow(l.t, 3)), LV_STATE_CHECKED), at + "a built row is ticked at once");
+    Check(StrikeOf(widgets::TimelineRow(l.t, 3)) != nullptr, at + "and struck at once");
 }
 
 // DOWN through every recording: the ring on each in turn, a page at a time, never more than five pages built, and
@@ -992,7 +1025,8 @@ void TestWindowKeys(Long &l, const std::string &at)
         last_page = page;
         most = std::max(most, BuiltOf(l.t));
         if (i == 250) {
-            ticked = lv_obj_has_state(Mark(widgets::TimelineRow(l.t, i)), LV_STATE_CHECKED);
+            ticked = lv_obj_has_state(Mark(widgets::TimelineRow(l.t, i)), LV_STATE_CHECKED) &&
+                     StrikeOf(widgets::TimelineRow(l.t, i)) != nullptr;
         }
     }
     Check(bad < 0, at + "DOWN reaches every recording in turn, ringed, with its words and its count (first wrong: " +
@@ -1000,7 +1034,7 @@ void TestWindowKeys(Long &l, const std::string &at)
     Check(pages_step && last_page == pages - 1, at + "one page at a time, to the last");
     Check(ordered, at + "the walk is in order on every page");
     Check(most <= 5 * 5, at + "never more than five pages of rows are built (" + N(most) + ")");
-    Check(ticked, at + "a box ticked before its row was built is ticked when its page is");
+    Check(ticked, at + "a box ticked before its row was built is ticked and struck when its page is");
 }
 
 // From the last recording: the footer, the wrap both ways, then UP through every recording, recording 251's tick
@@ -1034,11 +1068,12 @@ void TestWindowWrap(Long &l, int before, const std::string &at)
         if (!On(l, i)) {
             bad = i;
         } else if (i == 250) {
-            ticked = lv_obj_has_state(Mark(widgets::TimelineRow(l.t, i)), LV_STATE_CHECKED);
+            ticked = lv_obj_has_state(Mark(widgets::TimelineRow(l.t, i)), LV_STATE_CHECKED) ||
+                     StrikeOf(widgets::TimelineRow(l.t, i)) != nullptr;
         }
     }
     Check(bad < 0, at + "UP reaches every recording in turn (first wrong: " + N(bad) + ")");
-    Check(!ticked, at + "a box cleared while its row was not built is clear when its page is");
+    Check(!ticked, at + "a box cleared while its row was not built is clear, with no line, when its page is");
 }
 
 // Swipes with the focus on a row, then on the footer: each turns a page whose rows are built, and a fill from the
@@ -1255,6 +1290,89 @@ void Relisted(const std::vector<RecordingEntry> &listing)
     Settle();
 }
 
+// A ticked row's words are struck through in solid ink and an open row has no line (FOLLOUP_UI_PORT §5); ticking and unticking changes the
+// box and the line and no other pixel.
+void TestStrike()
+{
+    Open(Card::kPopulated);
+    lv_obj_t *done = RowOf(2);  // "Call the bank about the card limit", ticked
+    Check(TextOf(BodyOf(done)) == "Call the bank about..." && Struck(done, 344), "a ticked row's words are struck, from their left edge to the end of their dots");
+    const std::vector<uint8_t> drawn = Frame();
+    if (StrikeOf(done) != nullptr) {
+        const Box line = Coords(StrikeOf(done));
+        bool ink = true;
+        for (int y = line.y1; y <= line.y2; ++y) {
+            for (int x = line.x1; x <= line.x2; ++x) {
+                ink = ink && drawn[y * kW + x] == 0;
+            }
+        }
+        Check(ink, "the line is solid ink, never grey");
+    }
+    Check(StrikeOf(RowOf(0)) == nullptr && StrikeOf(RowOf(1)) == nullptr && StrikeOf(RowOf(3)) == nullptr, "an open row has no line");
+
+    // Ticked and unticked in place: the box and the line change and nothing else.
+    lv_obj_t *row = RowOf(0);
+    const Box words = Coords(BodyOf(row)), stands = Coords(row);
+    const std::vector<uint8_t> before = Frame();
+    widgets::SetTimelineChecked(Tl(), 0, true);
+    widgets::SetTimelineChecked(Tl(), 0, true);
+    Settle();
+    const std::vector<uint8_t> after = Frame();
+    Check(RowOf(0) == row && SameBox(Coords(row), stands) && SameBox(Coords(BodyOf(row)), words) && lv_obj_get_child_count(row) == 4,
+          "ticked twice, the row and its words stand where they did, with one line");
+    if (StrikeOf(row) != nullptr) {
+        const Box line = Coords(StrikeOf(row)), mark = Coords(Mark(row));
+        int outside = 0, on_line = 0;
+        for (int y = 0; y < kH; ++y) {
+            for (int x = 0; x < kW; ++x) {
+                if (before[y * kW + x] != after[y * kW + x]) {
+                    on_line += InBox(line, x, y);
+                    outside += !InBox(line, x, y) && !InBox(mark, x, y);
+                }
+            }
+        }
+        Check(outside == 0 && on_line > 0, "a tick changes pixels in the box and the line alone (" + N(outside) + " outside)");
+    }
+    widgets::SetTimelineChecked(Tl(), 0, false);
+    Settle();
+    Check(StrikeOf(row) == nullptr && Frame() == before, "unticked, the frame is the one before the tick, to the pixel");
+}
+
+// Which rows the line is for (FOLLOUP_UI_PORT §5): never a state line nor a row with no box; a list read again keeps it.
+void TestStrikeRows()
+{
+    // A state line is never struck, and a transcript of two lines is struck within its one line.
+    OpenOver({Followup("s-audio", RecordingTag::kNote, Nov(30, 9, 30), 8000, "", true),
+              Followup("s-lines", RecordingTag::kTask, Nov(30, 9, 15), 8000, "Buy milk\nthen call Sam about the shelves", true)});
+    Check(TextOf(BodyOf(RowOf(0))) == "No transcript" && lv_obj_has_state(Mark(RowOf(0)), LV_STATE_CHECKED) && StrikeOf(RowOf(0)) == nullptr,
+          "a ticked row saying No transcript is not struck");
+    Check(StrikeOf(RowOf(1)) != nullptr && Coords(StrikeOf(RowOf(1))).x2 <= Coords(BodyOf(RowOf(1))).x2,
+          "a transcript of two lines is struck within the words' width");
+
+    // The list read again, a recording added above: the ticked row keeps its line.
+    const RecordingEntry herb = Followup("s-done", RecordingTag::kIdea, Nov(30, 9, 15), 8000, "Plan a herb garden", true);
+    OpenOver({herb});
+    Check(Struck(RowOf(0), 285), "a ticked idea's words are struck");
+    Relisted({LiveNew(), herb});
+    Check(widgets::TimelineRows(Tl()) == 2 && StrikeOf(RowOf(0)) == nullptr && Struck(RowOf(1), 285), "the list read again keeps the line");
+
+    // A row with no box has no line, whatever `checked` says.
+    Open(Card::kEmpty);
+    static const widgets::TimelineItem items[] = {{false, "9:15 AM", "8 s", "Note", false, true, "Plan a herb garden"}};
+    const widgets::TimelineDay day = {"Today", items, 1};
+    widgets::TimelineConfig config{};
+    config.continued_word = "continued";
+    config.no_checkbox = true;
+    widgets::Timeline boxless = widgets::MakeTimeline(lv_screen_active(), config);
+    widgets::SetTimeline(boxless, &day, 1);
+    Settle();
+    widgets::SetTimelineChecked(boxless, 0, true);
+    Check(lv_obj_get_child_count(widgets::TimelineRow(boxless, 0)) == 2, "a row with no box is not struck");
+    lv_obj_delete(boxless.frame);
+    Settle();
+    Open(Card::kPopulated);
+}
+
 // The card listed again under the screen — a new recording above the focused one — keeps the focus on its recording,
 // not on its old place. Then the card goes while a recording's sheet is open: the status task sees it and lists no card,
 // and Mark complete on the recording gone from the list says no card, as the model answers, never "Try again".
@@ -1386,6 +1504,8 @@ int main()
     SaveStates();
     TestWidestCounter();
     TestWindow();
+    TestStrike();
+    TestStrikeRows();
     TestLive();
     TestLiveCovered();
     if (s_geo != nullptr) {

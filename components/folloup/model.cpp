@@ -397,7 +397,7 @@ const IdeasData &Ideas()
     if (s_live_ideas != nullptr) {
         view = s_live_ideas->read();
     } else {
-        view = {.card = false, .items = nullptr, .count = 0, .shown = -1, .initial = 0, .wifi = false, .gemini = false,
+        view = {.card = false, .items = nullptr, .count = 0, .shown = -1, .wifi = false, .gemini = false,
                 .transcribe = kNoRequest, .other_busy = false};
     }
     LiveLink(&view.wifi, &view.gemini);

@@ -350,6 +350,12 @@ sound:  # the buzzer's words, each in the agent deck's note format: wave, a star
   success:  # only once the action succeeded: a rise of a fourth
     - {wave: pulse-25, hz: 3136, hzEnd: 0, ms: 80, volume: 255}
     - {wave: pulse-25, hz: 4186, hzEnd: 0, ms: 180, volume: 255}
+  complete:  # a Mark complete took: a celebration, two short notes and a long one a fourth up
+    - {wave: pulse-25, hz: 3136, hzEnd: 0, ms: 60, volume: 255}
+    - {wave: pulse-25, hz: 0, hzEnd: 0, ms: 30, volume: 0}
+    - {wave: pulse-25, hz: 3136, hzEnd: 0, ms: 60, volume: 255}
+    - {wave: pulse-25, hz: 0, hzEnd: 0, ms: 30, volume: 0}
+    - {wave: pulse-25, hz: 4186, hzEnd: 0, ms: 300, volume: 255}
   recording-start:  # a bip and a higher bip a fifth up
     - {wave: pulse-25, hz: 3520, hzEnd: 0, ms: 70, volume: 255}
     - {wave: pulse-25, hz: 0, hzEnd: 0, ms: 45, volume: 0}
@@ -481,6 +487,9 @@ components:
   timeline-rail:  # the line down a day's rows: the light dither, `spacing.stroke.hairline` wide (Exceptions → The timeline's rail)
     backgroundColor: "{colors.band}"
     width: "{spacing.stroke.hairline}"
+  timeline-strike:  # the line through a ticked row's transcript: black, `spacing.stroke.default` thick (Components → Timeline)
+    backgroundColor: "{colors.text-primary}"
+    height: "{spacing.stroke.default}"
   check-mark:  # a completed follow-up's box, the checkbox's look at `spacing.lg`: it tells a state and takes no input
     backgroundColor: "{colors.band}"
     rounded: "{rounded.sm}"
@@ -1234,9 +1243,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 ### Sound
 
-- **Eight words, in the 8-bit style of a game's pulse voices, and nothing else sounds** — `sound.tick`, `sound.at-end`,
-  `sound.error`, `sound.success`, `sound.recording-start`, `sound.recording-stop`, `sound.lock` and `sound.unlock`. A new event takes one of them
-  before it gets a sound of its own.
+- **Nine words, in the 8-bit style of a game's pulse voices, and nothing else sounds** — `sound.tick`, `sound.at-end`,
+  `sound.error`, `sound.success`, `sound.complete`, `sound.recording-start`, `sound.recording-stop`, `sound.lock` and
+  `sound.unlock`. A new event takes one of them before it gets a sound of its own.
 - **Every sound is short and in the buzzer's band** — a tick at most `sound.tick-max`, any other at most `sound.max`,
   every pitch from `sound.band-low` to `sound.band-high`.
 - **The tick answers every press first** (Press). A press whose step can go no further — a page turned past the last
@@ -1246,8 +1255,13 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   failed, never for a request merely sent; the sound comes as the words are set, so on e-ink it leads them by the
   refresh that draws them. One outcome waits: a recording thrown away as it stops (below). A destructive action
   confirmed has the press's tick alone. News the status line says with no
-  press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and the status line's info is silent (the toast's info kind sounds `sound.success`: Components → The kit → Toast); it adds no ninth
-  sound.
+  press sounds `sound.success` or `sound.error` by its kind, as its words are drawn, and the status line's info is silent (the toast's info kind sounds `sound.success`: Components → The kit → Toast); the status line has no
+  sound of its own.
+- **Mark complete sounds `sound.complete`** — a celebration, played once when the model takes the change, in Follow-ups
+  or To-dos, on a row of any kind (the person, 2026-12-31: "we should play a celebration cue", "Go with B"). On To-dos
+  it is the sound of the "Marked complete" toast, in place of `sound.success`. Follow-ups tells no toast, and the sound
+  comes with the tick and the struck line. Mark incomplete has no celebration: `sound.success` with To-dos' "Marked
+  incomplete", and no sound on Follow-ups. A refusal sounds `sound.error`.
 - **A recording opens on `sound.recording-start` and closes on `sound.recording-stop`**; the start sound plays just
   after the recorder starts. The clip drops its first 200 ms, counted from the recorder's start, so the last 35 ms or
   so of the 235 ms sound can be in it, and a little more by as long as the sound starts later. A recording that fails
@@ -1487,6 +1501,9 @@ serves, reached and used by the keys and by touch.
   - **A row** is `rounded.md` and 81 px high — `spacing.sm` to the ink on every side: the record line, `spacing.xs`, one line of words — and 414 wide,
     its ring 8 px clear of the rail. Rows are `spacing.step-gap` apart. It carries the checkbox's mark at `spacing.lg` (Checkbox mark, below),
     then the record line, then one line of the transcript cut with LVGL's three full stops; "Transcribing…" or "No transcript" stands in its place.
+    **A ticked row's transcript is struck through** (`timeline-strike`): a black line `spacing.stroke.default` thick on the middle of the font's
+    x-height, from the words' left edge to the end of their ink, the full stops included. The time, the length, the pin and the tag are not struck,
+    nor are "Transcribing…" and "No transcript", which are not the person's words. The words' cut and place are as on an open row.
     The row has no pressed look: a vertical drag that starts on it is the page's swipe. A tap on it is OK on it. It opens the actions sheet.
     **Notes' row has no box:** the record line and the words stand at the row's `spacing.sm` inset, where the box stood, and the line is that much wider. To-dos' rows have the box: ticked when the to-do is done.
   - **The record line** is `spacing.xl` high, on `caption`. It holds a glyph for what the recording holds (a transcript or audio only), the time,
@@ -1503,14 +1520,15 @@ serves, reached and used by the keys and by touch.
   ink. It says one thing and is no stop and takes no press. It is the black label the chosen inversion makes, drawn as a tag; it never means chosen.
 - **Checkbox mark** (`check-mark`) — the checkbox's look at `spacing.lg`, `rounded.sm`, that tells a state and takes no input: off is the light dither
   inside a `spacing.stroke.default` outline, on is black with a white 16 × 12 check, 4 px clear left and right and 6 above and below. It has no ring,
-  no stop and no hit area; a completed follow-up's is on, and the row keeps its place and is never greyed. The way to change it is the row's own
-  action (Mark complete, Mark incomplete).
+  no stop and no hit area; a completed follow-up's is on, and the row keeps its place and is never greyed, its transcript struck through (Timeline,
+  above). The way to change it is the row's own action (Mark complete, Mark incomplete).
 - **Empty state** — one mark and one line of words in `caption`, `spacing.step-gap` apart, centred in the room a list or a card leaves: what is
   empty, said as what is true — "No follow-ups yet", "No SD card" — and never how to fill it (Accessibility). It is no control. The follow-up
   pages' mark is the pin at a 64 px art box (Exceptions → The empty-state pin).
 - **Actions sheet** — the select sheet for the actions a row offers, with no field under it and no option chosen.
   - The row's name is its title ("Today, 9:15 AM"). Each action is an option in `label`, with no check and no inversion. Cancel stands alone in the foot.
   - A follow-up's actions are Open, Mark complete (Mark incomplete on a completed one) and Delete. Delete asks first, in a dialog that opens on Cancel.
+    Mark complete sounds `sound.complete` with the tick, and Mark incomplete is silent there (Motion → Sound).
   - A note's actions are Open, Follow up (Remove follow-up on one that is a follow-up), Make it a to-do and Delete (Components → Notes).
   - A to-do's actions are Open, Follow up (Remove follow-up), Mark complete (Mark incomplete on a done one) and Delete (Components → To-dos).
   - It opens with focus on the first option. On close, focus goes back to the row, ringed if the row had a ring.
@@ -1536,8 +1554,8 @@ serves, reached and used by the keys and by touch.
 - **Vibe check** (`vibe-check`) — one idea at a time, a routed screen on the Sticky's template: the status bar, the title in `headline`, the panel, the global footer.
   - **The panel** is the Sticky's card, `spacing.md` in from the glass's sides, `spacing.lg` under the title and ending at the footer, flat on the page: the same `band` edge, 2 px, and
     `rounded.2xl`, with no offset and no keyline (the person, 2026-11-30). It is no stop.
-  - **Inside**, `spacing.card-inset` all round, from the top: the date (`caption-strong`) at the left and the counter ("6 of 9", `caption`) at the right from two ideas; `spacing.step-gap` under it, the record
-    line; then the words; then the foot.
+  - **Inside**, `spacing.card-inset` all round, from the top: the date (`caption-strong`) at the left and the counter (`caption`) at the right; `spacing.step-gap` under it, the record
+    line; then the words; then the foot. The counter is the number of ideas left, alone: "6", and "1" on the last.
   - **The words** are a text view of nine whole lines of `title`, 408 wide, the lines `spacing.sm` inside it, with 20 px spare under the last line: it ends `spacing.card-inset` over the foot. A page
     is the nine, and the last line of one is the first of the next. OK opens it for reading, UP and DOWN or a swipe turn the page.
     The words that say there is no transcript ("No transcript", "Transcribing…") are the lighter `body`, 30 px regular, a weight under the transcript's `title`, as the approved draw sets
@@ -1565,11 +1583,12 @@ serves, reached and used by the keys and by touch.
     While a toast covers the focused note its ring is off and the focus stays; an outcome leaves after 5 s or at the next press, and the ring shows again (Exceptions → The toast covers what is under it).
   - **Empty** is the empty state with the bulb (Exceptions → Vibe check's empty bulb) and "No notes yet"; **no card** is "No SD card" with the slashed mic.
 - **To-dos** (`todos`) — every to-do, a routed screen on the timeline: the status bar, the title "To-dos" in `headline`, the timeline's window, the counter and the global footer.
-  - **The list** is the Timeline (above) with the checkbox's mark on its rows: off is the light dither in its outline, done is black with the white 16 × 12 check, and a done to-do keeps its place and is never greyed.
+  - **The list** is the Timeline (above) with the checkbox's mark on its rows: off is the light dither in its outline, done is black with the white 16 × 12 check, and a done to-do keeps its place, is never greyed and has its transcript struck through.
     A row that is also a follow-up shows the pin before its tag. The counter reads the focused to-do's place, "1 of 9" as it opens, with no word after it; it does not count done to-dos. The focus opens on the first to-do with no ring, and the walk is every to-do, then the footer's five tiles.
-    A to-do's done flag is its own: it is not Follow-ups' completion, which is another flag on the recording.
+    A to-do has one done state: ticked in To-dos or in Follow-ups, it is ticked in both and counts in Home's tracker.
   - **The actions** (OK or a tap on a to-do) are the actions sheet, titled "Today, 9:15 AM": Open, Follow up or Remove follow-up, Mark complete or Mark incomplete, Delete, and Cancel in the foot.
     Follow up sets the pin and Remove follow-up clears it. Mark complete ticks the box and Mark incomplete unticks it, in place. Neither changes a kind or a place. Delete asks first ("Delete this to-do?", opening on Cancel).
+    Mark complete sounds `sound.complete` (Motion → Sound).
   - **The news** is the kit's Toast over the counter and the foot of the window, its foot `spacing.lg` over the footer's tiles: "To-do deleted", "Added to follow-ups", "Removed from follow-ups", "Marked complete", "Marked incomplete", a refusal's error, and a transcription's wait, done or error.
     While a toast covers the focused to-do its ring is off and the focus stays; an outcome leaves after 5 s or at the next press, and the ring shows again (Exceptions → The toast covers what is under it).
   - **Empty** is the empty state with the task mark (Exceptions → To-dos' empty task mark) and "No to-dos yet"; **no card** is "No SD card" with the slashed mic.
@@ -1791,6 +1810,7 @@ serves, reached and used by the keys and by touch.
     an info says the thing asked for is done and nothing went wrong, and is used for "Disconnected from" a network, "Forgot" a network, "Recording discarded" and "Gemini
     key deleted". The mark is
     centred on the first line's capitals. Done and info sound `sound.success` and an error `sound.error` as the words are drawn; a wait is silent.
+    One done toast names its own sound: "Marked complete" sounds `sound.complete` (Motion → Sound).
     One toast's sound waits: "Recording discarded", told as a recording stops, sounds once `sound.recording-stop` has
     played (Motion → Sound). The toast is drawn at once, and a newer toast, or this one's leaving, drops a sound still
     waiting.
@@ -2171,9 +2191,9 @@ the status line under it.
     (the theme's `ui::ShowWhenFocused`).
   - **Paging inside the page:** the list view and the text view on the page still turn pages, as they do everywhere; only the
     page that holds them scrolls.
-  - **The buzzer's sounds beyond the eight, outside the page:** the console's `sound band`, held pitches across the band.
+  - **The buzzer's sounds beyond the nine, outside the page:** the console's `sound band`, held pitches across the band.
 - **Why:** the page shows every widget and its states beside one another for the person to judge on the host's frames, more
-  than one page holds, so Nothing animates, A screen takes a role, Content turns by page and Eight words cannot hold there.
+  than one page holds, so Nothing animates, A screen takes a role, Content turns by page and Nine words cannot hold there.
 - **Where it stops:** a size that matches a token uses the token; text, colours by role, focus and hit areas follow
   this file; nothing outside `tests/host/kit_page.cpp` uses the exception. The page shows every button variant with words,
   so it is outside the two-boxed-buttons and Z rules (Components → The kit); a FolloUp screen is not.
@@ -2714,4 +2734,4 @@ Settings holds four boxed buttons: Scan files, Archive recordings, Format SD and
 - **How many times a full refresh flashes**, against WCAG's three a second.
 - **Press-to-start and press-to-stop recording** beside the hold.
 - **A larger text setting**, and the glyph ranges every string needs.
-- **A wait's sound, and an ignored press's** — whether either gets one of the eight words, or stays the tick alone.
+- **A wait's sound, and an ignored press's** — whether either gets one of the nine words, or stays the tick alone.

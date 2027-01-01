@@ -696,7 +696,7 @@ void CountRecording(const ArchiveMetadata &metadata, Snapshot *snapshot)
     }
     if (IsTodoRecordingTag(metadata.tag)) {
         snapshot->todo_recording_count++;
-        if (metadata.completed) {
+        if (Done(metadata)) {
             snapshot->completed_todo_count++;
         } else {
             snapshot->incomplete_todo_count++;
@@ -712,7 +712,6 @@ struct MutateContext {
     bool completed = false;
     bool set_follow_up = false;
     bool follow_up = false;
-    bool follow_up_completed = false;
     bool set_tag = false;
     RecordingTag tag = RecordingTag::kNote;
     bool applied = false;
@@ -741,11 +740,10 @@ esp_err_t MutateMetadataOnMountedFilesystem(const char *mount_point, void *conte
     }
 
     if (mutate->set_completed) {
-        metadata.completed = mutate->completed;
+        SetDone(metadata, mutate->completed);
     }
     if (mutate->set_follow_up) {
-        metadata.follow_up = mutate->follow_up;
-        metadata.follow_up_completed = mutate->follow_up_completed;
+        SetFollowUp(metadata, mutate->follow_up);
     }
     if (mutate->set_tag) {
         metadata.tag = mutate->tag;
@@ -2757,7 +2755,7 @@ bool MarkRecordingCompleted(const std::string &recording_id, bool completed)
     return RunMutate(&context);
 }
 
-bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool follow_up_completed)
+bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up)
 {
     if (recording_id.empty()) {
         return false;
@@ -2766,7 +2764,6 @@ bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool
     context.recording_id = recording_id.c_str();
     context.set_follow_up = true;
     context.follow_up = follow_up;
-    context.follow_up_completed = follow_up_completed;
     return RunMutate(&context);
 }
 

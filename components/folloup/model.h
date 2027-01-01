@@ -58,7 +58,7 @@ struct FollowupItem {
     const char *words;         // the transcript, whole; the screen cuts it (body == kTranscript)
     bool audio_only;           // the audio glyph until a transcript arrives (and when none will)
     FollowupBody body;
-    bool checked;              // the box ticked, the row kept in its place: Follow-ups' completed (the earlier firmware's `follow_up_completed`), To-dos' done (its `completed`); Notes has no box
+    bool checked;              // the box ticked, the row kept in its place: done, one state a to-do shows in Follow-ups and To-dos alike (FOLLOUP_UI_PORT §5); Notes has no box
     bool pinned = false;       // Notes' and To-dos' rows only (FOLLOUP_UI_PORT §11, §12): the recording is also a follow-up, so its pin shows; every Follow-ups row is one and Follow-ups ignores it
 };
 
@@ -233,13 +233,12 @@ struct TranscribeRequest {
 };
 
 // The deck the screen draws from: the ideas still to be checked — recordings of the kind Idea that are not a follow-up (the earlier firmware's
-// `IsIdeaCandidate`) — one on show, and how many the session began with. The counter is `count` of `initial`.
+// `IsIdeaCandidate`) — and one on show. The counter is `count`.
 struct IdeasData {
     bool card;                 // false: the empty page says "No SD card"
     const IdeaItem *items;
     int count;                 // ideas in the deck; 0 shows the empty page
     int shown;                 // the one on show, 0-based; -1 with none
-    int initial;               // how many the session began with (the earlier firmware's `initial_idea_count_`); it only grows
     bool wifi;                 // Wi-Fi is connected: a transcription can be asked for
     bool gemini;               // Gemini is set up and ready: a transcription can be asked for
     TranscribeRequest transcribe;
@@ -265,8 +264,8 @@ bool StartTranscribe(const char *recording_id);
 bool FinishTranscribe(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 // The screen has shown the outcome of the current generation as a toast: once for each outcome, whatever the screen's rebuilds.
 void MarkTranscribeTold();
-// A session of Vibe check begins: the screen calls it as it is built, so the counter's total is the deck's size then
-// (the earlier firmware's `PrepareForShow`).
+// A session of Vibe check begins: the screen calls it as it is built, so the idea on show reads its words from the
+// card again (the earlier firmware's `PrepareForShow`).
 void BeginIdeas();
 // The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): Ideas() returns `read`'s deck, and Refresh, Delete and
 // Follow up go to the card through `another`, `remove` and `follow_up`. Its Wi-Fi, Gemini and Transcribe are the live
@@ -310,7 +309,7 @@ void MarkNotesTold();
 // --- To-dos (FOLLOUP_UI_PORT §12) ----------------------------------------------------------------------------------------------------------
 //
 // To-dos is Follow-ups' list of recordings by day, newest first, of the kind To-do (the earlier firmware's `RecordingTag::kTask`, `todos_page_coordinator.cpp`), with
-// `checked` the to-do's own done flag (`metadata.completed`, never Follow-ups' `follow_up_completed`) and `pinned` the follow-up flag, and the transcription of one to-do that has
+// `checked` whether it is done, the state Follow-ups shows too, and `pinned` the follow-up flag, and the transcription of one to-do that has
 // none, in the request Notes' and Vibe check's use.
 
 // A to-do's write answers as a note's does: done, refused for no reason the logic knows, or refused because the card is gone.

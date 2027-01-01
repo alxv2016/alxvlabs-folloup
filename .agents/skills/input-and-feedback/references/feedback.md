@@ -1,14 +1,14 @@
 # Feedback
 
 What FolloUp makes heard on the reTerminal Sticky beyond its glass, and how a press, a wait and an outcome are
-answered. It covers the buzzer's eight sounds as one vocabulary, when each fires, the sounds never to make, the press
+answered. It covers the buzzer's nine sounds as one vocabulary, when each fires, the sounds never to make, the press
 look as a press's visual answer, the board's one light, how sound and the glass pair, the buzzer's one owner, and how
 the buzzer plays notes. People read it to choose the feedback for an event; coding agents read it, through the
 `input-and-feedback` skill, before they add a sound, answer a press that starts work, or show a wait or an outcome.
 
 **Where it lives.** In the `input-and-feedback` skill, beside the input reference (`references/input.md`, cited
 `INPUT §n`) and [its SKILL.md](../SKILL.md). FolloUp's decisions are DESIGN → Motion → Press and DESIGN → Motion →
-Sound, with the sound tokens in DESIGN.md's front matter; the firmware's side is §10 here (the eight sounds, the tick,
+Sound, with the sound tokens in DESIGN.md's front matter; the firmware's side is §10 here (the nine sounds, the tick,
 the cues, the status line) and the buzzer's is STICKY_HARDWARE_SPECS §4.2. DESIGN.md, that doc and the code win over
 this reference.
 
@@ -33,7 +33,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [Principles](#1-principles) | Sound confirms the glass; one event, one sound; strength by frequency; no setting yet |
-| 2 | [The vocabulary](#2-the-vocabulary) | The eight sound words, their events, and the press look |
+| 2 | [The vocabulary](#2-the-vocabulary) | The nine sound words, their events, and the press look |
 | 3 | [When feedback fires](#3-when-feedback-fires) | The tick within 100 ms of every press, before the glass; at-end after it; an outcome as its words are set |
 | 4 | [Sounds to avoid](#4-sounds-to-avoid) | A sound per feature, while waiting, for a request, outside the band, in a recording |
 | 5 | [Pending, done and failed](#5-pending-done-and-failed) | Answering a press, showing a wait, saying the outcome, giving the controls back |
@@ -54,7 +54,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
   One exception: a setup page write sounds on the Sticky with its words on the page, where the person is looking
   (DESIGN → Exceptions → A setup page write sounds on the Sticky).
 - **One event type, one sound, everywhere in FolloUp** — a sound belongs to the kind of event, not to the screen or
-  the feature, so a person learns it once. A new event takes one of the eight words before it gets a sound of its own
+  the feature, so a person learns it once. A new event takes one of the nine words before it gets a sound of its own
   (DESIGN → Motion → Sound).
 - **Strength follows frequency** — the most frequent sound, the tick, is the shortest, 30 ms; an outcome is longer and
   rarer, at most `sound.max`, 600 ms.
@@ -65,7 +65,7 @@ screen reader (STICKY_HARDWARE_SPECS §4.2, §9).
 
 ## 2. The vocabulary
 
-**Eight sound words, in the 8-bit style of a game's pulse voices, and nothing else sounds; an event with no word stays
+**Nine sound words, in the 8-bit style of a game's pulse voices, and nothing else sounds; an event with no word stays
 silent (DESIGN → Motion → Sound; §10).**
 
 | Event | Word | What it is |
@@ -74,6 +74,7 @@ silent (DESIGN → Motion → Sound; §10).**
 | A step that can go no further — a page turned past the last or first, a slider stepped past its end | `sound.at-end` | Two ticks at 2637 Hz, 25 ms each, 45 ms apart, lower than the press's |
 | That did not work | `sound.error` | 4186, 3322, then 2794 sliding to 2093 Hz; 600 ms |
 | Only once the action succeeded | `sound.success` | 3136 then 4186 Hz on the 25 % pulse; 260 ms |
+| A Mark complete took, in Follow-ups or To-dos | `sound.complete` | 3136, 3136, then a long 4186 Hz on the 25 % pulse, 30 ms rests; 480 ms — in place of `sound.success` |
 | A recording opens | `sound.recording-start` | 3520, then 5274 Hz on the 25 % pulse; 235 ms |
 | A recording closes | `sound.recording-stop` | 5274, then 3520 Hz on the 25 % pulse; 235 ms |
 | OK pressed twice locks the Sticky | `sound.lock` | 4186, then 3136 Hz on the 50 % pulse; 105 ms — in place of the second OK's tick |
@@ -85,6 +86,9 @@ silent (DESIGN → Motion → Sound; §10).**
 - **News the status line says with no press sounds `sound.success` or `sound.error` by its kind**, as its words are
   drawn; the status line's info is silent (the toast's info kind sounds `sound.success`, DESIGN → Components → The kit
   → Toast). It adds no new sound.
+- **Mark complete's celebration is `sound.complete`** — with To-dos' "Marked complete" toast in place of
+  `sound.success`, and on Follow-ups, which tells no toast, with the tick and the struck line. Mark incomplete has no
+  celebration (DESIGN → Motion → Sound).
 - **A recording that fails closes on `sound.error`.**
 - **A change to a word is a change to DESIGN.md first.**
 
@@ -110,7 +114,7 @@ happened, as its words are set (DESIGN → Motion → Press, Sound).**
 
 **A sound that fires too often, too long or without meaning teaches the person to stop listening.**
 
-- **A sound per feature** — a ninth word is a decision in DESIGN.md, never a call in a screen.
+- **A sound per feature** — a tenth word is a decision in DESIGN.md, never a call in a screen.
 - **A sound while waiting** — a wait shows still words; the buzzer never repeats while something waits, which is why
   the note format has no loop (`sound_rules.h`).
 - **A success sound for a request**, sent or queued, or for something rejected.
@@ -150,7 +154,7 @@ never wonders whether FolloUp heard them.**
 **The Sticky's one light is the charge LED, and it is the hardware's: yellow-green while USB powers the board, red
 while charging (`STAT`, `VIN_5V`; STICKY_HARDWARE_SPECS §4.2, §9). No firmware cue is a light.**
 
-- **Nothing in FolloUp's vocabulary is lit** — every cue is on the glass in words and in the buzzer's eight sounds.
+- **Nothing in FolloUp's vocabulary is lit** — every cue is on the glass in words and in the buzzer's nine sounds.
 - **The LED's meaning is never contradicted** — no screen says charging while the LED says otherwise.
 - **Colour is never the only signal** (`ACCESSIBILITY §2`) — whatever FolloUp says about power, it says on the glass,
   in the status bar's battery glyph and its percentage, never by the LED's colour.
@@ -198,7 +202,7 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
 - **A pitch is the LEDC timer's frequency** — 100 Hz to 10 kHz; a slide steps it every 4 ms; noise hops the pitch at
   random within 40 % of the note's every 1 ms.
 - **Every sound stays in the band and under its ceiling as it compiles** — the token header's `static_assert`s hold
-  the eight to 2–6 kHz and their lengths, and `tests/host/sound_rules_test.cpp` checks them as played.
+  the nine to 2–6 kHz and their lengths, and `tests/host/sound_rules_test.cpp` checks them as played.
 - **The buzzer is a note player, never a sample path** — a synth streamed through the pin by the sigma-delta modulator
   hissed on a V2.0 at both carrier rates tried.
 - **The console lists, plays and measures** — `sound` lists every sound by its token's name, `sound <name>` plays one,
@@ -217,11 +221,15 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
 | `sound.at-end` | `kSoundAtEnd` | `Cue::kAtEnd` from the list view, section view, text view, horizontal pager, range slider, carousel, roller and timeline |
 | `sound.error` | `kSoundError` | `Cue::kError`: a toast's error, a hold refused while a clip is written or transcribed, a setup page write that failed (`PageCue`); in the bench build, the status line's error |
 | `sound.success` | `kSoundSuccess` | `Cue::kSuccess`: a toast's done and info, a setup page write that took (`PageCue`); in the bench build, the status line's success |
+| `sound.complete` | `kSoundComplete` | `Cue::kComplete`: To-dos' "Marked complete" toast, which names it (`ToastSound::kComplete`), and Follow-ups' Mark complete |
 | `sound.recording-start` | `kSoundRecordingStart` | `Cue::kRecordingStart`, from Record |
 | `sound.recording-stop` | `kSoundRecordingStop` | `Cue::kRecordingStop`, from Record |
 | `sound.lock`, `sound.unlock` | `kSoundLock`, `kSoundUnlock` | `Cue::kLock` and `Cue::kUnlock`, from the lock screen |
 
-- **The person chose each word by ear on a V1.0**, from candidates in the agent deck's 8-bit style.
+- **The person chose each word by ear**, from candidates in the agent deck's 8-bit style, on a V1.0 but for
+  `sound.complete`.
+- **`sound.complete` is the person's B of three renders they heard** (`[P]` 2026-12-31: "Go with B"). How it sounds on a
+  board is unchecked `[?]`; a listen on a V1.0 and a V2.0 settles it (`sound complete` on the console).
 - **The status line asks its cue just before it sets the band's words** (`router/status.cpp`); news held under an
   overlay sounds as the overlay closes, and info asks nothing. What the band costs the glass is
   STICKY_EPAPER_WAVEFORMS §3.7.

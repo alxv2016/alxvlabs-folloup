@@ -61,7 +61,8 @@ void ShowTimelinePage(const TimelinePage &page, const FollowupsData &data, int f
     for (int d = 0; data.card && d < data.day_count; ++d) {
         for (int i = 0; i < data.days[d].count; ++i) {
             const FollowupItem &it = data.days[d].items[i];
-            items.push_back({it.audio_only, it.time, it.duration, it.tag, every_row_pinned || it.pinned, it.checked, BodyWords(it)});
+            items.push_back({it.audio_only, it.time, it.duration, it.tag, every_row_pinned || it.pinned, it.checked, BodyWords(it),
+                             it.body != FollowupBody::kTranscript});  // "No transcript" and "Transcribing…" are never struck
         }
         days.push_back({data.days[d].label, items.data() + first, data.days[d].count});
         first += data.days[d].count;

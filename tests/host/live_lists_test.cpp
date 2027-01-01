@@ -139,8 +139,8 @@ void TestFollowups()
     const folloup::FollowupItem &idea = data.days[0].items[0];
     Check(idea.audio_only && idea.body == FollowupBody::kNone && idea.words[0] == '\0',
           "no transcript: the audio glyph and no words");
-    Check(idea.checked && !milk.checked, "the box is follow_up_completed");
-    Check(!data.days[2].items[0].checked, "a to-do's own done is not Follow-ups' box");
+    Check(idea.checked && !milk.checked, "an idea's box is follow_up_completed");
+    Check(data.days[2].items[0].checked, "a to-do done in To-dos is ticked in Follow-ups");
 }
 
 void TestNotesAndTodos()
@@ -250,7 +250,10 @@ void TestSticky()
     sticky.Build(followups.View());
     const folloup::StickyData &data = sticky.View();
     Check(!data.no_card, "a mounted card's Sticky has its card");
-    Check(data.count == 5, "five open follow-ups: rec_b, completed by the old with `follow_up` cleared, is not one");
+    Check(data.count == 4, "four open follow-ups: rec_b, completed by the old with `follow_up` cleared, and rec_old, a to-do done, are not");
+    followups.SetChecked("rec_old", false);
+    sticky.Build(followups.View());
+    Check(data.count == 5, "the to-do open again is back");
     if (data.count != 5) {
         return;
     }
@@ -337,7 +340,7 @@ std::vector<archive::RecordingEntry> FourIdeas()
     return entries;
 }
 
-// Vibe check's deck over the ideas list: the session's count, the idea on show, Refresh and ideas that leave.
+// Vibe check's deck over the ideas list: the ideas left, the one on show, Refresh and ideas that leave.
 void TestIdeaDeck()
 {
     const std::vector<archive::RecordingEntry> entries = FourIdeas();
@@ -348,8 +351,7 @@ void TestIdeaDeck()
     s_random = 2;
     deck.Begin(ideas.View(), NextRandom);
     const folloup::IdeasData &view = deck.View();
-    Check(view.card && view.count == 4 && view.initial == 4 && view.shown == 2,
-          "a session begins: four of four, the one at random on show");
+    Check(view.card && view.count == 4 && view.shown == 2, "a session begins: four ideas, the one at random on show");
     Check(!view.wifi && !view.gemini && view.transcribe.phase == folloup::TranscribePhase::kIdle,
           "the deck's own view has no Wi-Fi or Gemini and none runs: the model lays the live ones over it");
     const folloup::IdeaItem &shown = view.items[view.shown];
@@ -366,15 +368,15 @@ void TestIdeaDeck()
 
     ideas.Remove("rec_2_000000");
     deck.Follow(ideas.View(), NextRandom);
-    Check(view.count == 3 && view.initial == 4 && on_show == view.items[view.shown].recording_id,
-          "another idea leaves: 3 of 4, the one on show kept");
+    Check(view.count == 3 && on_show == view.items[view.shown].recording_id,
+          "another idea leaves: three left, the one on show kept");
     ideas.Remove(on_show.c_str());
     s_random = 0;
     deck.Follow(ideas.View(), NextRandom);
-    Check(view.count == 2 && view.initial == 4 && view.shown == 0, "the one on show leaves: another at random");
+    Check(view.count == 2 && view.shown == 0, "the one on show leaves: two left, another at random");
 }
 
-// Vibe check's deck as the card changes: the count only grows, a new session, an empty deck, one idea, no card.
+// Vibe check's deck as the card changes: the count follows the deck, a new session, an empty deck, one idea, no card.
 void TestIdeaDeckGrowsAndEnds()
 {
     std::vector<archive::RecordingEntry> entries = FourIdeas();
@@ -385,32 +387,31 @@ void TestIdeaDeckGrowsAndEnds()
     folloup::live_lists::IdeaDeck deck;
     deck.Begin(ideas.View(), NextRandom);
     const folloup::IdeasData &view = deck.View();
-    Check(view.count == 2 && view.initial == 2, "a session begins on two: 2 of 2");
+    Check(view.count == 2, "a session begins on two");
     List more;
     more.Build(true, entries, Kind::kIdeas, &kToday, Utc);
     deck.Follow(more.View(), NextRandom);
-    Check(view.count == 4 && view.initial == 4, "the deck grows: the count grows with it, to 4");
+    Check(view.count == 4, "the deck grows: the count grows with it, to 4");
     deck.Follow(ideas.View(), NextRandom);
-    Check(view.count == 2 && view.initial == 4, "two leave: 2 of 4, the start kept");
+    Check(view.count == 2, "two leave: two left");
     deck.Follow(more.View(), NextRandom);
-    Check(view.count == 4 && view.initial == 4, "back to four: 4 of 4, the start not grown past it");
+    Check(view.count == 4, "back to four");
     entries.push_back(Entry({"rec_5_000000", kSunday + 6 * kHour, "2026-11-29", T::kIdea, false, false, false, "New"}));
     more.Build(true, entries, Kind::kIdeas, &kToday, Utc);
     deck.Follow(more.View(), NextRandom);
-    Check(view.count == 5 && view.initial == 5, "a new idea: five of five");
+    Check(view.count == 5, "a new idea: five");
     deck.Begin(ideas.View(), NextRandom);
-    Check(view.count == 2 && view.initial == 2, "a new session begins on the deck as it is");
+    Check(view.count == 2, "a new session begins on the deck as it is");
 
     List none;
     none.Build(true, {}, Kind::kIdeas, &kToday, Utc);
     deck.Follow(none.View(), NextRandom);
-    Check(view.count == 0 && view.shown == -1 && view.initial == 0 && view.card, "empty: the session ends");
+    Check(view.count == 0 && view.shown == -1 && view.card, "empty: none left and none on show");
     Check(!deck.Another(NextRandom), "Refresh with none: nothing");
     List one;
     one.Build(true, {entries[0]}, Kind::kIdeas, &kToday, Utc);
     deck.Follow(one.View(), NextRandom);
-    Check(view.count == 1 && view.initial == 1 && view.shown == 0 && !deck.Another(NextRandom),
-          "one idea: on show, and Refresh changes nothing");
+    Check(view.count == 1 && view.shown == 0 && !deck.Another(NextRandom), "one idea: on show, and Refresh changes nothing");
     List no_card;
     no_card.Build(false, {}, Kind::kIdeas, &kToday, Utc);
     deck.Follow(no_card.View(), NextRandom);

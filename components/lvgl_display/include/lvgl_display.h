@@ -124,6 +124,7 @@ enum class Cue : uint8_t {
     kRecordingStop,   // a recording closed (`sound.recording-stop`)
     kLock,            // the Sticky locked (`sound.lock`): it replaces the second OK's tick, as at-end replaces a step's
     kUnlock,          // the Sticky unlocked (`sound.unlock`)
+    kComplete,        // a Mark complete took (`sound.complete`), in place of success
 };
 void SetCuePlayer(void (*play)(Cue cue));
 // From LVGL's task, under the lock — a widget's event; nothing plays until the shell sets the player.

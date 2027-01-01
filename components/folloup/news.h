@@ -43,10 +43,10 @@ constexpr uint32_t AfterSoundMs(const design_tokens::SoundNote (&notes)[N])
 
 // Shows `words` as a toast of `kind` on `screen`, its foot `lg` above `lowest_top` (widgets::ShowToast, which takes the ring off a focused control the toast covers and gives
 // it back). News told on the lock screen is held, and told once the screen it covered is back (lock_screen::HoldNews).
-// `sound_delay_ms` is ShowToast's, for this call alone: held news is told later with its sound at once. Under the LVGL
-// lock.
+// `sound_delay_ms` and `sound` are ShowToast's, for this call alone: held news is told later with its kind's sound at once.
+// Under the LVGL lock.
 void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top,
-              uint32_t sound_delay_ms = 0);
+              uint32_t sound_delay_ms = 0, widgets::ToastSound sound = widgets::ToastSound::kNone);
 
 // Whether the toast standing says `words`, for a screen that keeps or clears the news it told. Under the LVGL lock.
 bool ToastSays(const char *words);

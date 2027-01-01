@@ -19,8 +19,9 @@ namespace widgets {
 enum class ToastKind : uint8_t { kWait, kDone, kError, kInfo };
 
 // The sound a kind is set with, as its words are drawn: `sound.success` once a thing has succeeded and for an info (the person: "Info icon, success
-// sound", 2026-12-25), `sound.error` when it failed, and none for a wait (DESIGN → Motion → Sound: never for a request merely sent).
-enum class ToastSound : uint8_t { kNone, kSuccess, kError };
+// sound", 2026-12-25), `sound.error` when it failed, and none for a wait (DESIGN → Motion → Sound: never for a request merely sent). A caller may name
+// another for its own news: `sound.complete` for a done that is a Mark complete.
+enum class ToastSound : uint8_t { kNone, kSuccess, kError, kComplete };
 constexpr ToastSound ToastSoundOf(ToastKind kind)
 {
     return kind == ToastKind::kDone || kind == ToastKind::kInfo ? ToastSound::kSuccess
@@ -78,14 +79,15 @@ struct ToastStep {
 class ToastState {
 public:
     // `kind` and `words` are shown. The newest replaces the one showing (a wait's outcome stands in the wait's place); the same kind and words again
-    // draw nothing but still sound their kind, so a press hears its outcome. No words, nothing.
-    ToastStep Show(ToastKind kind, const char *words)
+    // draw nothing but still sound their kind, so a press hears its outcome. No words, nothing. `named` is this call's sound in place of the kind's;
+    // kNone: the kind's.
+    ToastStep Show(ToastKind kind, const char *words, ToastSound named = ToastSound::kNone)
     {
         if (words == nullptr || words[0] == '\0') {
             return {};
         }
         ToastStep step{};
-        step.sound = ToastSoundOf(kind);
+        step.sound = named != ToastSound::kNone ? named : ToastSoundOf(kind);
         if (showing_ && kind == kind_ && words_ == words) {
             return step;
         }

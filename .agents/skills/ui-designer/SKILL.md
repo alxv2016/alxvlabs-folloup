@@ -20,7 +20,7 @@ over this page.
 
 **The target.** The reTerminal Sticky's e-paper glass, 480 × 800 portrait, one to one, at 235 ppi (DESIGN → Layout →
 The one glass): every product refresh at one bit a pixel with greys as dithers (four levels only on the bench build's
-greyscale refresh, STICKY_EPAPER_WAVEFORMS §3.7), UP, DOWN and OK with GT911 touch, the buzzer's eight sounds, no screen
+greyscale refresh, STICKY_EPAPER_WAVEFORMS §3.7), UP, DOWN and OK with GT911 touch, the buzzer's sounds, no screen
 reader. Two boards run one image — a V1.0 on the SSD1677 and a
 V2.0 on the SSD2677 — and their refreshes differ (STICKY_EPAPER_WAVEFORMS §4).
 

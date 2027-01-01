@@ -43,7 +43,7 @@ the port, and where the temporary pieces are.
 | 9 | [How Summary and the Toast are built](#9-how-summary-and-the-toast-are-built) | Summary's parts and walk, the Toast's box and life, and what the 26 px scale forced against the approved previews |
 | 10 | [How Vibe check is built](#10-how-vibe-check-is-built) | The shared card, the panel's geometry, the foot and its walk, the requests and toasts, and what the 26 px scale forced |
 | 11 | [How Notes is built](#11-how-notes-is-built) | The shared timeline page, the rows with no box, the four actions and their toasts, the transcription's news, and what the 26 px scale forced |
-| 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done flag, the transcription's news, and what the 26 px scale forced |
+| 12 | [How To-dos is built](#12-how-to-dos-is-built) | The shared timeline page with the box, the four actions and their toasts, the done state, the transcription's news, and what the 26 px scale forced |
 | 13 | [How Details is built](#13-how-details-is-built) | The title, the header line and its tag, the words, the foot, the one request and its news, and what differs from the approved draw |
 | 14 | [How Record is built](#14-how-record-is-built) | The hold and its handlers, the mic's three states, the sheet with no foot, what each row does, the news, the saved recording in its list, and what differs from the approved draw |
 | 15 | [How Settings is built](#15-how-settings-is-built) | The page that moves by rows, Voice, the description under the access point, the storage status, Archive recordings and the news that asks for it, Format SD and its dialog, wait and outcomes, and what differs from the approved draw |
@@ -278,7 +278,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Home's side margin is 16 px, an exception; the next screen decides | `[R]` | The old's geometry; Settings keeps 24 (`[P]`, 2026-11-30) |
 | The clock is the RTC's and ticks on the minute (§19) | `[R]` | DESIGN's `motion.clock-tick`; the tick's refresh cost is measured on the glass (§7) |
 | An unknown battery is the empty glyph; connecting is "not connected" | `[R]` | The old's art has neither |
-| A completed follow-up stays in the list, in its place, its box ticked: the list holds every recording with `follow_up` or `follow_up_completed`, the box is `follow_up_completed`, and Mark complete and Mark incomplete toggle it | `[P]` 2026-12-02 | The person's ruling, a change to the earlier firmware's logic (`follow_up_page_runtime.cpp`, its complete handler). A completed follow-up is drawn as a completed to-do is (`todos_page_coordinator.cpp`, `accessory.checked = metadata.completed`). Home's Follow-ups badge counts every row, completed ones included |
+| A completed follow-up stays in the list, in its place, its box ticked: the list holds every recording with `follow_up` or `follow_up_completed`, the box is whether it is done (the 2026-12-31 row below), and Mark complete and Mark incomplete toggle it | `[P]` 2026-12-02 | The person's ruling, a change to the earlier firmware's logic (`follow_up_page_runtime.cpp`, its complete handler). A completed follow-up is drawn as a completed to-do is (`todos_page_coordinator.cpp`, `accessory.checked = metadata.completed`). Home's Follow-ups badge counts every row, completed ones included |
 | The actions sheet's second option reads "Mark complete", and on a completed follow-up "Mark incomplete" | `[P]` 2026-12-02 | The person's words, over "Complete follow-up" and over "Reopen", which reads like Open; the To-dos' pattern (`todos_page_runtime.cpp`, the to-do's own sheet) |
 | The actions sheet's title is the row's day and time on one line, cut with dots when it runs past the sheet: "Wed 26 Nov 2025, 11:3…" for another year's two-digit hour | `[P]` 2026-12-02 | The person keeps the cut over dropping the weekday or the year; only another year's 10, 11 and 12 o'clock run past the 24 characters that fit |
 | The empty Follow-ups and Sticky pages' pin is a 64 px art box (42 × 56 of ink, strokes about 6 px) | `[P]` 2026-11-29, again 2026-12-02 | The person's size; an exception to the 44 px box and the 4 px weight (DESIGN → Exceptions → The empty-state pin) |
@@ -291,13 +291,14 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The toast covers what is under it: a wait until its outcome, an outcome until the next press or its 5 s (the 2026-12-27 row below); the layout does not move | `[P]` 2026-12-06 | DESIGN → Exceptions → The toast covers what is under it (§9) |
 | The toast is three lines, 128 px, rather than the approved strings shortened to 46 characters; nothing is cut with dots | `[P]` 2026-12-06 | Closes the 60-character rule; the longest approved strings take three lines, none four (§9) |
 | Vibe check follows the Sticky's template: the panel, the date and counter row, the header line, the words in a box that pages, the actions in the foot; the foot is Delete in a group of its own at the left, then Refresh, Follow up and Transcribe (black, last) with an audio-only idea | `[P]` 2026-11-30 | The person's answers to Vibe check's draft (§10) |
-| Vibe check's panel date is Bitcount 20 bold (a DESIGN role); the counter reads "6 of 9"; the panel is flat, with the light-dither edge, 2 px, and no offset; the card's corner is concentric with the foot's buttons; the gap above the foot's buttons equals the card's side and bottom padding; its words are `title` | `[P]` 2026-11-30 | The person's answers; the date's size is the 26 px scale's `caption-strong` at the 2026-12-01 ruling (§10) |
+| Vibe check's panel date is Bitcount 20 bold (a DESIGN role); the panel is flat, with the light-dither edge, 2 px, and no offset; the card's corner is concentric with the foot's buttons; the gap above the foot's buttons equals the card's side and bottom padding; its words are `title` | `[P]` 2026-11-30 | The person's answers; the date's size is the 26 px scale's `caption-strong` at the 2026-12-01 ruling (§10) |
 | Vibe check's empty state keeps the whole panel, with the toast at its foot | `[P]` 2026-11-30 | The person's answer (§10) |
 | Vibe check's Follow up flags the idea with a pin and keeps its kind; only "Make it a to-do" changes a kind | `[P]` 2026-11-30 | The person: "old app's model we should not be changing the logic"; a flagged idea leaves the deck, as the earlier firmware's (`vibe_check_page_coordinator.cpp` shows only ideas with no follow-up); "Make it a to-do" is not on this draft |
 | Vibe check's empty panel reads "No ideas to check" alone; the instruction line "Hold AI to record one, then choose Idea." stays out, as on Follow-ups | `[P]` 2026-12-06 | The repo's rule leaves no instruction on any screen but Welcome |
 | While a toast covers Vibe check's focused control, its ring is off it and the focus stays; the next press, or the outcome's 5 s, takes the toast away and shows the ring again | `[P]` 2026-12-06 | No ring peeks above an outcome's toast. A wait stays through a press, so the ring shows over it, kept as built (`[P]` 2026-12-06: "Keep as built"; DESIGN → Exceptions → The toast covers what is under it, §10) |
 | Vibe check's Refresh with one idea left does nothing and stays enabled | `[P]` 2026-12-06 | The earlier firmware's logic |
-| Vibe check's counter is hidden under two ideas; its entry focus (Refresh, Transcribe on an audio-only idea) and walk (the words, Delete, Refresh, Follow up, Transcribe) and its date in `caption-strong` are settled | `[R]` 2026-12-06 | They follow the approved words' first section, the draft's rings and the 2026-12-01 scale; the `ui-designer` judge confirms each |
+| Vibe check's entry focus (Refresh, Transcribe on an audio-only idea) and walk (the words, Delete, Refresh, Follow up, Transcribe) and its date in `caption-strong` are settled | `[R]` 2026-12-06 | They follow the draft's rings and the 2026-12-01 scale; the `ui-designer` judge confirms each |
+| Vibe check's counter is the number of ideas left, alone: "28", then "27". Delete and Follow up take one off, a new idea adds one, Refresh leaves it. The last idea shows "1"; the empty panel has no counter | `[P]` 2026-12-31 | The person: "it should just say 28 and count down as a user deletes or adds an idea to follow up". It departs from the earlier firmware, which counts the ideas left of the session's total (`initial_idea_count_`) |
 | Vibe check's Transcribe is disabled in the kit's disabled face while its own transcription runs (the wait toast its linked reason, the focus waiting on Follow up and going back when it ends) and with no Wi-Fi or Gemini (the cause under "No transcript", "To transcribe it, connect to Wi-Fi." or "To transcribe it, add Gemini’s key on the FolloUp setup page.", its linked reason). Another owner's request: the 2026-12-29 row | `[R]` | The approved words' build notes: "keep it in place, disabled" and "prefer it busy or disabled while the box says Transcribing…"; Summarize's rule (§9) |
 | With no Wi-Fi or Gemini, a half-line gap, about 20 px, stands between "No transcript" and its cause line, in the same type; only the V12 and V13 frames change | `[P]` 2026-12-06 | The person's answer, "Half-line gap (Recommended)": the two lines read as two thoughts. The gap is half of `body`'s 40 px line, so it follows the type (§10) |
 | When an outcome toast of Delete or Follow up replaced the wait and goes at the next press or after its 5 s, and the transcription still runs, "Transcribing…" shows again | `[P]` 2026-12-06 | The person's answer, "Show the wait again (Recommended)": a busy Transcribe always has its reason on screen. The ring over a wait stays as built (§10) |
@@ -315,9 +316,11 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | To-dos' actions sheet reads "Mark complete" and "Mark incomplete", and its toasts "Marked complete" and "Marked incomplete" and the errors "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again." | `[P]` 2026-12-06 | The person's "Match Follow-ups (Recommended)", over the table's "Mark done" and "Mark not done". The errors follow the table's own pattern "Couldn’t <action>. Try again.", and the person approved them with the built screen: "Yes, approve To-dos" |
 | Follow-ups tells a refused write as Notes and To-dos do: an error toast over the footer's tiles, the page as it was and the focus back on the recording, with `sound.error`. Delete refused: "Couldn’t delete the follow-up. Try again."; Mark complete or Mark incomplete refused: To-dos' "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again.", which `words.h` now holds for both screens; the card gone: `kDeleteNoCard` for Delete and `kNothingChanged` for the marks | `[P]` 2026-12-21 | The person's "Yes, approve both" on the error-recovery brief and its words, recorded by `verify.py approve` as `ux brief.md` and `copy words.md` (the commit's Verified line names them); they then said "drop those fixes" for the other five items and "yes build 2" for this one |
 | With the card gone, Mark complete and Mark incomplete tell "No SD card, so nothing changed. Insert one and try again." | `[R]` | The table's rule: "Couldn’t <action>: no SD card. Insert one and try again." where it fits 60 characters; "mark complete" makes it 61 and "mark incomplete" 63, so the 57-character fallback stands |
-| A to-do's done and a follow-up's completion are two acts and two flags: To-dos' Mark complete sets the to-do's `completed`, Follow-ups' sets `follow_up_completed`, and neither touches the other | `[R]` | The table's question 1, read from the Follow-ups ruling of 2026-12-02 above (`[P]`): the earlier firmware keeps them apart (`todos_page_runtime.cpp`, `follow_up_page_runtime.cpp`) |
-| To-dos lists the recordings of the kind To-do, newest first by day, each with its pin where it is a follow-up and its box ticked where it is done; Follow up and Remove follow-up set and clear the pin, keep the kind and the place, and leave the done flag as it is | `[R]` | The earlier firmware's logic (`todos_page_coordinator.cpp`, `IsTodoTag`; `todos_page_runtime.cpp`, `HandleItemActionSelection`). It also clears `follow_up_completed` when the pin flips; To-dos draws only the pin and the done box, so that flag is no part of its data (§12) |
+| A to-do has one done state. Mark complete or Mark incomplete, in Follow-ups or To-dos, changes its box in both and Home's tracker counts it; done, it leaves the Sticky. A to-do the card holds done by either flag is done. A Note or an Idea in Follow-ups has its own box and no part in the tracker | `[P]` 2026-12-31 | The person: "Follow up ticks should tick in both follow ups and to dos, they count towards the same progress, follow ups are is pinned priority". It departs from the earlier firmware, which keeps two flags apart (`todos_page_runtime.cpp`, `follow_up_page_runtime.cpp`) |
+| To-dos lists the recordings of the kind To-do, newest first by day, each with its pin where it is a follow-up and its box ticked where it is done; Follow up and Remove follow-up set and clear the pin, keep the kind and the place, and leave it as done as it is | `[R]` | The earlier firmware's logic (`todos_page_coordinator.cpp`, `IsTodoTag`; `todos_page_runtime.cpp`, `HandleItemActionSelection`) |
 | A done to-do keeps its place in the list and is never greyed; the box ticks in place at Mark complete, as Follow-ups' does | `[R]` | The approved draw, and Follow-ups' ruling of 2026-12-02 |
+| A completed row's transcript is struck through in Follow-ups and To-dos: a 3 px black line over its words, their full stops included. The tick stays and nothing is greyed. "Transcribing…" and "No transcript" are not struck. The kit draws the line: LVGL's `text_decor` takes its thickness from the font, 1 px in these fonts, under the 2 px floor. Walked on a V2.0 (§19, The lists' writes) | `[P]` 2026-12-31 | The person: "For completed to-dos and follow ups can we actually do strike through on the text to show it's completed", then "Go with 3px line", then, of a V2.0, "it looks good on device" |
+| Mark complete plays `sound.complete`, a celebration, once when the model takes it, in Follow-ups or To-dos, on a row of any kind. On To-dos the "Marked complete" toast sounds it in place of `sound.success`; Follow-ups tells no toast and plays it with the tick. Mark incomplete keeps what it had, `sound.success` with To-dos' toast and silence on Follow-ups; a refusal keeps `sound.error`. DESIGN has nine sound words | `[P]` 2026-12-31 | The person: "Also when a user checks a to do or follow up as in marking completed, we should play a celebration cue", then, choosing from three sounds they heard, "Go with B" |
 | To-dos' empty state reads "No to-dos yet" alone, and with no card "No SD card". The approved second lines ("Hold AI to record one, then choose To-do.", "Insert one to see your to-dos.") stay out | `[R]` | The repo's rule leaves no instruction on any screen but Welcome, as on Notes and Follow-ups, whose rows stand above |
 | To-dos' empty mark is the task mark at a 64 px art box, 59 × 50 of ink, a new cut from the earlier firmware's art | `[R]` | The approved draw's empty page shows it at that size; DESIGN → Exceptions → The empty-state pin names it ahead of its cut |
 | To-dos tells a transcription as Notes does: the kit's Toast with a wait, "Transcript saved" or an error; an outcome that replaced the wait goes at the next press or after its 5 s and the wait returns; the ring is off a to-do a toast covers | `[R]` | The draw shows the wait toast on an audio-only to-do. To-dos has no Transcribe action, so the request is the logic's, as on Notes (`[P]` 2026-12-06) |
@@ -557,10 +560,10 @@ The earlier firmware's files named in the rows are kept outside the repo.
 - **The actions** are `OpenActionsSheet`: the select sheet with no field and no option chosen.
   - OK or a tap on a row opens it, titled "Today, 9:15 AM".
   - Open pushes the `details` route with the recording's id (§13).
-  - Mark complete and Mark incomplete flip the recording's `checked` in the model, and the row's box follows in place. Nothing is rebuilt and nothing moves.
+  - Mark complete and Mark incomplete flip the recording's `checked` in the model, and the row's box and the line through its transcript follow in place. Nothing is rebuilt and nothing moves.
   - Delete opens the dialog on Cancel. Accepted, it takes the recording, and its day if no other recording is left in it, and the focus lands on the recording that took its place.
-  - A completed follow-up is never removed or greyed.
-  - If the model refuses a change, the screen keeps its state and an error toast says why, through `AnswerWrite` as Notes and To-dos do: Delete refused, `words::kDeleteFollowupFailed`; Mark complete or Mark incomplete refused, `words::kCompleteFailed` or `words::kIncompleteFailed`; the card gone, `kDeleteNoCard` or `kNothingChanged`. It sounds `sound.error`, stands over the footer's tiles until the next press or its 5 s, and the focus is back on the recording. A change the model takes tells nothing: the row's box or the row's going is the answer. A recording gone from the model while its sheet is open is refused in the picked option's words, as To-dos' is (§12).
+  - A completed follow-up is never removed or greyed. Its transcript is struck through (§5).
+  - If the model refuses a change, the screen keeps its state and an error toast says why, through `AnswerWrite` as Notes and To-dos do: Delete refused, `words::kDeleteFollowupFailed`; Mark complete or Mark incomplete refused, `words::kCompleteFailed` or `words::kIncompleteFailed`; the card gone, `kDeleteNoCard` or `kNothingChanged`. It sounds `sound.error`, stands over the footer's tiles until the next press or its 5 s, and the focus is back on the recording. A change the model takes shows no toast: the row's box or the row's going is the answer. A Mark complete it takes sounds `sound.complete` (§5). A recording gone from the model while its sheet is open is refused in the picked option's words, as To-dos' is (§12).
 - **The empty pages** are `widgets::MakeEmptyState`: the pin at a 64 px art box and one line, `step-gap` 12 apart.
 
 ### The Sticky
@@ -665,12 +668,12 @@ None in the glass.
   - `ToastDraws()` counts boxes for the test.
 - **A finger on the card** (`[P]` 2026-12-27, §5) only takes an outcome away: nothing under it is pressed, swiped or focused, and a wait's card stays with nothing under it reached. The box is clickable so that `router::PressedObject` finds it; it is no stop and has no action. `OnPress` then calls `lv_indev_wait_release`, so LVGL forgets the contact until the finger lifts, the card gone or not (`TestTapOnCard`, `TestTapOnToast` `[HOST]`).
 - **The press** is seen through `router::SetPressObserver`, a hook on the router's two read hooks that runs at a button's down edge (the first press with no ring, which only shows it, included) and a finger's landing, before LVGL acts. The router decides nothing by it; the Toast removes an outcome in the same pass, then tells the screen through `SetToastGone`. OK presses at its release, so the observer hears OK then; its key-down and key-up come through `router::SetOkKeyObserver`, which the shell feeds from `lvgl_display::SetOkKeyHook` as the keypad's read takes each from the queue (`app_shell.cpp`).
-- **Kinds, marks and sound:** each mark is cut by `make_marks.py` from the person's PNGs in `marks/source/` (DESIGN → Exceptions → The toast's marks; `[P]` 2026-12-25). The sound plays as the words are drawn (`lvgl_display::PlayCue`), but for a caller's `sound_delay_ms`: Record's discard at a stop (DESIGN → Motion → Sound).
+- **Kinds, marks and sound:** each mark is cut by `make_marks.py` from the person's PNGs in `marks/source/` (DESIGN → Exceptions → The toast's marks; `[P]` 2026-12-25). The sound plays as the words are drawn (`lvgl_display::PlayCue`), but for a caller's `sound_delay_ms`: Record's discard at a stop (DESIGN → Motion → Sound). A caller may name the sound in place of the kind's (`ToastSound` on `ShowToast`).
 
 | `ToastKind` | Mark | Sound | Told by |
 | --- | --- | --- | --- |
 | `kWait` | info | none | every wait |
-| `kDone` | task | `sound.success` | every success |
+| `kDone` | task | `sound.success` | every success; "Marked complete" names `sound.complete` in its place (`todos.cpp`, §5) |
 | `kError` | warning | `sound.error` | every failure |
 | `kInfo` | info | `sound.success` | "Disconnected from …", "Forgot …" (`wifi.cpp`), "Recording discarded" (`record.cpp`), "Gemini key deleted" (`settings.cpp`) |
 
@@ -701,11 +704,11 @@ None in the glass.
 
 - **`vibe.cpp`** is the status bar, the title "Vibe check" in `headline` (y 60), the panel and the global footer. Its route is `vibe-check`, registered with `followups` and `summary`; Home's third row opens it. Its data is `folloup::Ideas()` and `Status()` and nothing else.
 - **The panel** is `card::MakeSurface` (`card.cpp`), the surface the Sticky is built on, shared so the two cannot drift: white, `rounded.2xl`, the light-dither edge 2 px, `OVERFLOW_VISIBLE` with an inner container. The Sticky adds its elevation 3 offset and its touch catcher; Vibe check adds neither, so it is flat (`[P]` 2026-11-30). It stands at (16, 132), 448 by 572, ending at the footer's top, y 704. The Sticky is built on the same card, and `sticky_lvgl_test` (89 checks) holds its frames.
-- **Inside**, from the top: the date `caption-strong` at (36, 152) and the counter `caption`, right-aligned at the 20 px inset, from two ideas. The record line stands at y 196 (`step-gap` 12 under the date's line): the transcript or audio glyph, time, a dot, duration and the tag "Idea" at the right. The words' box is at y 240, 408 by 360, then 20 px of `card-inset`. The foot is at y 620, 64 high, with 20 px to the card's foot.
+- **Inside**, from the top: the date `caption-strong` at (36, 152) and the counter `caption`, right-aligned at the 20 px inset: the number of ideas left (§5). The record line stands at y 196 (`step-gap` 12 under the date's line): the transcript or audio glyph, time, a dot, duration and the tag "Idea" at the right. The words' box is at y 240, 408 by 360, then 20 px of `card-inset`. The foot is at y 620, 64 high, with 20 px to the card's foot.
 - **The words** are `MakeTextView` at `title`, 408 wide: nine whole lines of 36 px, `sm` 8 inside (340) and 20 spare under the last line, so the view ends `card-inset` over the foot and its ring reaches the foot's gap. A page is nine lines and the last line of one is the first of the next, the lane 4 px inside the right edge. The long idea (V3) runs two pages, and the last page begins on a whole line (`TestPages`).
 - **The record line's times** have no leading zero, so the dot and the length move 16 px between "9:15 AM" and "10:42 AM".
   - The line and its 26 px digits read right on a V2.0, as the lists' record lines do.
-- **The date** is the draft's role at 26 px bold, `caption-strong`; the counter reads "6 of 9" and is hidden when one idea is left (`[R]` 2026-12-06, §5).
+- **The date** is the draft's role at 26 px bold, `caption-strong`.
 - **The words that say there is no transcript** — "No transcript" and "Transcribing…" — are the lighter `body`, 30 px regular, where the transcript is `title`, 30 px semibold (`SetTextViewRole`, `ui::SetLabelRole`). The approved draw sets its "Audio only note" lighter than the transcript at the same size, and `body` is the role a weight under `title`. It stands on `body`'s 40 px line, not `title`'s 36, so the few lines it takes (at most five) keep to the one page.
 
 ### The foot
@@ -739,7 +742,7 @@ None in the glass.
 
 **Vibe check reads `Ideas()` and `Status()` and nothing else.**
 
-- **Its data** is `IdeasData` → `IdeaItem` (`recording_id`, `date`, `time`, `duration`, `words_state` — transcript, pending or none — and `words`) in `model.h`, with `card`, `count`, `shown`, `initial`, `wifi`, `gemini`, the `transcribe` request and `other_busy`, another owner's request running. Durations are 1 to 10 s (§5). The deck, Wi-Fi and Gemini are the live ones through `LiveIdeas` and `LiveTranscribe`; the request's phase, generation and told flag are the model's own (§4).
+- **Its data** is `IdeasData` → `IdeaItem` (`recording_id`, `date`, `time`, `duration`, `words_state` — transcript, pending or none — and `words`) in `model.h`, with `card`, `count`, `shown`, `wifi`, `gemini`, the `transcribe` request and `other_busy`, another owner's request running. Durations are 1 to 10 s (§5). The deck, Wi-Fi and Gemini are the live ones through `LiveIdeas` and `LiveTranscribe`; the request's phase, generation and told flag are the model's own (§4).
 - **The writes** `DeleteIdea`, `FollowUpIdea`, `ShowAnotherIdea`, `StartTranscribe` and `FinishTranscribe` return what the model decided (`kDone`, `kFailed`, `kNoCard`) and show in the live list. Follow up flags the recording in the live lists as well (§19, Vibe check's deck).
 - **The live model gives** the recordings of the Idea kind, the next idea's pick with its words whole from the card (§19, Whole words), and the transcription service's pending, failed and limit states; Home's badge for Vibe check counts the same recordings.
 
@@ -853,7 +856,7 @@ None in the glass.
 
 - **`todos.cpp`** is the status bar, the title "To-dos" in `headline`, the timeline's window, the counter and the global footer. Its route is `todos`, registered with the others; Home's fifth row opens it. Its data is `folloup::Todos()` and `Status()` and nothing else.
 - **`timeline_page.cpp`** is the one Follow-ups and Notes use. To-dos calls it with the box, as Follow-ups does, and with the pin where a to-do is a follow-up. The box needs no kit change: `MakeCheckMark` draws the 16 × 12 check, 4 px clear left and right and 6 above and below.
-- **The rows** are `widgets::Timeline`: the box, the record line, one line of words. A done to-do is ticked, keeps its place and is never greyed. The tag reads "To-do" on every row. The 16 × 12 done check reads right on a V2.0.
+- **The rows** are `widgets::Timeline`: the box, the record line, one line of words. A done to-do is ticked, keeps its place, is never greyed and has its transcript struck through (§5). The tag reads "To-do" on every row. The 16 × 12 done check reads right on a V2.0.
 - **The counter** reads the focused to-do's place among all of them, "1 of 9" as the screen opens; it does not count done to-dos. **The walk** is every to-do across every day, then the footer's five tiles; the screen opens on its first to-do with no ring.
 - **The empty page** is the task mark at a 64 px art box (`kTaskEmpty`, 59 × 50) and "No to-dos yet", or "No SD card" with the mic slashed (§5).
 - **On return from Details** To-dos does as Notes does (§11): `OnEnter` calls `ReturnedTo` and applies its rows.
@@ -862,8 +865,9 @@ None in the glass.
 
 - **OK or a tap** opens the actions sheet, titled "Today, 9:15 AM": Open, Follow up (Remove follow-up on a follow-up), Mark complete (Mark incomplete on a done to-do), Delete, and Cancel.
   - Open pushes `details` with the recording's id (§13).
-  - Follow up and Remove follow-up set and clear the pin. The to-do keeps its kind, its place and its done flag.
-  - Mark complete and Mark incomplete set and clear the to-do's own done flag (`completed`). The box ticks in place, the same row object, with nothing else moving. Follow-ups' completion is another flag (§5).
+  - Follow up and Remove follow-up set and clear the pin. The to-do keeps its kind, its place and its done state.
+  - Mark complete and Mark incomplete mark the to-do done or open. The box ticks and the words' line shows in place, the same row object, with nothing else moving. Follow-ups shows the same state (§5).
+  - "Marked complete" sounds `sound.complete`, and "Marked incomplete" `sound.success` (§5).
   - A write on a to-do gone from the model while its sheet is open is refused in the picked option's own error words, as on Notes; the card is in, so the no-card sentence would be untrue (`[R]`).
   - Delete opens the dialog "Delete this to-do?" on Cancel. Accepted, the to-do goes, its day too when it held only that to-do, and the focus lands on the to-do that took its place.
 - **The toasts and the transcription** are Notes' (§11): the kit's Toast through `ShowNews`, where it stands, the ring off a covered to-do, and an audio-only to-do's transcription as the logic's request. A done is told in the words below. A refusal is the error for "no reason the logic knows", or with the card gone the no-SD-card sentence, and changes nothing.
@@ -880,12 +884,12 @@ None in the glass.
 
 | Data | Holds |
 | --- | --- |
-| `TodosData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is the follow-up flag and `checked` the to-do's done flag), and a `TranscribeRequest` |
+| `TodosData` → `FollowupsData` → `FollowupDay` → `FollowupItem` | the list as Follow-ups' (days newest first; `pinned` is the follow-up flag and `checked` whether the to-do is done), and a `TranscribeRequest` |
 
 - **The list is `LiveTodos`' and the request is the model's own** (§4); a transcription lands its outcome as a success, a failure or Gemini's limit.
 - **The writes** `SetTodoFollowUp`, `SetTodoCompleted` and `DeleteTodo` answer `kDone`, `kFailed` or `kNoCard` and go to the card through `LiveTodos`; the live lists change in place (§19, the lists).
 - **Follow-ups, Notes and To-dos share one `FollowupsData` shape**, so the three cannot drift.
-- **The live model gives** the recordings of the kind To-do, newest first, each with `follow_up` and `completed`, the transcript state and the transcription's states, and the card's presence. Home's To-dos badge and tracker count the same recordings. The earlier firmware also clears `follow_up_completed` when the pin flips.
+- **The live model gives** the recordings of the kind To-do, newest first, each with `follow_up` and whether it is done, the transcript state and the transcription's states, and the card's presence. Home's To-dos badge and tracker count the same recordings.
 
 ### Differences from the approved draw
 
@@ -1704,9 +1708,10 @@ their writes go to the card and show at once.**
 
 - **The rows** are the old's (`follow_up_page_coordinator.cpp`, `notes_page_coordinator.cpp`,
   `todos_page_coordinator.cpp`, `BuildGroups`), in `live_lists.cpp`, which `tests/host/live_lists_test.cpp` checks.
-  Follow-ups holds every recording with `follow_up` or `follow_up_completed` (§5), its box `follow_up_completed`;
-  Notes the kinds Note and Idea, with no box; To-dos the kind To-do, its box `completed`. A Notes or To-dos row's pin
-  is `follow_up` (`live_lists::Kind`).
+  Follow-ups holds every recording with `follow_up` or `follow_up_completed` (§5); Notes the kinds Note and Idea, with
+  no box; To-dos the kind To-do. Follow-ups' and To-dos' boxes are the archive's `Done`: a To-do by `completed` or
+  `follow_up_completed`, a Note or an Idea by the second alone. A Notes or To-dos row's pin is `follow_up`
+  (`live_lists::Kind`).
 - **The order:** the days newest first by the local date each recording is dated; in a day, the newest first by
   the save's instant. Recordings with no clock stand after the timed ones, newest first by the number their id
   carries, `rec_<seconds since boot>_<microseconds>` (`[R]`): the old sorted them by the file's time, which a write
@@ -1730,16 +1735,20 @@ only for a row a write adds to a list, from the index with no read of the card**
 makes a check of the card due. The status task lists the card for it at its next poll, and a check that fails leaves
 the lists as the write changed them (APP_ARCHITECTURE §12, The check of the card).
 
-- **Follow-ups' Mark complete and Mark incomplete** write `follow_up_completed` and keep `follow_up` set
-  (`MarkRecordingFollowUp(id, true, completed)`), so the row keeps its place and Home's badge still counts it (§5).
-  The old cleared `follow_up`. The archive counts a recording with either flag, so a card the old wrote counts its
-  completed follow-ups too.
-- **To-dos' Mark complete and Mark incomplete** write the to-do's own `completed` (`MarkRecordingCompleted`), as the
-  old did; Follow-ups' box is not it, so only To-dos' list changes.
-- **Follow up and Remove follow-up**, from Notes or To-dos, set or clear `follow_up` and clear `follow_up_completed`
-  (`MarkRecordingFollowUp(id, pinned, false)`), as the old did, the kind kept. The pin changes in place; a follow-up
-  removed leaves Follow-ups' list in place, and one added joins it at the next listing. An idea followed up leaves
-  Vibe check's deck in place; an idea's follow-up removed joins the deck at the next listing.
+- **Mark complete and Mark incomplete**, from Follow-ups or To-dos, are one write (`SetDoneFrom` in `live_model.cpp`,
+  `MarkRecordingCompleted`). The box changes in place in both lists, and the other screen shows it when next on top.
+  The archive sets a To-do's `completed` and a follow-up's `follow_up_completed` together (`SetDone`). Walked on a
+  V2.0 `[FW]` 2026-12-31: a to-do marked in Follow-ups is ticked and struck in both lists, and Home's tracker goes
+  from 7 to 8 of 38. Mark incomplete in To-dos clears the box and the line in both, and the tracker is back at 7.
+- **A completed follow-up keeps `follow_up`**, so its row keeps its place and Home's badge still counts it (§5). The
+  old cleared `follow_up`. The archive counts a recording with either flag, so a card the old wrote counts its
+  completed follow-ups too. A mark on one of those sets `follow_up` again, and the lists are listed
+  again for its pin.
+- **Follow up and Remove follow-up**, from Notes or To-dos, set or clear the pin (`MarkRecordingFollowUp(id, pinned)`),
+  the kind kept. A to-do keeps its done state, and a Note or an Idea starts open, as the old's did (`SetFollowUp`).
+  The pin changes in place; a follow-up removed leaves Follow-ups' list in place, and one added joins it at the next
+  listing. An idea followed up leaves Vibe check's deck in place; an idea's follow-up removed joins the deck at the
+  next listing.
 - **Make it a to-do** makes the kind To-do (`UpdateRecordingTag`), as the old did. The row leaves Notes' list and
   Vibe check's deck in place and joins To-dos' at the next listing, which also gives Follow-ups' row its new kind.
 - **Delete** moves the recording's files to the card's `trash/`, as the old did, and its row leaves every list in
@@ -1777,11 +1786,11 @@ it is on top.**
 **The Sticky opens on the card's open follow-ups, built as it opens from Follow-ups' list in memory, never from a
 listing on LVGL's task.**
 
-- **Which follow-ups:** the rows of Follow-ups' list with `follow_up` set and `follow_up_completed` not, in that
+- **Which follow-ups:** the rows of Follow-ups' list with `follow_up` set and the box not ticked, in that
   list's order (`live_lists::StickyList`, which `tests/host/live_lists_test.cpp` checks). The old's
   `BuildFollowUpStickyItems` (`app_shell.cpp`) kept `follow_up` alone, and its Mark complete cleared `follow_up`, so a
   completed follow-up left its Sticky. Here Mark complete keeps `follow_up` (§19, the lists' writes), so the completed are left out by
-  their own flag (`[R]`).
+  their box (`[R]`); a to-do marked done in To-dos is one of them.
 - **The order** is Follow-ups' (§19, the lists): the days newest first, the newest first in each. The old sorted by the
   save's instant alone, or the file's time with none; the two differ only for a day dated in another zone and for a
   recording saved with no clock, which stands last here.
@@ -1809,17 +1818,17 @@ writes go to the card as the other lists' do.**
   `live_lists::Kind::kIdeas`, listed with the other three lists in the same pass, so the deck costs no listing of its
   own. Each idea is its row's: the day's header as its date, the time, the length, and the transcript, trimmed, or
   "No transcript". The idea on show has its words whole from the card (Whole words, below).
-- **The counter, "6 of 9",** is the ideas left of those the session began with (`live_lists::IdeaDeck`, which
-  `tests/host/live_lists_test.cpp` checks). A session begins as the screen is built (`BeginIdeas`), as the old's
-  `PrepareForShow` did, with the deck's size as its total. The total only grows: an idea saved during the session
-  raises it, one deleted or followed up leaves it, as the old's `LoadIdeas` did. An empty deck ends the session.
+- **The counter** is the number of ideas in the deck (§5). One deleted or followed up counts it down, one saved
+  counts it up. `live_lists::IdeaDeck` holds the deck, and `tests/host/live_lists_test.cpp` checks it. A session
+  begins as the screen is built (`BeginIdeas`), as the old's `PrepareForShow` did: the idea on show reads its words
+  from the card again. On a V2.0 a Refresh left the counter at 26 and a Follow up took it to 25 (`[FW]` 2026-12-31).
 - **The idea on show** is picked at random as a session begins, and kept while it stays in the deck. When it leaves,
   another is picked at random. **Refresh** picks at random and never the same: a pick that lands on the one on show
   takes the next one round, as the old's `SelectRandomIdea` did. With one idea it changes nothing (§5). The random source is the chip's
   (`esp_random`).
 - **Delete** deletes the recording (`DeleteRecording`), its files to `trash/`, and it leaves every list in place.
-  **Follow up** sets `follow_up` and clears `follow_up_completed` (`MarkRecordingFollowUp(id, true, false)`), the
-  old's `PinCurrentIdea`, the kind kept. The idea leaves the deck, Notes' row gets its pin, both in place, and it
+  **Follow up** makes it an open follow-up (`MarkRecordingFollowUp(id, true)`), the old's `PinCurrentIdea`, the kind
+  kept. The idea leaves the deck, Notes' row gets its pin, both in place, and it
   joins Follow-ups' list at the next listing. Each answers as the lists' writes do (§19, the lists' writes), and the
   screen tells the approved toasts: the old's "Couldn't delete -- try again" and "Couldn't follow up -- try again"
   are not used (`[R]`: the approved words, `[P]` 2026-12-21, "focus on the logic port").
@@ -3487,7 +3496,7 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
   a sound, news held or not. Settings' Gemini key news and the lists' held transcription outcome wait for it too
   (`UnlockSounding`; §19, When the key's held news is told; §11).
 - **The sounds** are `sound.lock` (4186 Hz, 3136 Hz, 105 ms) and `sound.unlock` (the pair reversed), pulse-50, the
-  seventh and eighth of DESIGN's eight sound words (DESIGN → Motion → Sound), played when the lock or unlock runs, after
+  two of DESIGN's nine sound words (DESIGN → Motion → Sound), played when the lock or unlock runs, after
   the second OK is let go. They answer the second OK in place of its tick.
 - **A touch on the locked glass ticks** and does nothing else (DESIGN → Accessibility, an ignored press), where the
   earlier firmware was silent.

@@ -77,6 +77,12 @@ void TestShow()
     Check(state.Words() == "Summarized", "the words are kept");
     step = state.Show(ToastKind::kDone, "Summarized");
     Check(step.draw == ToastDraw::kNothing && step.sound == ToastSound::kSuccess, "the same kind and words again draw nothing and still sound");
+    step = state.Show(ToastKind::kDone, "Marked complete", ToastSound::kComplete);
+    Check(step.draw == ToastDraw::kShow && step.sound == ToastSound::kComplete, "a done whose sound the caller names sounds that one alone");
+    step = state.Show(ToastKind::kDone, "Marked complete", ToastSound::kComplete);
+    Check(step.draw == ToastDraw::kNothing && step.sound == ToastSound::kComplete, "and again for the same news again");
+    step = state.Show(ToastKind::kDone, "Marked incomplete");
+    Check(step.sound == ToastSound::kSuccess, "the next done sounds its kind's: a named sound is one call's");
     step = state.Show(ToastKind::kDone, "Summarized again");
     Check(step.draw == ToastDraw::kShow, "other words redraw");
     step = state.Show(ToastKind::kError, "Summarized again");

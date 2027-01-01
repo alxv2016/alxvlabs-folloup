@@ -258,7 +258,7 @@ constexpr IdeaRow kSix[6] = {
 enum class Bar : uint8_t { kB1, kB2, kB5, kB6 };
 
 // What the world holds for a state. The session begins as the screen opens with `begun` ideas on the card; those past `ideas` are deleted on another task
-// while it is open, so the counter reads `ideas` of `begun`.
+// while it is open, so the counter reads `ideas`, the number left.
 struct Scene {
     Bar bar = Bar::kB1;
     bool card = true;
@@ -391,7 +391,7 @@ void Prepare(const Scene &scene, bool whole)
 
 // Vibe check over `scene`, built afresh through the router: Home under it, the screen on top, no ring. The session opens on the idea on show alone; with a
 // request in `scene` it is started there and the screen built again while it runs; then the card's other ideas are listed under the screen, and the ones past
-// `ideas` are deleted on another task, so the counter reads `ideas` of `begun`.
+// `ideas` are deleted on another task, so the counter reads `ideas`.
 void Open(const Scene &scene)
 {
     Prepare(scene, false);
@@ -592,7 +592,7 @@ void TestLayout()
     const Box date = Coords(p.header.date), counter = Coords(p.header.counter), line = Coords(p.header.line.root);
     Check(date.x1 == card.x1 + kInset && date.y1 == card.y1 + kInset, "the day stands at the card's inset, 20 in and 20 down (" + N(date.x1 - card.x1) + ", " + N(date.y1 - card.y1) + ")");
     Check(Date() == "Today" && lv_obj_get_style_text_font(p.header.date, LV_PART_MAIN) == ui::Font(ui::Type::kCaptionStrong), "the day is `caption-strong`");
-    Check(Counter() == "6 of 9" && !Hidden(p.header.counter), "the counter reads 6 of 9: six ideas of the nine the session began with (" + Counter() + ")");
+    Check(Counter() == "6" && !Hidden(p.header.counter), "the counter reads 6, the ideas left: three of the nine were deleted since the session began (" + Counter() + ")");
     Check(lv_obj_get_style_text_font(p.header.counter, LV_PART_MAIN) == ui::Font(ui::Type::kCaption), "the counter is `caption`");
     Check(counter.x2 >= card.x2 - kInset - 1 && counter.x2 <= card.x2 - kInset + 1, "the counter ends at the card's right inset (" + N(card.x2 - counter.x2) + ")");
     Check(line.y1 == date.y2 + 1 + 12 && line.W() == 408 && line.H() == 32, "the record line stands `step-gap` 12 under the day, 408 by 32 (" + N(line.y1 - date.y2 - 1) + ")");
@@ -720,7 +720,7 @@ void TestAudioFoot()
     const Box line = Coords(p.header.line.root);
     Check(static_cast<const lv_image_dsc_t *>(lv_image_get_src(p.header.line.glyph))->header.h == 18, "the line carries the audio glyph, 26 by 18 (the transcript glyph is 27 high)");
     Check(line.W() == 408, "the line is still 408 wide");
-    Check(Counter() == "6 of 9", "the counter still counts six of nine");
+    Check(Counter() == "6", "the counter still counts six");
 }
 
 // Refresh: another idea at random from the rest, never the same, the counter unchanged, no toast. With one idea it changes nothing.
@@ -736,12 +736,12 @@ void TestRefresh()
         last = Words();
     }
     Check(different == rounds, "Refresh shows a different idea every time (" + N(different) + " of " + N(rounds) + ")");
-    Check(Counter() == "6 of 9" && !widgets::ToastShowing(), "Refresh leaves the counter and tells nothing");
+    Check(Counter() == "6" && !widgets::ToastShowing(), "Refresh leaves the counter and tells nothing");
     Open(kV2);
-    Check(Hidden(P().header.counter), "with one idea the counter is hidden, as on the Sticky");
+    Check(!Hidden(P().header.counter) && Counter() == "1", "with one idea the counter reads 1 (" + Counter() + ")");
     const std::string only = Words();
     Click(P().refresh);
-    Check(Words() == only && folloup::Ideas().count == 1, "Refresh with one idea changes nothing");
+    Check(Words() == only && folloup::Ideas().count == 1 && Counter() == "1", "Refresh with one idea changes nothing");
     // The ring follows the audio-only foot: Refresh moves a step left with Transcribe in the foot, and keeps its place in the walk.
     Open(kV1);
     Ring(P().refresh);
@@ -770,7 +770,7 @@ void TestFollowUp()
     Ring(P().follow_up);
     NextPick(2, 5);  // the draft's deck picks the third of the five left: Yesterday 11:12 AM
     Click(P().follow_up);
-    Check(folloup::Ideas().count == 5 && Counter() == "5 of 9", "Follow up takes the idea out of the deck: 5 of 9 (" + Counter() + ")");
+    Check(folloup::Ideas().count == 5 && Counter() == "5", "Follow up takes the idea out of the deck: 5 left (" + Counter() + ")");
     Check(Words() != was && ShownId() == kSix[3].id, "another idea stands in its place, picked at random (" + ShownId() + ")");
     bool flagged = false;
     for (const auto &entry : world::listing) {
@@ -796,7 +796,8 @@ void TestFollowUp()
     Open(kV2);
     Ring(P().follow_up);
     Click(P().follow_up);
-    Check(folloup::Ideas().count == 0 && !Hidden(P().empty) && Hidden(P().header.date) && Hidden(P().words.frame), "the last idea out leaves the empty panel and nothing of the idea");
+    Check(folloup::Ideas().count == 0 && !Hidden(P().empty) && Hidden(P().header.date) && Hidden(P().header.counter) && Hidden(P().words.frame),
+          "the last idea out leaves the empty panel, no counter and nothing of the idea");
     Check(Hidden(P().delete_button) && Hidden(P().refresh) && Hidden(P().follow_up) && Hidden(P().follow_up_tonal) && Hidden(P().transcribe), "and no foot");
     Check(TextOf(Child(P().empty, 1)) == "No ideas to check", "it says No ideas to check (" + TextOf(Child(P().empty, 1)) + ")");
     Check(ToastWords() == "Added to follow-ups", "the toast stays over the empty panel");
@@ -815,13 +816,13 @@ void TestDelete()
     Check(lv_group_get_obj_count(g) == 2 && lv_group_get_focused(g) == lv_group_get_obj_by_index(g, 0), "the dialog's stops are Cancel and Delete, and it opens on Cancel");
     SaveFrame("v1_dialog");
     Click(lv_group_get_obj_by_index(g, 0));
-    Check(!widgets::DialogOpen() && folloup::Ideas().count == 6 && Counter() == "6 of 9", "Cancel closes it and the idea stays");
+    Check(!widgets::DialogOpen() && folloup::Ideas().count == 6 && Counter() == "6", "Cancel closes it and the idea stays");
     Check(lv_group_get_focused(lvgl_display::Group()) == P().delete_button, "focus is back on Delete");
     Click(P().delete_button);
     int ok0 = s_success;
     NextPick(2, 5);  // the draft's deck picks the third of the five left: Yesterday 11:12 AM
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
-    Check(!widgets::DialogOpen() && folloup::Ideas().count == 5 && Counter() == "5 of 9", "Delete takes the idea out of the deck: 5 of 9 (" + Counter() + ")");
+    Check(!widgets::DialogOpen() && folloup::Ideas().count == 5 && Counter() == "5", "Delete takes the idea out of the deck: 5 left (" + Counter() + ")");
     Check(ShownId() == kSix[3].id, "another idea stands in its place, picked at random (" + ShownId() + ")");
     bool on_card = false;
     for (const auto &entry : world::listing) {
@@ -874,34 +875,35 @@ void TestLiveDeck()
 {
     constexpr Scene kThree{.ideas = 3, .begun = 3};
     Open(kThree);
-    Check(Counter() == "3 of 3", "opening Vibe check begins a session over the card's three ideas: 3 of 3 (" + Counter() + ")");
+    Check(Counter() == "3", "opening Vibe check begins a session over the card's three ideas: 3 (" + Counter() + ")");
 
     const std::string asked = ShownId();
     Click(P().delete_button);
     world::listing.push_back(IdeaOnCard(3, kThree));  // a listing lands while the dialog is up: another idea, and the ideas' strings built anew
     Relist();
-    Check(widgets::DialogOpen() && Counter() == "3 of 3", "the deck changed under the dialog: not drawn (" + Counter() + ")");
+    Check(widgets::DialogOpen() && Counter() == "3" && folloup::Ideas().count == 4,
+          "the deck changed under the dialog: four ideas, not drawn (" + Counter() + ")");
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 1));
     Check(!OnCard(asked) && world::listing.size() == 3 && OnCard(kSix[3].id),
           "Delete takes " + asked + ", the idea it asked about, and leaves the rest, the one listed under the dialog among them");
     Check(ToastWords() == "Idea deleted", "the toast says Idea deleted (" + ToastWords() + ")");
-    Check(Counter() == "3 of 4", "the idea listed under the dialog grew the session's count, as the old's deck did: 3 of 4 (" + Counter() + ")");
+    Check(Counter() == "3", "one deleted of the four, the one listed under the dialog among those left: 3 (" + Counter() + ")");
 
     KeyDown();  // the toast away
     Settle();
     Check(!widgets::ToastShowing(), "the toast is gone");
     DeleteElsewhere();
-    Check(Counter() == "2 of 4", "on top: drawn at once, 2 of 4 (" + Counter() + ")");
+    Check(Counter() == "2", "on top: drawn at once, 2 (" + Counter() + ")");
     DeleteElsewhere();
-    Check(Hidden(P().header.counter) && folloup::Ideas().count == 1, "one left: the counter hidden");
+    Check(!Hidden(P().header.counter) && Counter() == "1" && folloup::Ideas().count == 1, "one left: the counter reads 1 (" + Counter() + ")");
 
     Click(P().delete_button);
     world::listing.push_back(IdeaOnCard(4, kThree));
     Relist();
-    Check(widgets::DialogOpen() && Hidden(P().header.counter), "under the dialog: left stale");
+    Check(widgets::DialogOpen() && Counter() == "1", "under the dialog: left stale (" + Counter() + ")");
     Click(lv_group_get_obj_by_index(lvgl_display::Group(), 0));
-    Check(!widgets::DialogOpen() && !Hidden(P().header.counter) && Counter() == "2 of 4",
-          "Cancel closes the dialog and the stale deck shows: 2 of 4 (" + Counter() + ")");
+    Check(!widgets::DialogOpen() && Counter() == "2",
+          "Cancel closes the dialog and the stale deck shows the new idea counted: 2 (" + Counter() + ")");
     Check(!folloup::vibe::ShowIfStale(), "drawn once: nothing stale after");
 }
 
@@ -936,7 +938,7 @@ void TestRefused()
         } else {
             Click(P().follow_up);
         }
-        Check(folloup::Ideas().count == 6 && Counter() == "6 of 9" && Words() == was, std::string(row.frame) + ": the idea stays, 6 of 9");
+        Check(folloup::Ideas().count == 6 && Counter() == "6" && Words() == was, std::string(row.frame) + ": the idea stays, 6 left");
         Check(ToastWords() == row.words, std::string(row.frame) + ": the toast says \"" + row.words + "\" (" + ToastWords() + ")");
         Check(s_error == bad0 + 1, std::string(row.frame) + ": the error sounds once");
         Check(world::listing.size() == 6 && OnCard(kSix[0].id) && !world::listing[0].metadata.follow_up, std::string(row.frame) + ": the card is as it was");
@@ -1536,12 +1538,12 @@ void TestEmpty()
     }
 }
 
-// The extremes: 99 of 99, the widest date, time and length.
+// The extremes: 99 ideas, the widest date, time and length.
 void TestExtremes()
 {
     Open(kV8);
     const Box card = Coords(P().card), counter = Coords(P().header.counter), date = Coords(P().header.date), line = Coords(P().header.line.root);
-    Check(Counter() == "99 of 99" && counter.x2 <= card.x2 - kInset + 1, "the counter reads 99 of 99 and stays in the card (" + Counter() + ")");
+    Check(Counter() == "99" && counter.x2 <= card.x2 - kInset + 1, "the counter reads 99 and stays in the card (" + Counter() + ")");
     Check(counter.x1 > date.x2 + 16, "the widest day, Wed 26 Nov 2025, leaves the counter 16 px clear (" + N(counter.x1 - date.x2 - 1) + ")");
     Check(TextOf(P().header.line.time) == "10:42 AM" && TextOf(P().header.line.duration) == "10 s", "the widest line reads 10:42 AM and 10 s");
     Check(Coords(P().header.line.duration).x2 < Coords(P().header.line.tag).x1, "the length leaves the tag clear (" + N(Coords(P().header.line.tag).x1 - Coords(P().header.line.duration).x2 - 1) + ")");
@@ -1588,7 +1590,7 @@ void TestWordsFit()
     // The other approved words, measured where they are drawn.
     const char *dates[] = {"Today", "Yesterday", "Sat 28 Nov", "Wed 26 Nov 2025"};
     for (const char *d : dates) {
-        Check(ui::TextWidth(ui::Type::kCaptionStrong, d) + 16 + ui::TextWidth(ui::Type::kCaption, "99 of 99") <= 408, std::string("the day \"") + d + "\" and the widest counter share the 408 px line");
+        Check(ui::TextWidth(ui::Type::kCaptionStrong, d) + 16 + ui::TextWidth(ui::Type::kCaption, "9999") <= 408, std::string("the day \"") + d + "\" and a four-digit counter share the 408 px line");
     }
     Check(ui::TextWidth(ui::Type::kCaption, "No ideas to check") <= 408, "the empty line fits the panel on one line (" + N(ui::TextWidth(ui::Type::kCaption, "No ideas to check")) + " px)");
     Check(ui::TextWidth(ui::Type::kLabel, "Delete this idea?") <= 384, "the dialog's title fits its 384 px on one line (" + N(ui::TextWidth(ui::Type::kLabel, "Delete this idea?")) + " px)");

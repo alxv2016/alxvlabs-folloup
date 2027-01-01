@@ -434,21 +434,33 @@ IdeaWrite Refused()
     return storage_service::IsMounted() ? IdeaWrite::kFailed : IdeaWrite::kNoCard;
 }
 
-// Mark complete and Mark incomplete, on LVGL's task: the box is `follow_up_completed`, and `follow_up` stays set, so
-// the row keeps its place and Home's badge still counts it (FOLLOUP_UI_PORT §5). The old cleared `follow_up`. Notes'
-// and To-dos' rows show neither, so only Follow-ups' list changes.
-FollowupWrite WriteFollowupCompleted(const char *recording_id, bool completed)
+// Mark complete and Mark incomplete from the screen showing `list`, Follow-ups or To-dos, on LVGL's task. A to-do that
+// is a follow-up has one done state, so its box changes in both lists and Home's tracker counts it from either; the
+// other screen shows its own when next on top (FOLLOUP_UI_PORT §5). The row keeps its place in both. A mark on a
+// follow-up the old firmware completed, which the card holds with no `follow_up`, sets that too (archive::SetDone), so
+// the lists are listed again for its pin.
+IdeaWrite SetDoneFrom(int list, const char *recording_id, bool done)
 {
-    if (const IdeaWrite may = MayWrite(kFollowupsList, recording_id); may != IdeaWrite::kDone) {
+    if (const IdeaWrite may = MayWrite(list, recording_id); may != IdeaWrite::kDone) {
         return may;
     }
     const uint32_t events = s_list_events;
-    if (!archive::MarkRecordingFollowUp(recording_id, true, completed)) {
+    if (!archive::MarkRecordingCompleted(recording_id, done)) {
         return Refused();
     }
-    Front(kFollowupsList).SetChecked(recording_id, completed);
-    Wrote(events);
-    return FollowupWrite::kDone;
+    const bool pins = Front(kFollowupsList).Has(recording_id) && !Front(kFollowupsList).Pinned(recording_id);
+    for (const int other : {kFollowupsList, kTodosList}) {
+        if (Front(other).SetChecked(recording_id, done) && other != list) {
+            ShowChanged(other);
+        }
+    }
+    Wrote(events, pins);
+    return IdeaWrite::kDone;
+}
+
+FollowupWrite WriteFollowupCompleted(const char *recording_id, bool completed)
+{
+    return SetDoneFrom(kFollowupsList, recording_id, completed);
 }
 
 // Delete from the screen showing `list`, on LVGL's task: the recording's files go to the card's `trash/`, as the old's
@@ -478,8 +490,8 @@ FollowupWrite DeleteFollowupLive(const char *recording_id)
     return DeleteFrom(kFollowupsList, recording_id);
 }
 
-// Follow up and Remove follow-up from Notes or To-dos (`list`), on LVGL's task: `follow_up` set or cleared and
-// `follow_up_completed` cleared, as the old's toggle did, the kind kept. A follow-up removed leaves Follow-ups' list in
+// Follow up and Remove follow-up from Notes or To-dos (`list`), on LVGL's task: the pin set or cleared, the kind kept,
+// and a to-do as done as it was (archive::SetFollowUp). A follow-up removed leaves Follow-ups' list in
 // place; one added is a row only a listing builds, so the lists are listed again. An idea followed up leaves Vibe
 // check's deck in place; one whose follow-up is removed rejoins it, a row only a listing builds.
 IdeaWrite SetFollowUpFrom(int list, const char *recording_id, bool pinned)
@@ -492,7 +504,7 @@ IdeaWrite SetFollowUpFrom(int list, const char *recording_id, bool pinned)
     const char *tag = Front(list).TagOf(recording_id);
     const bool idea = tag != nullptr && std::strcmp(tag, words::kRecordIdea) == 0;
     const uint32_t events = s_list_events;
-    if (!archive::MarkRecordingFollowUp(recording_id, pinned, false)) {
+    if (!archive::MarkRecordingFollowUp(recording_id, pinned)) {
         return Refused();
     }
     Front(list).SetPinned(recording_id, pinned);
@@ -542,20 +554,9 @@ IdeaWrite WriteTodoFollowUp(const char *recording_id, bool pinned)
     return SetFollowUpFrom(kTodosList, recording_id, pinned);
 }
 
-// Mark complete and Mark incomplete on To-dos, on LVGL's task: the to-do's own `completed`, as the old's did, which
-// Follow-ups' box is not (FOLLOUP_UI_PORT §5), so only To-dos' list changes.
 IdeaWrite WriteTodoCompleted(const char *recording_id, bool completed)
 {
-    if (const IdeaWrite may = MayWrite(kTodosList, recording_id); may != IdeaWrite::kDone) {
-        return may;
-    }
-    const uint32_t events = s_list_events;
-    if (!archive::MarkRecordingCompleted(recording_id, completed)) {
-        return Refused();
-    }
-    Front(kTodosList).SetChecked(recording_id, completed);
-    Wrote(events);
-    return IdeaWrite::kDone;
+    return SetDoneFrom(kTodosList, recording_id, completed);
 }
 
 IdeaWrite DeleteTodoLive(const char *recording_id)
@@ -625,8 +626,8 @@ IdeaWrite DeleteIdeaLive(const char *recording_id)
     return DeleteFrom(kIdeasList, recording_id);
 }
 
-// Follow up on Vibe check, on LVGL's task: `follow_up` set and `follow_up_completed` cleared, the kind kept, as the
-// old's `PinCurrentIdea` did (`MarkRecordingFollowUp(id, true, false)`). The idea leaves the deck and Notes' row has
+// Follow up on Vibe check, on LVGL's task: an open follow-up, the kind kept, as the old's `PinCurrentIdea` made it
+// (`MarkRecordingFollowUp(id, true)`). The idea leaves the deck and Notes' row has
 // its pin, in place; Follow-ups' row is one only a listing builds, so the lists are listed again.
 IdeaWrite FollowUpIdeaLive(const char *recording_id)
 {
@@ -636,7 +637,7 @@ IdeaWrite FollowUpIdeaLive(const char *recording_id)
         return may;
     }
     const uint32_t events = s_list_events;
-    if (!archive::MarkRecordingFollowUp(recording_id, true, false)) {
+    if (!archive::MarkRecordingFollowUp(recording_id, true)) {
         return Refused();
     }
     Front(kIdeasList).Remove(recording_id);

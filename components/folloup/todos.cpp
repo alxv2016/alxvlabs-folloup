@@ -59,8 +59,8 @@ void OnDeleted(bool accepted, void *)
     }
 }
 
-// Follow up sets the pin and Remove follow-up clears it; the to-do keeps its kind and its place, and its done flag is its own (the earlier firmware's
-// `SetEntryFollowUpState`, which also clears `follow_up_completed`, a flag only Follow-ups shows).
+// Follow up sets the pin and Remove follow-up clears it; the to-do keeps its kind, its place and its done state (the earlier firmware's
+// `SetEntryFollowUpState`).
 void TogglePin()
 {
     const FollowupItem *item = ActingItem(s, Todos().list, s.acting_pinned ? words::kRemoveFailed : words::kFollowFailed);
@@ -72,7 +72,7 @@ void TogglePin()
               want ? words::kFollowNoCard : words::kNothingChanged);
 }
 
-// Mark complete sets the to-do's done flag and Mark incomplete clears it; the box follows in place, as Follow-ups' does, and nothing else moves. A refusal for the card gone says that nothing changed:
+// Mark complete makes the to-do done and Mark incomplete opens it again; the box and the line through its words follow in place, as Follow-ups' do, and nothing else moves. A refusal for the card gone says that nothing changed:
 // the pattern's own "Couldn’t mark complete: no SD card. …" runs to 61 characters and "mark incomplete" to 63, past the 60 a toast holds (notes_todos_strings1's section 6; FOLLOUP_UI_PORT §12).
 void ToggleDone()
 {
@@ -83,7 +83,11 @@ void ToggleDone()
     const bool want = !item->checked;
     if (AnswerWrite(s, SetTodoCompleted(s.acting.c_str(), want), want ? words::kCompleteFailed : words::kIncompleteFailed, words::kNothingChanged)) {
         widgets::SetTimelineChecked(s.timeline, s.acting_at, want);
-        TellDone(s, want ? kCompleted : kIncompleted);
+        if (want) {  // the done's toast, with `sound.complete` in place of success (DESIGN → Motion → Sound)
+            ShowNews(s.root, widgets::ToastKind::kDone, kCompleted, kFooterToastLowest, 0, widgets::ToastSound::kComplete);
+        } else {
+            TellDone(s, kIncompleted);
+        }
     }
 }
 

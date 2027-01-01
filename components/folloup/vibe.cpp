@@ -250,7 +250,7 @@ void ShowTranscribe(const IdeasData &data, const IdeaItem &idea)
     SetButtonOff(s.transcribe, TranscribeOff(data, idea), Busy(data), s.follow_up_tonal, s.parked, /*park_unringed=*/true);
 }
 
-// The idea on show, or the empty panel when there is none: the day, the counter from two, the record line, the words and the foot.
+// The idea on show, or the empty panel when there is none: the day, the counter, the record line, the words and the foot.
 void ShowDeck(const IdeasData &data)
 {
     const bool any = Showing(data);
@@ -284,11 +284,11 @@ void ShowDeck(const IdeasData &data)
     set_hidden(s.header.line.root, false);
     router::SetHiddenHandingFocus(s.words.frame, false, nullptr);
     lv_label_set_text(s.header.date, idea.date);
-    // The counter reads the ideas left of the session's, and only from two (the Sticky's rule, and the approved strings' first section).
-    char counter[24];
-    std::snprintf(counter, sizeof counter, "%d of %d", data.count, data.initial);
+    // The counter is the number of ideas left, the one on show among them: "1" on the last (FOLLOUP_UI_PORT §5).
+    char counter[12];
+    std::snprintf(counter, sizeof counter, "%d", data.count);
     card::SetCounter(s.header, counter);
-    set_hidden(s.header.counter, data.count < 2);
+    set_hidden(s.header.counter, false);
     widgets::SetRecordLine(s.header.line, {.audio_only = AudioOnly(idea), .time = idea.time, .duration = idea.duration, .tag = "Idea", .pinned = false});
     // The words say what is true in a weight of their own: a transcript is `title`, and "No transcript" and "Transcribing…" the lighter `body` (the approved draw
     // sets its "Audio only note" lighter than the transcript).
@@ -454,7 +454,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
     s.footer = MakeFooterAtFoot(root);
 
-    BeginIdeas();  // a session begins as the screen is entered: the counter's total is the deck's now
+    BeginIdeas();  // a session begins as the screen is entered: the idea on show reads its words from the card again
     Apply(Ideas(), Status());
     // The screen opens with no ring: on Refresh beside a transcript, on Transcribe beside an audio-only idea (the draft's), on Follow up beside it while Transcribe is
     // disabled, and with no idea on the footer's first tile.

@@ -19,9 +19,9 @@ namespace folloup::live_lists {
 
 // Which recordings a list holds, and what its box and pin mean.
 enum class Kind : uint8_t {
-    kFollowups,  // `follow_up` or `follow_up_completed`; the box is `follow_up_completed` (FOLLOUP_UI_PORT §5)
+    kFollowups,  // `follow_up` or `follow_up_completed`; the box is the archive's Done (FOLLOUP_UI_PORT §5)
     kNotes,      // the kinds Note and Idea; the pin is `follow_up`, no box
-    kTodos,      // the kind To-do; the box is `completed`, the pin `follow_up`
+    kTodos,      // the kind To-do; the box is the archive's Done, as Follow-ups' is, the pin `follow_up`
     kIdeas,      // Vibe check's: the kind Idea with neither `follow_up` nor `follow_up_completed` (the old's
                  // `IsIdeaCandidate`); no box, no pin
 };
@@ -42,6 +42,8 @@ public:
     bool Has(const char *id) const;
     // The kind the row of the recording `id` shows, words.h's words; nullptr when no row has the id.
     const char *TagOf(const char *id) const;
+    // Whether the row of the recording `id` has its pin. False when no row has the id.
+    bool Pinned(const char *id) const;
     // The box of the recording `id` ticked or not, in place. False when no row has the id.
     bool SetChecked(const char *id, bool checked);
     // The pin of the recording `id` set or cleared, in place. False when no row has the id.
@@ -95,8 +97,8 @@ using ReadWords = const char *(*)(const char *recording_id);
 std::string Trim(const std::string &text);
 
 // The Sticky's follow-ups (FOLLOUP_UI_PORT §19), ported from the earlier firmware's
-// `BuildFollowUpStickyItems` (`app_shell.cpp`): the open rows of Follow-ups' list, `follow_up` set and
-// `follow_up_completed` not, in the list's order, each with its day's header as its date. The strings are copied, so
+// `BuildFollowUpStickyItems` (`app_shell.cpp`): the rows of Follow-ups' list with `follow_up` set and
+// not done (archive::Done), in the list's order, each with its day's header as its date. The strings are copied, so
 // the card keeps them while the list changes under it.
 class StickyList {
 public:
@@ -126,11 +128,11 @@ private:
 };
 
 // Vibe check's deck (FOLLOUP_UI_PORT §19), ported from the earlier firmware's `VibeCheckPageCoordinator`: the ideas
-// list's rows one after another, the one on show, and how many the session began with. A session begins as the
-// screen is entered (the old's `PrepareForShow`); a deck that grows raises that count and one that empties resets it.
-// The idea on show stays while it is in the deck; when it goes, another is picked at random. The view points into the
-// ideas list's strings, so it is good until that list next changes; Follow takes the change. With a reader set, the
-// idea on show with a transcript carries its whole words from the card, read once while it stays on show in a session.
+// list's rows one after another, and the one on show. A session begins as the screen is entered (the old's
+// `PrepareForShow`). The idea on show stays while it is in the deck; when it goes, another is picked at random. The
+// view points into the ideas list's strings, so it is good until that list next changes; Follow takes the change. With
+// a reader set, the idea on show with a transcript carries its whole words from the card, read once while it stays on
+// show in a session.
 class IdeaDeck {
 public:
     // A random number: esp_random on the device.
@@ -141,9 +143,9 @@ public:
     IdeaDeck &operator=(const IdeaDeck &) = delete;
 
     const IdeasData &View() const { return view_; }
-    // A session begins over `ideas`: its count is the deck's now.
+    // A session begins over `ideas`: the idea on show reads its words from the card again.
     void Begin(const FollowupsData &ideas, Random random);
-    // `ideas` changed: the count only grows, and the idea on show is kept while it is still there.
+    // `ideas` changed: the idea on show is kept while it is still there.
     void Follow(const FollowupsData &ideas, Random random);
     // Refresh: a different idea at random, as the old's `SelectRandomIdea(true)`; false with fewer than two.
     bool Another(Random random);
@@ -151,7 +153,7 @@ public:
     void SetReader(ReadWords read) { read_ = read; }
 
 private:
-    void Link(const FollowupsData &ideas, Random random, bool begin);
+    void Link(const FollowupsData &ideas, Random random);
     void Pick(Random random, bool avoid_shown);
     int IndexOfShown() const;  // the idea on show's place in items_, or -1
     void TakeWhole();          // the idea on show's whole words, read once while it stays on show
@@ -164,7 +166,6 @@ private:
     bool whole_ok_ = false;         // the card gave them
     int whole_at_ = -1;             // the item now carrying them, or -1
     const char *list_words_ = nullptr;  // that item's own words, given back when another is shown
-    int initial_ = 0;
     IdeasData view_{};
 };
 

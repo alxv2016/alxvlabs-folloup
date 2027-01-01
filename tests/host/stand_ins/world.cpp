@@ -173,7 +173,7 @@ void Count()
         counts.follow_up_recording_count += m.follow_up || m.follow_up_completed ? 1 : 0;
         if (m.tag == archive::RecordingTag::kTask) {
             ++counts.todo_recording_count;
-            ++(m.completed ? counts.completed_todo_count : counts.incomplete_todo_count);
+            ++(archive::Done(m) ? counts.completed_todo_count : counts.incomplete_todo_count);
         } else {
             ++counts.notes_recording_count;
         }
@@ -724,16 +724,13 @@ bool Write(const std::string &recording_id, Change change)
     return true;
 }
 }  // namespace
-bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool follow_up_completed)
+bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up)
 {
-    return Write(recording_id, [&](RecordingEntry &entry) {
-        entry.metadata.follow_up = follow_up;
-        entry.metadata.follow_up_completed = follow_up_completed;
-    });
+    return Write(recording_id, [&](RecordingEntry &entry) { SetFollowUp(entry.metadata, follow_up); });
 }
 bool MarkRecordingCompleted(const std::string &recording_id, bool completed)
 {
-    return Write(recording_id, [&](RecordingEntry &entry) { entry.metadata.completed = completed; });
+    return Write(recording_id, [&](RecordingEntry &entry) { SetDone(entry.metadata, completed); });
 }
 bool UpdateRecordingTag(const std::string &recording_id, RecordingTag tag)
 {

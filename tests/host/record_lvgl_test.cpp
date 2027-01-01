@@ -1983,7 +1983,7 @@ Box FootBox(lv_opa_t opa)
 void TestOverVibe()
 {
     for (const bool three : {false, true}) {
-        // The approved V1, six of nine: the session began over the one idea, which it shows; eight more came to the card, and three of them were followed up since.
+        // The approved V1, six ideas left: the session began over the one idea, which it shows; eight more came to the card, and three of them were followed up since.
         Fresh(Card::kOneIdea);
         router::PushRoute("vibe-check");
         Settle();
@@ -2000,9 +2000,9 @@ void TestOverVibe()
         world::ArchiveChanged();
         world::Poll();
         Settle();
-        Check(lv_screen_active() == folloup::vibe::Root() && folloup::Ideas().count == 6 && folloup::Ideas().initial == 9 &&
+        Check(lv_screen_active() == folloup::vibe::Root() && folloup::Ideas().count == 6 &&
                   std::string(folloup::Ideas().items[folloup::Ideas().shown].recording_id) == kShownIdea,
-              "Vibe check is up: six of nine, the session's first idea on show");
+              "Vibe check is up: six ideas left, the session's first idea on show");
         rec::Begin();
         Settle();
         s_ms += 3000;

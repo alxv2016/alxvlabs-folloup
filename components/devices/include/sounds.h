@@ -1,7 +1,7 @@
-// FolloUp's sound words — tick, at end, error, success, recording start, recording stop, lock and unlock — each one of DESIGN.md's
-// sound tokens (design_tokens.h `kSound*`), chosen by the person by ear on a V1.0 from the candidates in the agent
-// deck's 8-bit style. devices::Play(Word) plays one; the hardware test's audition lists them, and the bench console's
-// `sound <name>` plays one by its token's name (DESIGN → Motion → Sound; FEEDBACK §10).
+// FolloUp's sound words — tick, at end, error, success, recording start, recording stop, lock, unlock and complete —
+// each one of DESIGN.md's sound tokens (design_tokens.h `kSound*`), chosen by the person by ear from candidates in the
+// agent deck's 8-bit style. devices::Play(Word) plays one; the hardware test's audition lists them, and the bench
+// console's `sound <name>` plays one by its token's name (DESIGN → Motion → Sound; FEEDBACK §10).
 
 #pragma once
 
@@ -13,7 +13,7 @@
 
 namespace devices::sound {
 
-enum class Word : uint8_t { kTick, kAtEnd, kError, kSuccess, kRecordingStart, kRecordingStop, kLock, kUnlock };
+enum class Word : uint8_t { kTick, kAtEnd, kError, kSuccess, kRecordingStart, kRecordingStop, kLock, kUnlock, kComplete };
 
 struct NamedSound {
     Word word;
@@ -37,6 +37,8 @@ inline constexpr NamedSound kSounds[] = {
     // the rest.
     {Word::kLock, "lock", "Lock", "Fall", Of(design_tokens::kSoundLock)},
     {Word::kUnlock, "unlock", "Unlock", "Rise", Of(design_tokens::kSoundUnlock)},
+    // A Mark complete that took, in place of success (DESIGN → Motion → Sound).
+    {Word::kComplete, "complete", "Complete", "Ta-ta-taa", Of(design_tokens::kSoundComplete)},
 };
 inline constexpr size_t kSoundCount = sizeof(kSounds) / sizeof(kSounds[0]);
 

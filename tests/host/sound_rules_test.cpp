@@ -3,7 +3,7 @@
 // the triangle and noise the full square; a note's pitch is the LEDC timer's frequency, clamped to what the timer can
 // divide to; a slide steps every kSlideStepMs from its start to its end; noise hops at random within 40 % of its centre,
 // the same way every time; a rest and the end are silent; the tick is the 30 ms at 4 kHz it has been since bring-up; and
-// each of the eight words has its token, in the buzzer's band, a tick at most 40 ms and any other sound at most 600
+// each of the nine words has its token, in the buzzer's band, a tick at most 40 ms and any other sound at most 600
 // (STICKY_HARDWARE_SPECS §4.2; FEEDBACK §10).
 // Build and run: bash tests/host/run.sh
 
@@ -127,11 +127,12 @@ void TestWords()
 {
     Check(kBandLowHz == 2000 && kBandHighHz == 6000, "the band is sound.band-low to sound.band-high, 2 to 6 kHz");
     Check(kTickMaxMs == 40 && kSoundMaxMs == 600, "sound.tick-max is 40 ms and sound.max 600 ms");
-    Check(kSoundCount == 8, "eight words: tick, at end, error, success, recording start and stop, lock and unlock");
+    Check(kSoundCount == 9, "nine words: tick, at end, error, success, recording start and stop, lock, unlock and complete");
     const design_tokens::SoundNote *tokens[] = {design_tokens::kSoundTick,    design_tokens::kSoundAtEnd,
                                                 design_tokens::kSoundError,   design_tokens::kSoundSuccess,
                                                 design_tokens::kSoundRecordingStart, design_tokens::kSoundRecordingStop,
-                                                design_tokens::kSoundLock,    design_tokens::kSoundUnlock};
+                                                design_tokens::kSoundLock,    design_tokens::kSoundUnlock,
+                                                design_tokens::kSoundComplete};
     char what[96];
     for (size_t i = 0; i < kSoundCount; ++i) {
         const NamedSound &n = kSounds[i];
@@ -160,7 +161,11 @@ void TestWords()
         std::snprintf(what, sizeof what, "%s fits the console's 32-character line", n.id);
         Check(std::strlen("sound ") + std::strlen(n.id) < 32, what);
     }
-    // The person's choices, by ear on the board: the double tick, the womp, the rise, the nudge up and down.
+}
+
+// The person's choices, by ear on the board: the double tick, the womp, the rise, the nudge up and down.
+void TestChosen()
+{
     Check(LengthMs(SoundOf(Word::kAtEnd)) == 95 && SoundOf(Word::kAtEnd).count == 3, "at end is the double tick");
     Check(LengthMs(SoundOf(Word::kError)) == 600 && SoundOf(Word::kError).notes[4].hz_end == 2093, "error is the womp, sliding down");
     Check(SoundOf(Word::kSuccess).notes[1].hz > SoundOf(Word::kSuccess).notes[0].hz, "success rises");
@@ -180,6 +185,19 @@ void TestWords()
     Check(lock.notes[0].wave == design_tokens::SoundWave::kPulse50 && unlock.notes[2].wave == design_tokens::SoundWave::kPulse50,
           "both on the full square, which is not the rise success makes on the 25 % pulse");
     Check(LengthMs(lock) < LengthMs(SoundOf(Word::kSuccess)), "and under half of success's length, so unlock is not taken for it");
+    // The person's B, 2026-12-31: "ta-ta-taa" for a Mark complete, two short G7s round rests and a long C8, on the 25 % pulse.
+    const Sound &complete = SoundOf(Word::kComplete);
+    Check(complete.count == 5 && LengthMs(complete) == 480, "complete is five notes and rests, 480 ms");
+    const uint16_t pitches[] = {3136, 0, 3136, 0, 4186};
+    const uint16_t lengths[] = {60, 30, 60, 30, 300};
+    char what[96];
+    for (size_t i = 0; i < 5 && complete.count == 5; ++i) {
+        const Note &note = complete.notes[i];
+        std::snprintf(what, sizeof what, "complete's note %zu is %u Hz for %u ms, sliding nowhere", i + 1, pitches[i], lengths[i]);
+        Check(note.hz == pitches[i] && note.ms == lengths[i] && note.hz_end == 0 && note.wave == design_tokens::SoundWave::kPulse25 &&
+                  note.volume == (pitches[i] != 0 ? 255 : 0),
+              what);
+    }
 }
 
 }  // namespace
@@ -192,6 +210,7 @@ int main()
     TestNoise();
     TestTick();
     TestWords();
+    TestChosen();
     std::printf("sound rules: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

@@ -25,7 +25,7 @@ The kit → Dialog's. This doc does not restate them; it says how the words are 
 
 **The device.** A 3.97-inch glass read in a glance from a fridge, a desk or a wall. Its font, Bitcount Single, is compiled at one bit
 a pixel and holds only the glyphs it is converted with. Input is touch on the GT911 and three keys, UP, DOWN and OK;
-a buzzer has eight sounds and no speaker; there is no screen reader. Every refresh costs time and battery, so a word that changes is a refresh.
+a buzzer has a few set sounds and no speaker; there is no screen reader. Every refresh costs time and battery, so a word that changes is a refresh.
 LVGL names are LVGL 9's.
 
 **Stability.** Cite this doc as `UX_CONTENT §n`. Do not renumber; add new material under the next free number.
@@ -440,7 +440,8 @@ error many people hit is a design to change, not a message to write.
 - **Say what has been done, in the past tense, no "successfully", no exclamation**: "Marked complete", "Idea deleted",
   "Moved to to-dos".
 - **Say it only once it happened** — `sound.success` and its words come when the action has succeeded, never for a
-  request merely sent (DESIGN → Motion → Sound; `FEEDBACK §3`, `FEEDBACK §5`).
+  request merely sent (DESIGN → Motion → Sound; `FEEDBACK §3`, `FEEDBACK §5`). "Marked complete" comes with
+  `sound.complete` in its place.
 - **Confirm only what the person cannot see** — a row that moved, a toggle that flipped is its own confirmation; a
   result the glass does not show gets its words.
 - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound

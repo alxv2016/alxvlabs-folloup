@@ -13,7 +13,7 @@
 // place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
 // changed, each list drawn only when it draws differently with its screen on top, and dropped when a write landed
 // meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card. Vibe check: the ideas
-// as a fourth list of the same listing, the session's counter, Refresh, Delete and Follow up on the card. Slice 3:
+// as a fourth list of the same listing, the counter, Refresh, Delete and Follow up on the card. Slice 3:
 // Record's steps through a stand-in recording session — the hold as the press and long press, the release's outcomes,
 // the save once the wait is on the glass, the lists listed again, and the refusals. Slice 5 part 3: the summaries
 // through a stand-in summary service and the live summaries' own code — the card's summaries read at kReady, the
@@ -96,7 +96,7 @@ archive::EventHandler s_handler = nullptr;
 void *s_handler_context = nullptr;
 std::vector<archive::RecordingTag> s_saved;
 int s_save_fails_at = 0;  // the save (1 on) that fails; 0 never
-std::vector<std::string> s_transcribed, s_followed, s_completed;
+std::vector<std::string> s_transcribed, s_completed;
 // The card's recordings as the archive lists them, and what its writes did to them.
 std::vector<archive::RecordingEntry> s_listing;
 esp_err_t s_list_status = ESP_OK;
@@ -108,7 +108,7 @@ std::vector<std::string> s_words_reads;  // each ReadTranscript's id, in order
 void (*s_while_listing)() = nullptr;  // runs inside a listing: a write landing on another task meanwhile
 bool s_write_ok = true;
 std::vector<std::string> s_deleted, s_retagged;
-std::string s_follow_args;  // the last MarkRecordingFollowUp: "<id> <follow_up> <follow_up_completed>"
+std::string s_follow_args;  // the last MarkRecordingFollowUp: "<id> <follow_up>"
 // Follow-ups' screen: up while its root is set, on top with no overlay while s_on_top; drawn again only then, as the
 // screen's own ListChanged and ShowIfStale do.
 lv_obj_t *s_followups_root = nullptr;
@@ -345,17 +345,15 @@ SaveResult SaveTranscript(const std::string &recording_id, const std::string &)
     Fire();
     return {};
 }
-bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up, bool follow_up_completed)
+bool MarkRecordingFollowUp(const std::string &recording_id, bool follow_up)
 {
-    s_followed.push_back(recording_id);
-    s_follow_args = recording_id + (follow_up ? " 1" : " 0") + (follow_up_completed ? " 1" : " 0");
+    s_follow_args = recording_id + (follow_up ? " 1" : " 0");
     if (!s_write_ok) {
         return false;
     }
     for (RecordingEntry &entry : s_listing) {
         if (entry.recording_id == recording_id) {
-            entry.metadata.follow_up = follow_up;
-            entry.metadata.follow_up_completed = follow_up_completed;
+            SetFollowUp(entry.metadata, follow_up);
         }
     }
     Fire();
@@ -418,7 +416,7 @@ bool MarkRecordingCompleted(const std::string &recording_id, bool completed)
     }
     for (RecordingEntry &entry : s_listing) {
         if (entry.recording_id == recording_id) {
-            entry.metadata.completed = completed;
+            SetDone(entry.metadata, completed);
         }
     }
     Fire();
@@ -1820,6 +1818,19 @@ void TestConsoleClock()
 
 // --- The lists (slice 1) ---
 
+// The row of recording `id` in `data`, or null.
+const folloup::FollowupItem *Row(const folloup::FollowupsData &data, const char *id)
+{
+    for (int d = 0; d < data.day_count; ++d) {
+        for (int i = 0; i < data.days[d].count; ++i) {
+            if (std::string(data.days[d].items[i].recording_id) == id) {
+                return &data.days[d].items[i];
+            }
+        }
+    }
+    return nullptr;
+}
+
 archive::RecordingEntry Recording(const char *id, int64_t at, const char *date, bool completed)
 {
     archive::RecordingEntry entry;
@@ -1876,14 +1887,17 @@ void TestFollowupsWrites()
     using FW = folloup::FollowupWrite;
     CardWithFollowups();
     Boot();
-    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kDone && s_follow_args == "rec_a 1 1",
-          "Mark complete keeps follow_up and sets follow_up_completed");
-    Check(folloup::Followups().days[0].items[1].checked, "the box is ticked in place");
-    Check(folloup::SetFollowupCompleted("rec_a", false) == FW::kDone && s_follow_args == "rec_a 1 0" &&
-              !folloup::Followups().days[0].items[1].checked,
-          "Mark incomplete clears it");
-    const size_t followed = s_followed.size();
-    Check(folloup::SetFollowupCompleted("rec_plain", true) == FW::kFailed && s_followed.size() == followed,
+    // rec_a is a to-do: one done state, in both lists and on the card, its pin kept (FOLLOUP_UI_PORT §5).
+    Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kDone && s_completed.back() == "rec_a" &&
+              archive::Done(s_listing[0].metadata) && s_listing[0].metadata.follow_up,
+          "Mark complete marks the recording done and keeps it a follow-up");
+    Check(folloup::Followups().days[0].items[1].checked && Row(folloup::Todos().list, "rec_a")->checked,
+          "the box is ticked in place, in Follow-ups and in To-dos");
+    Check(folloup::SetFollowupCompleted("rec_a", false) == FW::kDone &&
+              !folloup::Followups().days[0].items[1].checked && !Row(folloup::Todos().list, "rec_a")->checked,
+          "Mark incomplete clears both");
+    const size_t written = s_completed.size();
+    Check(folloup::SetFollowupCompleted("rec_plain", true) == FW::kFailed && s_completed.size() == written,
           "a recording not in the list: refused, the card not written");
     s_write_ok = false;
     Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kFailed && !folloup::Followups().days[0].items[1].checked,
@@ -2031,19 +2045,6 @@ int Rows(const folloup::FollowupsData &data)
     return rows;
 }
 
-// The row of recording `id` in `data`, or null.
-const folloup::FollowupItem *Row(const folloup::FollowupsData &data, const char *id)
-{
-    for (int d = 0; d < data.day_count; ++d) {
-        for (int i = 0; i < data.days[d].count; ++i) {
-            if (std::string(data.days[d].items[i].recording_id) == id) {
-                return &data.days[d].items[i];
-            }
-        }
-    }
-    return nullptr;
-}
-
 // Details opened on a live recording holds its own copy: the list read again under it changes nothing it shows.
 void TestFollowupsDetails()
 {
@@ -2078,6 +2079,19 @@ void TestFollowupsDetails()
     Check(Row(folloup::Followups(), "rec_old") != nullptr && folloup::OpenDetails("rec_old") &&
               !folloup::Details().item.pinned,
           "a follow-up the old completed: in Follow-ups, and Details shows no pin, the card's follow_up");
+
+    // Opened again, the card pins it: the lists are listed again, once, and it is pinned in both and on the Sticky.
+    const int stickies = folloup::Sticky().count, lists = s_lists;
+    Check(!Row(folloup::Todos().list, "rec_old")->pinned &&
+              folloup::SetTodoCompleted("rec_old", false) == folloup::TodoWrite::kDone,
+          "Mark incomplete on it is taken");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && Row(folloup::Todos().list, "rec_old")->pinned &&
+              Row(folloup::Followups(), "rec_old")->pinned && folloup::Sticky().count == stickies + 1,
+          "listed again: pinned in both lists, and on the Sticky");
+    Check(folloup::SetTodoCompleted("rec_old", true) == folloup::TodoWrite::kDone, "marked again");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1, "pinned already: no listing");
 }
 
 // The follow-ups' card with a note that is not a follow-up and an idea that is, both on 2026-11-29: Notes has the two,
@@ -2118,8 +2132,8 @@ void TestNotesAndTodosAtBoot()
     const folloup::FollowupsData &todos = folloup::Todos().list;
     Check(Rows(todos) == 4 && Row(todos, "rec_plain") != nullptr && Row(todos, "rec_n") == nullptr,
           "To-dos: the four to-dos, a follow-up or not, and no note");
-    Check(Row(todos, "rec_b") != nullptr && !Row(todos, "rec_b")->checked,
-          "a to-do's box is its own completed, not follow_up_completed");
+    Check(Row(todos, "rec_b") != nullptr && Row(todos, "rec_b")->checked,
+          "a to-do a card holds done in Follow-ups alone is ticked in To-dos too");
     Check(Rows(folloup::Followups()) == 4 && Row(folloup::Followups(), "rec_i") != nullptr,
           "Follow-ups: the idea with the three");
     s_followups_root = nullptr;
@@ -2360,8 +2374,8 @@ void TestNotesWrites()
     int lists = s_lists;
 
     // Follow up: the pin in place; the row joins Follow-ups only by a listing, which Notes draws the same.
-    Check(folloup::SetNoteFollowUp("rec_n", true) == NW::kDone && s_follow_args == "rec_n 1 0",
-          "Follow up sets follow_up and clears follow_up_completed, as the old's did");
+    Check(folloup::SetNoteFollowUp("rec_n", true) == NW::kDone && s_follow_args == "rec_n 1",
+          "Follow up makes the note a follow-up");
     Check(Row(folloup::Notes().list, "rec_n")->pinned, "the pin set in place");
     RunStatusTask(1);
     Check(s_lists == lists + 1 && Row(folloup::Followups(), "rec_n") != nullptr,
@@ -2371,7 +2385,7 @@ void TestNotesWrites()
     // Remove follow-up on the idea: out of Follow-ups in place; back in Vibe check's deck by a listing.
     lists = s_lists;
     s_stale = false;
-    Check(folloup::SetNoteFollowUp("rec_i", false) == NW::kDone && s_follow_args == "rec_i 0 0", "Remove follow-up");
+    Check(folloup::SetNoteFollowUp("rec_i", false) == NW::kDone && s_follow_args == "rec_i 0", "Remove follow-up");
     Check(!Row(folloup::Notes().list, "rec_i")->pinned && Row(folloup::Followups(), "rec_i") == nullptr && s_stale,
           "the pin cleared, the row gone from Follow-ups in place, Follow-ups stale");
     RunStatusTask(1);
@@ -2437,18 +2451,21 @@ void TestTodosWrites()
     s_todos_screen.on_top = true;
     int lists = s_lists;
 
-    // Mark complete: the to-do's own completed, in place; Follow-ups' box is not it.
+    // Mark complete: one done state, in place in both lists, and a follow-up done leaves the Sticky.
+    const int stickies = folloup::Sticky().count;
     Check(folloup::SetTodoCompleted("rec_c", true) == TW::kDone && s_completed.back() == "rec_c",
-          "Mark complete sets completed");
-    Check(Row(folloup::Todos().list, "rec_c")->checked && !Row(folloup::Followups(), "rec_c")->checked && !s_stale,
-          "ticked in To-dos in place; Follow-ups' box and list untouched");
-    Check(folloup::SetTodoCompleted("rec_c", false) == TW::kDone && !Row(folloup::Todos().list, "rec_c")->checked,
-          "Mark incomplete clears it");
+          "Mark complete marks the recording done");
+    Check(Row(folloup::Todos().list, "rec_c")->checked && Row(folloup::Followups(), "rec_c")->checked && s_stale,
+          "ticked in To-dos and in Follow-ups, which is shown again when next on top");
+    Check(folloup::Sticky().count == stickies - 1, "a to-do done in To-dos leaves the Sticky");
+    Check(folloup::SetTodoCompleted("rec_c", false) == TW::kDone && !Row(folloup::Todos().list, "rec_c")->checked &&
+              !Row(folloup::Followups(), "rec_c")->checked,
+          "Mark incomplete clears both");
     RunStatusTask(1);
     Check(s_lists == lists && s_todos_screen.draws == 0, "no listing, nothing drawn");
 
     // Follow up from To-dos: a listing; Remove follow-up: in place.
-    Check(folloup::SetTodoFollowUp("rec_plain", true) == TW::kDone && s_follow_args == "rec_plain 1 0" &&
+    Check(folloup::SetTodoFollowUp("rec_plain", true) == TW::kDone && s_follow_args == "rec_plain 1" &&
               Row(folloup::Todos().list, "rec_plain")->pinned,
           "Follow up from To-dos");
     RunStatusTask(1);
@@ -2537,7 +2554,7 @@ std::string ShownIdea()
     return deck.shown < 0 ? std::string() : std::string(deck.items[deck.shown].recording_id);
 }
 
-// Vibe check's deck from the card: the session's counter, Refresh, Delete and Follow up written to the card, a deck
+// Vibe check's deck from the card: the ideas left, Refresh, Delete and Follow up written to the card, a deck
 // that changes under the screen, refused writes and no card.
 void TestVibe()
 {
@@ -2546,18 +2563,19 @@ void TestVibe()
     int lists = s_lists;
     folloup::BeginIdeas();
     const folloup::IdeasData &deck = folloup::Ideas();
-    Check(deck.card && deck.count == 3 && deck.initial == 3 && deck.shown >= 0 && !deck.wifi && !deck.gemini,
-          "Vibe check opens on the card's three ideas, 3 of 3, the followed-up idea and the note left out");
+    Check(deck.card && deck.count == 3 && deck.shown >= 0 && !deck.wifi && !deck.gemini,
+          "Vibe check opens on the card's three ideas, the followed-up idea and the note left out");
     Check(s_lists == lists, "the deck lists no card: built from the listing at boot");
     const std::string first = ShownIdea();
-    Check(folloup::ShowAnotherIdea() && ShownIdea() != first, "Refresh: another idea, never the same");
+    Check(folloup::ShowAnotherIdea() && ShownIdea() != first && folloup::Ideas().count == 3,
+          "Refresh: another idea, never the same, still three left");
 
-    // Delete: the recording goes from the card and from every list, in place; the counter keeps the session's start.
+    // Delete: the recording goes from the card and from every list, in place.
     const std::string gone = ShownIdea();
     Check(folloup::DeleteIdea(gone.c_str()) == IW::kDone && s_deleted.back() == gone, "Delete deletes it");
-    Check(folloup::Ideas().count == 2 && folloup::Ideas().initial == 3 && ShownIdea() != gone &&
-              !ShownIdea().empty() && Row(folloup::Notes().list, gone.c_str()) == nullptr,
-          "2 of 3, another on show, gone from Notes in place");
+    Check(folloup::Ideas().count == 2 && ShownIdea() != gone && !ShownIdea().empty() &&
+              Row(folloup::Notes().list, gone.c_str()) == nullptr,
+          "two left, another on show, gone from Notes in place");
 
     // Follow up: flagged on the card, its kind kept; out of the deck and pinned on Notes in place; into Follow-ups
     // by a listing.
@@ -2571,12 +2589,12 @@ void TestVibe()
     const std::string other = folloup::Ideas().items[1].recording_id;
     lists = s_lists;
     Check(folloup::FollowUpIdea(folloup::Ideas().items[0].recording_id) == IW::kDone &&
-              s_follow_args == followed + " 1 0",
-          "Follow up sets follow_up and clears follow_up_completed, as the old's PinCurrentIdea did");
-    Check(folloup::Ideas().count == 1 && folloup::Ideas().initial == 3 && ShownIdea() == other &&
+              s_follow_args == followed + " 1",
+          "Follow up makes the idea a follow-up, as the old's PinCurrentIdea did");
+    Check(folloup::Ideas().count == 1 && ShownIdea() == other &&
               Row(folloup::Notes().list, followed.c_str())->pinned &&
               !Row(folloup::Notes().list, other.c_str())->pinned,
-          "1 of 3, the other on show; the pin on Notes in place, on the idea followed up and no other");
+          "one left, the other on show; the pin on Notes in place, on the idea followed up and no other");
     RunStatusTask(1);
     Check(s_lists == lists + 1 && Row(folloup::Followups(), followed.c_str()) != nullptr &&
               folloup::Ideas().count == 1,
@@ -2599,7 +2617,7 @@ void TestVibeListed()
     Fire();
     RunStatusTask(1);
     Check(s_vibe_screen.stale && s_vibe_screen.draws == 0, "a new idea under a covered Vibe check: stale");
-    Check(folloup::Ideas().count == 2 && folloup::Ideas().initial == 3, "2 of 3: the count grows, the start kept");
+    Check(folloup::Ideas().count == 2, "a new idea counts: two left");
     s_vibe_screen.on_top = true;
     RunStatusTask(1);
     Check(s_vibe_screen.draws == 1 && !s_vibe_screen.stale, "Vibe check on top: drawn at the next poll");

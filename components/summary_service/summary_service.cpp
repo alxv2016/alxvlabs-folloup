@@ -162,7 +162,7 @@ void AppendSourceEntriesToPrompt(std::string *prompt, const std::vector<SourceEn
             prompt->append("Date: " + entry.metadata.created_local_date + "\n");
         }
         if (IsTodoRecordingTag(entry.metadata.tag)) {
-            prompt->append(entry.metadata.completed ? "Completed: Yes\n" : "Completed: No\n");
+            prompt->append(archive::Done(entry.metadata) ? "Completed: Yes\n" : "Completed: No\n");
         }
         prompt->append("Transcript:\n");
         prompt->append(entry.text);

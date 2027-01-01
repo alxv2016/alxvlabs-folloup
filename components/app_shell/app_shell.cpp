@@ -65,6 +65,7 @@ void PlayCue(lvgl_display::Cue cue)
     case lvgl_display::Cue::kRecordingStop: devices::Play(devices::sound::Word::kRecordingStop); break;
     case lvgl_display::Cue::kLock: devices::Play(devices::sound::Word::kLock); break;
     case lvgl_display::Cue::kUnlock: devices::Play(devices::sound::Word::kUnlock); break;
+    case lvgl_display::Cue::kComplete: devices::Play(devices::sound::Word::kComplete); break;
     }
 }
 
