@@ -155,7 +155,9 @@ Firmware facts and Pins tables by their rows, wherever they sit.
   app ends at 16 MB (`0xFF0000` from `0x10000`), so no image can reach past what the cache maps. Above it, the index
   cache's partition, `idxcache` at `0x1800000` (APP_ARCHITECTURE §5), is erased, written and read back across resets
   on a V1.0 `[FW]` (2026-12-30). A 26,387-byte copy of 206 recordings took 387 to 399 ms to write, from a task
-  whose stack is in internal RAM, and 9 ms to load `[FW]` (2026-12-30). Not yet on a V2.0 (§10).
+  whose stack is in internal RAM, and 9 ms to load `[FW]` (2026-12-30). On a V2.0, 257 writes of up
+  to 114 recordings took a median of 160 ms and at most 700 ms, and the next boot loaded the copy in 6 ms `[FW]`
+  (2026-12-31).
 - **A zero-initialized variable marked `EXT_RAM_BSS_ATTR` stands in PSRAM** (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` in
   `sdkconfig.defaults`), which keeps a large buffer out of the scarce internal RAM. Read it never from an interrupt or while a flash
   write has the cache off. The option also moves the `lwip`, `net80211`, `pp` and `bt` libraries' own zero-initialized
@@ -220,7 +222,8 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 `SD_D1` and `SD_D2` are not connected, so the card runs in SPI mode only; `CMD`, `CLK`, `DAT0` and `DAT3` have
 10 kΩ pull-ups to `VDD_SD` `[SCH]`.
 
-Each mount logs "gpio: conflict found for GPIO[8]", and it is harmless `[MEAS]` (a V1.0). The board drives `SD_D3`
+Each mount logs "gpio: conflict found for GPIO[8]", and it is harmless `[MEAS]` (a V1.0), `[FW]` (a V2.0,
+2026-12-31). The board drives `SD_D3`
 high before the first clock `[FW]`. The SDSPI driver then configures it again as its chip select `[D]`.
 
 ### 3.4 Sensors, buttons, audio
@@ -850,7 +853,7 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | --- | --- | --- |
 | Whether V2.0 changes anything off the pin map — Seeed's demos drive both controllers with one pin map, but the schematic in `STICKY_assets/` is Rev 01 and names no controller | Open | Seeed's schematic for V2.0, or the team |
 | Whether the CH343P's Q4 on GPIO0 disturbs the sensor I2C bus when a serial monitor toggles DTR or RTS | Open | A logic analyser on GPIO0 while a monitor opens the port |
-| A data partition above 16 MB (§2) on a V2.0, and how long a sector's erase keeps the cache off — saved and read back on a V1.0, the whole write of 208 recordings (27,798 B) 379 to 399 ms (`[MEAS]` 2026-12-31), the cache-off of one erase not measured. The index write starts 3 s after the last change, or at power-off when one is still due (that write not walked on a board), whether or not the microphone is capturing, and the I2S interrupt is not IRAM-safe (`CONFIG_I2S_ISR_IRAM_SAFE` off), with a DMA ring of about 90 ms `[D]`: whether an erase drops audio is neither shown nor ruled out | Open | The index cache saved and read back across a reset on a V2.0; a trace of one erase's cache-off time; a power-off on battery within 3 s of a change, then a boot that loads that change from the flash; a recording, and "Hey Sticky" listening, while the index writes, heard for a gap |
+| How long a sector's erase keeps the cache off (§2) — the index is saved and read back across a reset on a V1.0 and a V2.0. On the V1.0 the whole write of 208 recordings (27,798 B) took 379 to 399 ms (`[MEAS]` 2026-12-31). The cache-off of one erase is not measured. The index write starts 3 s after the last change, or at power-off when one is still due (that write not walked on a board), whether or not the microphone is capturing, and the I2S interrupt is not IRAM-safe (`CONFIG_I2S_ISR_IRAM_SAFE` off), with a DMA ring of about 90 ms `[D]`: whether an erase drops audio is neither shown nor ruled out | Open | A trace of one erase's cache-off time; a power-off on battery within 3 s of a change, then a boot that loads that change from the flash; a recording, and "Hey Sticky" listening, while the index writes, heard for a gap |
 | A frame's transfer with the card writing (§4.3), with a date and a build | Open | A refresh timed while the card writes |
 | The IMU motion thresholds in §6.3 on this firmware, with a date and a build — the earlier firmware's are in code (`[FW]`), unwalked here | Open | The motion log on the board, picked up and set down |
 | This firmware's light sleep (§6.4) on battery alone, 30 minutes into auto-sleep: the latch holds through it on a V1.0 and a V2.0; on a V2.0, OK alone wakes it and touch answers after `RestartTouch`, as a V1.0 on USB showed on 2026-12-23 | Open | The board asleep on battery, woken by OK, on both boards, a touch and UP and DOWN tried while asleep |

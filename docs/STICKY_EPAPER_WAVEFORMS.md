@@ -423,7 +423,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ### 4.1 The V2.0 board (SSD2677)
 
-**A V2.0 refresh takes 1007–1050 ms full, 381–433 ms partial and 1237–1253 ms grey; the 85 Hz partial is the fastest at 408 ms a frame, the default waveform rate 458 ms** `[MEAS]`.
+**A V2.0 refresh takes 1007–1198 ms full, 377–462 ms partial and 1237–1253 ms grey** `[MEAS]`. The 85 Hz partial is the fastest at 408 ms a frame, the default waveform rate 458 ms `[MEAS]`.
 
 | Refresh | Total | Drive | Frame of the animation | Source |
 | --- | --- | --- | --- | --- |
@@ -437,6 +437,8 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Full, at commit `9b02df8`, the whole application running | 1148–1162 ms | 876 ms | — | `[MEAS]` on 2026-12-07 |
 | Partial, at commit `9b02df8`, the whole application running | 422–437 ms | 400–417 ms | — | `[MEAS]` on 2026-12-07 |
 | Partial, 85 Hz, at commit `9b02df8`, the whole application running | — | — | 405 ms | `[MEAS]` on 2026-12-07 |
+| Full, at commit `880fdec`, a tour and a stress walk | 1053–1198 ms | 875–879 ms | — | `[MEAS]` on 2026-12-31, 52 fulls |
+| Partial, 85 Hz, at commit `880fdec`, a tour and a stress walk | 377–462 ms | 352–370 ms | — | `[MEAS]` on 2026-12-31, 1002 partials, median 395 ms |
 
 - **The measured rows, and the table below, are on ESP-IDF v6.1.1 and LVGL 9.6.0, the partials through the partial
   window**; the `[?]` rows are Seeed's driver. With the whole frame streamed, the animation runs at 489, 488 and 440 ms a
@@ -450,7 +452,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   | `0xA5` | 406 ms | 405 ms | 428 ms |
   | `0x62`, `0xE7`, `0xE9` or `0xE0`'s bit 4, each alone | 875–876 ms | 416 ms | 440 ms |
 
-- **With the whole application running, the full's drive is 876 ms** `[MEAS]`.
+- **With the whole application running at commit `9b02df8`, the full's drive is 876 ms** `[MEAS]`.
   - The partial's drive is 400–417 ms against 416 ms, and the 85 Hz frame 405 ms against 408 ms.
   - The full's total is 1148–1162 ms, 98–155 ms over the 1007–1050 ms above. Its cause is not measured (§7).
 - **A whole frame goes out in 39 ms** — 96000 bytes at 20 MHz, encoded while the last chunk sends `[MEAS]`.

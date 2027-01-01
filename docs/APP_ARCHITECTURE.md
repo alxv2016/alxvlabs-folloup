@@ -28,7 +28,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
 | 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
 | 11 | [Memory placement](#11-memory-placement) | PSRAM wherever it works, the three things kept internal, each task's stack and why, the settings, how internal RAM is measured |
-| 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — the index kept in the flash, one quick check of the card, a card not seen before, a list's rows built near the page shown, Archive and Scan files by hand — and both stress walks' measurements |
+| 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — the index kept in the flash, one quick check of the card, a card not seen before, a list's rows built near the page shown, Archive and Scan files by hand — and the stress walks' measurements on a V1.0 and a V2.0 |
 
 ---
 
@@ -1085,6 +1085,50 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
   internal RAM fell 190 to 350 B a clip within a run, against about 225 B in the first walk. At the last checkpoint
   of each boot, from clip 21 to clip 100, it fell from 208,263 to 194,431 B and the largest free block from
   106,496 to 77,824 B.
+
+### What the stress walk measured on a V2.0
+
+**A V2.0 kept and transcribed 104 of 104 clips in one run of 43.1 minutes, with no panic and no watchdog report**
+(`[MEAS]` 2026-12-31, shipping image 7ebacf0f3bdb, commit 880fdec). That stress phase followed a format of the card
+from Settings and a tour of 10 clips. After it the card held 114 recordings, all listed at the next boot. The
+console's words pressed every key and took every frame; nobody touched the glass.
+
+- [feature_walk/v2/walk.json](feature_walk/v2/walk.json) holds the checkpoints, saves and transcriptions.
+- [feature_walk/v2/](feature_walk/v2/) holds the tour's frames, and
+  [feature_walk/v2/stress/](feature_walk/v2/stress/) the stress phase's. A frame is the screen's buffer, not the ink.
+- The board's log and `stress.csv` are under `build/bench/feature_walk_v2/`, which git does not keep. Scan files' times
+  and the voice are from the bench run's own report, and in neither file.
+
+**The table compares the two boards only loosely.** The runs differ in the card's fill and in the Mac's voice.
+
+| Measure, `[MEAS]` | V1.0 after its fixes (2026-12-29) | V2.0 (2026-12-31) |
+| --- | --- | --- |
+| Recordings on the card | 114 to 203 | 10 to 114 |
+| Clips kept | 85 of 100 | 104 of 104 |
+| A save, median (range) | 699 ms (376 to 1,154) | 543 ms (348 to 870) |
+| A transcription, median (range) | 6.4 s (5.4 to 9.6) | 5.76 s (5.11 to 7.58) |
+| Listing after a write, median and most | 153 and 342 ms (last run) | 72 and 1,580 ms |
+| Notes built, median and most | 368 and 460 ms | 421 and 1,446 ms |
+| To-dos built | 445 and 487 ms | 472 and 693 ms |
+| Follow-ups built | 477 and 877 ms | 544 and 1,598 ms |
+| Vibe check built | 107 and 118 ms | 118 and 412 ms |
+| Partial refresh, median | 520 ms (last run) | 394 ms |
+| LVGL task's stack never used, lowest | 776 B | 760 B |
+
+- **The long answers are not broken down** `[?]`. Some lists took 0.6 to 1.6 s to answer their route word, and five
+  listings took 970 to 1,580 ms. A timing of each part of those answers would settle it.
+- **A full refresh took a median of 1,166 ms** in the stress phase.
+- **The card held the bus for at most 652 ms**, over the tour and the stress phase.
+- **Memory:** free internal RAM fell from 224,323 to 200,487 B, and the largest free block from 147,456 to
+  100,352 B. The lowest stack margin is `ipc0`'s, 372 B; LVGL's task fell to 760 B.
+- **Nothing refused a hold, and the log holds no `E` line and no unasked reset.** Gemini transcribed every clip.
+- **"Hey Sticky" started a recording on the first try, 2 of 2**, said by one Mac voice, Samantha, at volume 44.
+- **Scan files found the card's 216 recordings in 2.09 s**, 2.23 s from the press, with none unread. "Stop"
+  took no press; it could from 1.63 s after the press on Scan files. This board held no index of that card, and
+  the scan ran before the format.
+- **Scan files read the 114 recordings in 0.80 s**, in two holds, 2.14 s from the press.
+- **Not seen:** the toast for a card not seen before, the format's outcome toast and its time. Nobody looked at the
+  glass.
 
 ### What is open
 

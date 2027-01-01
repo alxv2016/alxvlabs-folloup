@@ -101,14 +101,18 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen, drafted and approved
 | To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; seen on a V2.0 |
 | Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; seen on a V1.0, one To-do page, and a V2.0 |
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; seen on a V2.0 |
-| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0. The Voice section, the 72 × 32 toggle and the turning page (§15, §20) are built on the host from `settings_mock2`, not yet seen as built or on a board |
+| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0. The Voice section, the 72 × 32 toggle and the turning page (§15, §20) are built on the host from `settings_mock2`, drawn on a V2.0, not yet seen as built or on the glass |
 | Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; seen on a V2.0 |
 | Network details | `settings.wifi.network` | OK or a tap on Wi-Fi's network in use | An addition the person asked for (§5): built from network details mock 2 on the host, 0 px against its 24 frames on both refreshes (§16) |
 | Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
 | Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
-| Lock screen | overlay, no route | OK pressed twice | Built from `lock_mock1.png` (the 160 px clock) on the host, 0 px against the mock's frame in the body, the status row at the build's 26 px scale (§19, The lock screen); approved as built 2026-12-24; walked on a V1.0 |
+| Lock screen | overlay, no route | OK pressed twice | Built from `lock_mock1.png` (the 160 px clock) on the host, 0 px against the mock's frame in the body, the status row at the build's 26 px scale (§19, The lock screen); approved as built 2026-12-24; walked on a V1.0 and a V2.0 |
 
 **The board pass of 2026-12-07 is the person's sign-off, "Both look right" (`[P]`)**. It covers the screens seen on both boards and those seen only on a V2.0: the Toast, Vibe check, Notes, To-dos, Record, Settings and Wi-Fi, and Details on a V1.0's one To-do page. Follow-ups and the Sticky are not in it.
+
+**A bench walk by keys drew Follow-ups, the Sticky and the other screens it opened on a V2.0** (`[FW]` 2026-12-31;
+[APP_ARCHITECTURE §12](APP_ARCHITECTURE.md#what-the-stress-walk-measured-on-a-v20)). Its frames are the screen's
+buffer, so the glass and the built yes still wait.
 
 ```mermaid
 flowchart TD
@@ -484,7 +488,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   - Settings' access point row showed its name and address with the access point on (§15).
   - Wi-Fi stayed joined, and the row went with the access point off.
   - Notes, then Details, then Back showed no toast.
-  - A V2.0 is not walked.
+  - On a V2.0, neither the access point's row nor Wi-Fi with it on is walked.
 - **Setup guide, its `welcome` route and Welcome are kept.** No ruling removes them: `welcome::OpenAtFirstEntry` still opens Welcome at the first run, and Settings' Setup guide still pushes `welcome` (§15, §18).
 - **A card an earlier bench's seeding filled** is wiped by Format SD or by hand.
 
@@ -503,7 +507,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The clock's tick on a V2.0: a full refresh every twenty partials, about every twenty minutes on a still screen | Open | An hour of ticks on a V2.0 (the tick is live, §19) |
 | Whether "Stop" and the wait show for a moment on a V1.0 before the outcome, when a scan ends 1 to 2 s after its press, as one of 214 recordings does. Read from the code: their frame is asked for at 1 s, and the outcome's replaces it (§15, Scan files) | Open | A look at the glass during Scan files |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
-| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot ran on a V1.0 (§19, Welcome's first-run flag and the charger), and not yet on a V2.0 | Open | The first-run boot on a V2.0, with the stored flag unset |
+| Home's first drawing after the first run is a partial refresh over Welcome's last frame, since Home was never on the glass. Welcome's turns show no ghosting on either panel; the first-run boot ran on a V1.0 (§19, Welcome's first-run flag and the charger), and on a V2.0 (`[FW]` 2026-12-31), whose glass was not looked at | Open | A look at a V2.0's glass on a first-run boot |
 | Whether a person reads the first press showing the focus and Next turning only at the second, on the first card | Open | The person's walk on the glass |
 | Whether a failed USB read drops the bolt: `board::PowerInputMillivolts` gives -1 on a failed read, which `board::UsbPresent` counts as unplugged, so the bolt would go for one 2 s poll. Whether the same ADC ever makes a read fail is not seen (§19, Welcome's first-run flag and the charger) | Open | A walk on USB watching the bolt over many polls; or `board::UsbPresent` telling a failed read from no USB, judged by the `sticky-hardware` agent |
 | The empty line at 26 px, in `caption-loose`, wraps to two lines ("No summary of your notes yet" is 28 characters in 416 px, 26 a line) and leaves "yet" alone on the second; the approved draw has it on one | Open, a forced difference (§9) | The person's look at the built sheet |
@@ -1102,7 +1106,7 @@ None in the glass.
 | The card gone | "Couldn’t scan: no SD card. Insert one and try again." | error |
 | Failed, or not one recording read | "Couldn’t scan the SD card. Try again." | error |
 
-`settings_lvgl_test`'s `TestScan…` functions pin these `[HOST]`. A V1.0 has shown Done and Stopped, by keys, on the bench and the shipping build, and OK held on "Stop" across a scan's end doing nothing (`[MEAS]` 2026-12-31). The other endings, a finger on "Stop" and a V2.0 are not yet seen on a board.
+`settings_lvgl_test`'s `TestScan…` functions pin these `[HOST]`. A V1.0 has shown Done and Stopped, by keys, on the bench and the shipping build, and OK held on "Stop" across a scan's end doing nothing (`[MEAS]` 2026-12-31). A V2.0 has shown Done, by keys on the shipping build (`[FW]` 2026-12-31). The other endings, a finger on "Stop" and Stopped on a V2.0 are not yet seen.
 
 ### Archive recordings
 
@@ -1456,14 +1460,14 @@ so every list would put it under "Date not set", its time "--:--", until the clo
 
 | Slice | The earlier firmware's services | What turns real | Status |
 | --- | --- | --- | --- |
-| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, none yet on a V2.0; its known gaps below |
-| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists, none yet on a V2.0; the network's time ported with slice 4 (§19, The clock from the network) |
-| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, none yet on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]`, none yet on a V2.0 |
+| 1. The card and the archive | `storage_service`, `recording_archive_service`, the clip type of `recording_service` | Home's counts, tracker and banners, the battery. Then the lists: Follow-ups, Notes, To-dos, the Sticky, Vibe check's deck and Details, with their writes. Then Settings' storage and Format SD | Done: Home, the lists with their writes, Details, the Sticky, Vibe check's deck, Settings' storage and Format SD live, each walked on a V1.0 `[FW]`, and by keys on a V2.0, where the lists' writes walked are Follow up and Mark complete (`[FW]` 2026-12-31); its known gaps below |
+| 2. Time | `timezone_service`, the RTC's read at boot, the zone in NVS | The status bar's clock and its minute tick, Home's date line, the timeline's day labels, Time's zone and Save | Done: the clock, the tick, Home's date line, the zone and Save walked on a V1.0 `[FW]`, the day labels with slice 1's lists. A V2.0 drew the clock, Home's date line and the day labels, not the zone or Save (`[FW]` 2026-12-31); the network's time ported with slice 4 (§19, The clock from the network) |
+| 3. Recording | `microphone_service`, `pdm_mic`, `recording_service`, `recording_session_service` | Holding OK records; Record's sheet saves to the archive | Done: `microphone_service` and `pdm_mic` ported, the microphone's one owner, with the bench words `mic record`, `mic dump` and `mic`, walked on a V1.0 `[FW]`, the `mic record` and `mic dump` words not on a V2.0. `recording_service`'s capture and `recording_session_service` ported behind Record: holding OK records and the sheet saves to the card, walked on a V1.0 `[FW]` and, by the bench's `mic hold` word, on a V2.0 (`[FW]` 2026-12-31) |
 | 4. Wi-Fi | `wifi_service` | Wi-Fi's scan and join, Settings' toggles, the access point's setup page, the network's time for slice 2 | Done on a V1.0 `[FW]`; its main gaps are below, and each walk section keeps its smaller ones. Ported and walked: the station side behind Wi-Fi, Settings' Wi-Fi toggle and the status bar; the network's time; the access point, Byte 90's, behind Settings' toggle (The access point: tests and walk); and its setup page's writes, which §19's walks list one by one (The setup page's server: the walk, Wi-Fi's writes walked, the key's writes walked, the time's writes). Not yet walked: a forget that succeeds and a join to a new network, each of which would lose the home network; the page's cue heard by a person, seen in the log only for the time's writes; the Gemini key's news on the page and the glass; and a V2.0 |
-| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. None yet on a V2.0 |
-| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. None yet on a V2.0 or on battery alone |
+| 5. Gemini | `gemini_service`, `transcription_service`, `summary_service` | Transcribe, Summarize, the status bar's Gemini mark | Done, in three parts walked in turn (`[P]` 2026-12-22, "Three parts"). Part 1: `gemini_service` ported behind the status bar's star, its key stored by the bench build's `gemini key` word until the setup page (§19, Gemini); walked on a V1.0. Part 2: Transcribe through `transcription_service` and the session (§19, Transcribe); walked on a V1.0. Part 3: Summarize through `summary_service` (§19, Summarize); walked on a V1.0. A V2.0 walked the transcription after a save and Summarize on Notes, not the Transcribe button (`[FW]` 2026-12-31) |
+| 6. Power | `power_service`, `device_sleep_service` | Charging in the status bar, auto-sleep, power-off, Welcome's first-run flag | Done, in three parts walked in turn (`[P]` 2026-12-23, "Three parts"). Part 1: the bar's bolt while USB is plugged in, and Welcome's first-run flag in NVS (§19, Welcome's first-run flag and the charger); walked on a V1.0, the bolt on USB but not yet a plug pulled. Part 2: power-off by OK pressed while UP is held, the earlier firmware's "Shut down device?" with its action "Ok", and the bar's power mark (§19, Power-off); walked on a V1.0. Part 3: auto-sleep in the earlier firmware's two stages, the panel at 3 min still and untouched with the bar's sleep mark, the chip at 30 min until OK, never on USB (§19, Auto-sleep); walked on a V1.0. A V2.0 showed the bolt on USB and Welcome's first run, left by Skip, and nothing else of this slice (`[FW]` 2026-12-31). None yet on battery alone |
 | 7. Removal | — | §6: the model holds no variant data and the bench has no `mock`, `archive` or `card` word; the hardware test is in the bench build only | Done (`[P]` 2026-12-23). The serial console is the `bench_console` feature's; the UI kit page is a host fixture; the screen audit draws FolloUp's own screens; the host draws every screen from the live model (§4, §6) |
-| 8. The lock screen | The earlier firmware's `lock_screen_runtime.cpp`, `epaper_ui/lock_screen.cpp` and `app_shell.cpp`'s double press | OK pressed twice locks and unlocks; locked, the hour over the minute, the weekday and the date, the minute redrawn, every other input ignored and a hold refused; unlocking returns to the screen it covered (DESIGN → Focus and input) | Built, approved as built 2026-12-24 (`[P]`, "Approve as built") and walked on a V1.0 (`[P]` 2026-12-23, "Bring it into slice 8"; §19, The lock screen). Its UI and UX were done: `lock_mock1.png` and its strings approved 2026-12-01, the `lock-clock` token at 160 px, the figure fonts' hyphen for "--"; its two sounds approved 2026-12-24 (draft B); the 180 ms wait and the news shown after unlock kept (`[P]` 2026-12-24). Built on the live model, 0 px against the mock's frame in the body. None yet on a V2.0, asleep, or on battery alone |
+| 8. The lock screen | The earlier firmware's `lock_screen_runtime.cpp`, `epaper_ui/lock_screen.cpp` and `app_shell.cpp`'s double press | OK pressed twice locks and unlocks; locked, the hour over the minute, the weekday and the date, the minute redrawn, every other input ignored and a hold refused; unlocking returns to the screen it covered (DESIGN → Focus and input) | Built, approved as built 2026-12-24 (`[P]`, "Approve as built") and walked on a V1.0 (`[P]` 2026-12-23, "Bring it into slice 8"; §19, The lock screen). Its UI and UX were done: `lock_mock1.png` and its strings approved 2026-12-01, the `lock-clock` token at 160 px, the figure fonts' hyphen for "--"; its two sounds approved 2026-12-24 (draft B); the 180 ms wait and the news shown after unlock kept (`[P]` 2026-12-24). Built on the live model, 0 px against the mock's frame in the body. A V2.0 locked and unlocked by keys (`[FW]` 2026-12-31). Neither board has walked it asleep or on battery alone |
 
 ### Rules
 
@@ -1523,7 +1527,8 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
   format holds the bus, so the wait is painted first, and every press is dropped until the outcome (below). On a
   V1.0 the card was asked 1186 and 1193 ms after the yes (`[MEAS]`, 2026-12-22). The wait's frame read "About 25
   seconds. Nothing responds." in three lines, and two downs and an OK sent during the format moved and opened
-  nothing (`[FW]`, 2026-12-22). Not yet seen: a V2.0, touch, and the buzzer staying silent. The SSD1677's clean-up
+  nothing (`[FW]`, 2026-12-22). A V2.0 drew the same wait
+  (`[FW]` 2026-12-31). Not yet seen: its outcome, touch, and a silent buzzer. The SSD1677's clean-up
   pass, due after the wait's scans, waits for the bus behind the format and logs that wait as its refresh time
   (18760 ms, `[MEAS]`, 2026-12-22).
 - **A format worker that never answers leaves the wait up until a restart.** Once the card is asked, nothing gives
@@ -1863,7 +1868,8 @@ there is more (`[P]` 2026-12-31, "Snippet with … (Recommended)").
 #### Whole words: walk and host tests
 
 **A screen's read takes 3 to 72 ms on a V1.0, longer when it waits for the bus** (`[MEAS]` 2026-12-30, 208 recordings,
-the bench build). It is not walked on a V2.0.
+the bench build). A V2.0 drew Details, the Sticky, Vibe check and a summary, with its reads not timed (`[FW]`
+2026-12-31).
 
 | Read | Bytes | Time |
 | --- | --- | --- |
@@ -2198,7 +2204,7 @@ approved ones.**
 ### Record's walk
 
 **A V1.0 recorded the Mac's speech by a held OK, saved it to the card, discarded, capped, refused and raced as the
-old did; a V2.0 is still to walk.** Each step is `[FW]` on a V1.0 on 2026-12-22, through `speak_record.py --hold` and
+old did; a V2.0 has walked the save alone (`[FW]` 2026-12-31).** Each step below is `[FW]` on a V1.0 on 2026-12-22, through `speak_record.py --hold` and
 the `mic hold` word (build-run-test → The microphone).
 
 - **Save.** A 6 s hold over a 5 s phrase kept 4750 ms, 76000 samples. The clip stood 18.8 dB over the room, with its
@@ -2221,8 +2227,9 @@ the `mic hold` word (build-run-test → The microphone).
   recording).
 - **The claim.** `mic record 5000` and, a second later, a 3 s hold: the hold logged "Recorder unavailable" and the
   capture ran whole, 80000 samples.
-- **The boot** after the walk is clean, on Home, with the three saved Notes in its badge. Not yet seen: a V2.0, and
-  a held OK on the physical key rather than the `mic hold` word.
+- **The boot** after the walk is clean, on Home, with the three saved Notes in its badge. A V2.0 saved 112
+  recordings the same way and 2 hands-free, and its next boot listed them all (`[FW]` 2026-12-31). Not yet seen: a held OK on the
+  physical key rather than the `mic hold` word.
 
 ### Wi-Fi
 
@@ -3049,8 +3056,8 @@ it** (`[P]` 2026-12-22, "You run the script once"). The setup page replaces this
   shipping build back. The star should show once Wi-Fi joins and Google accepts the key.
 - **On a V1.0 with the person's AI Studio key** `[MEAS]` 2026-12-22: Google answers 200 for Gemini 2.5 Flash-Lite,
   `gemini` reads `ready=1 star=1`, and the star stands beside the Wi-Fi mark on Home's bar. After a reset the key
-  loads and Google accepts it 0.9 s after the check begins, on the bench build and on the shipping build. Not seen on
-  a V2.0.
+  loads and Google accepts it 0.9 s after the check begins, on the bench build and on the shipping build. On a
+  V2.0 the star stands on the bar and Google answers its requests; the load is not timed there (`[FW]` 2026-12-31).
 
 ### Transcribe
 
@@ -3111,7 +3118,8 @@ through the approved requests, unchanged** (`[P]` 2026-12-21, "focus on the logi
   the card 150 ms, and the WAV's 379 ms. Its row and Details showed the words, and both kept them after a reset.
   Transcribe on an older audio-only note loaded its 4.8 s clip in 111 ms and landed in 8.6 s. The worker kept 3868 of
   its 8192 bytes unused. Not seen: "Transcribing…" on the glass, which the walk's port held through the wait, and a
-  fresh save of clear speech: the room drowned the Mac's voice, so Gemini answered timestamps. Not walked on a V2.0.
+  fresh save of clear speech: the room drowned the Mac's voice, so Gemini answered timestamps. A V2.0 transcribed each
+  of its 114 recordings after its save, and did not walk the Transcribe button (`[FW]` 2026-12-31).
 
 ### Summarize
 
@@ -3186,7 +3194,8 @@ sentences.**
   pages, and the second stayed in view after a `gemini` word. The To-dos' Summarize stayed disabled at 0 sources.
   After a reset, the notes' summary came back from the card. No glyph showed as a box.
 - **Not seen on the board:** the wait's frame, not caught; Summary on page 2 when Wi-Fi changes;
-  a chunked summary; a V2.0.
+  a chunked summary.
+- **A V2.0 summarized Notes** from Summaries (`[FW]` 2026-12-31).
 
 ### Welcome's first-run flag and the charger
 
@@ -3218,7 +3227,8 @@ power-input ADC are `board::Init`'s, and the gauge and the RTC are `devices`'.
 
 ### Welcome's first-run flag and the charger: tests and walk
 
-**The host test covers the flag, its words and the bolt; a V1.0 walked the first run and the bolt on USB.**
+**The host test covers the flag, its words and the bolt; a V1.0 walked the first run and the bolt on USB, and a V2.0
+the first run's Skip.**
 
 - **`live_model_test`** checks the bolt on USB whatever the gauge's current, and with no level. It checks a plug in
   and out drawn at the next poll, once each. It checks the flag read at boot, set and committed at a first run's
@@ -3230,7 +3240,9 @@ power-input ADC are `board::Init`'s, and the gauge and the RTC are `devices`'.
 - **The bolt on USB walked on a V1.0** (`[FW]`, 2026-12-23): at 100 % on USB it showed at boot, at about 70 s and
   130 s, past two battery reads, and on Settings.
 - **Not seen on the board:** the bolt going and coming back as USB is pulled and plugged in, a `welcome unset`
-  walk, and a V2.0.
+  walk, and Setup guide on a V2.0.
+- **A V2.0's first run showed Welcome, and Skip returned to Home** (`[FW]` 2026-12-31). After a reset Home came
+  up first.
 
 ### Power-off
 
@@ -3530,7 +3542,8 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
   180 ms wait and heard sound B (`[P]` 2026-12-24).
 - **Covered on the host, not on the glass:** a touch and a hold of OK on the locked glass (`TestInert` and `TestHold` in
   `lock_screen_lvgl_test`).
-- **Not yet walked:** a V2.0; the lock asleep; a locked sleep and wake on battery alone.
+- **A V2.0 locked and unlocked by keys** (`[FW]` 2026-12-31).
+- **Not yet walked:** the lock asleep; a locked sleep and wake on battery alone.
 
 ---
 
@@ -3697,6 +3710,6 @@ switch due to an error it should flip back to it's original state and show the e
 - **The pause's values wait on a person's voice too** `[?]`: 250, 4 times the floor, 1.5 s and 4 s ended every synthetic try as it should, and a person speaking from across a room may swing less.
 - **The cutoff waits on the person's own voice** `[?]`: 0.90 hears 6 of 17 synthetic voices, and a person's may differ either way. The person's voice test is deferred.
 - **The toast for a listener that cannot start** `[?]`: "Wake word didn’t start. Try again." waits on the listener telling its failure to FolloUp.
-- **Settings' Voice section on the glass** `[?]`: the built frames are on the host only; whether the scroll indicator's 8 px thumb and track read at one bit, the disabled Wake word row and the row step's pace wait on a walk on both boards.
-- **A V2.0 and the false-trigger rate** `[?]`: nothing here has run on a V2.0, and the false-trigger rate is measured on synthetic voices only.
+- **Settings' Voice section on the glass** `[?]`: the built frames are the host's and a V2.0's screen buffer; whether the scroll indicator's 8 px thumb and track read at one bit, the disabled Wake word row and the row step's pace wait on a walk on both boards.
+- **A V2.0 and the false-trigger rate** `[?]`: a V2.0 heard the phrase 2 of 2 from one Mac voice (`[FW]` 2026-12-31). The false-trigger rate is measured on synthetic voices only, none of them on a V2.0.
 - **The save sheet's clock waits on a walk** `[?]`: a press during the closed sheet's scans being ignored is checked by the host tests only. So are a touch or a held key or finger starting the 5 s again, and a dialog holding them. Neither board has walked them. `lvgl_display::InputDown()` and `lvgl_display::RefreshBusy()` are the board's: no host test compiles `input.cpp` or `display.cpp` (The hands-free save sheet).
