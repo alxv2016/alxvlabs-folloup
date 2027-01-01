@@ -1,6 +1,6 @@
 ---
 name: motion
-description: How change reaches FolloUp's e-paper glass on the reTerminal Sticky, where nothing animates and the refresh is the motion, carried in the skill (references/motion.md) — whether a change is worth a refresh at all (frequency, purpose, a key landing at once, the still frame carrying everything), no curves and no durations (every motion token is steps(1, start)) and the places LVGL animates by default turned off (LV_ANIM_ON scrolls, scroll on focus, a switch's anim_duration, momentum, screen-load animations, spinners, a blinking caret), the delays that remain as tokens (the wait's words after 1 s, self-updates no faster than 5 s, the clock, the password reveal, the held key's 600 and 500 ms), the press look on a touch (P-fill, P-edge, its own partial, what it costs on a V1.0 and a V2.0, OK never drawing it), one change in one refresh, input kept and replayed during a refresh (the OK gate, a held key at the glass's pace, a refresh never dropped), the refresh budget in place of a frame budget (partial, scans, new screen, full and greyscale refreshes on the SSD1677 and the SSD2677, the twenty partials, the keyboard's counting, the V1.0's clean-up, ghosts and prints), safe by design with no reduced-motion setting (a full refresh as a flash, never back to back), the refresh brief, debugging on the glass, the review of a change that redraws, and a glossary; plus motion_check.py for what the firmware's LVGL code can show (LV_ANIM_ON, scroll on focus, anything set to animate, literal durations, linear travel, fades, animated sizes). Use when deciding how a change shows on the glass, building or fixing a screen change, a press look, a page turn, a wait or a self-updating value, when the glass shows steps, ghosts, flashes too often or a tap feels slow, when reviewing a change that redraws, or asked "what's it called when…".
+description: How change reaches FolloUp's e-paper glass on the reTerminal Sticky, where nothing animates and the refresh is the motion, carried in the skill (references/motion.md) — whether a change is worth a refresh at all (frequency, purpose, a key landing at once, the still frame carrying everything), no curves and no durations (every motion token is steps(1, start)) and the places LVGL animates by default turned off (LV_ANIM_ON scrolls, scroll on focus, a switch's anim_duration, momentum, screen-load animations, spinners, a blinking caret), the delays that remain as tokens (the wait's words after 1 s, self-updates no faster than 5 s, the clock, the password reveal, the held key's 600 and 500 ms), the press look on a touch (P-fill, P-edge, its own partial, what it costs on a V1.0 and a V2.0, OK never drawing it), one change in one refresh, input kept and replayed during a refresh (the OK gate, a held key at the glass's pace, a refresh never dropped), the refresh budget in place of a frame budget (partial, scans, new screen, full and greyscale refreshes on the SSD1677 and the SSD2677, the twenty partials, the keyboard's counting, the V1.0's bench scan presets, ghosts and prints), safe by design with no reduced-motion setting (a full refresh as a flash, never back to back), the refresh brief, debugging on the glass, the review of a change that redraws, and a glossary; plus motion_check.py for what the firmware's LVGL code can show (LV_ANIM_ON, scroll on focus, anything set to animate, literal durations, linear travel, fades, animated sizes). Use when deciding how a change shows on the glass, building or fixing a screen change, a press look, a page turn, a wait or a self-updating value, when the glass shows steps, ghosts, flashes too often or a tap feels slow, when reviewing a change that redraws, or asked "what's it called when…".
 metadata:
   scope: project
 ---
@@ -56,8 +56,8 @@ the floor on flashing is the `accessibility` skill's; the tokens are the `design
 10. **Keep every press made during a refresh; move UP and DOWN to the latest place; gate a second OK; step a held key
     only once its frame has landed** (MOTION §6).
 11. **Never drop a refresh: one that must wait, waits, and shows the latest state** (MOTION §6).
-12. **Count a change's refreshes on both boards before building it** — what it adds to the twenty, whether a V1.0
-    scans it, whether it is a new screen's one partial (MOTION §7, §7.1).
+12. **Count a change's refreshes on both boards before building it** — what it adds to the twenty, and whether it is a
+    new screen's one partial (MOTION §7, §7.1).
 13. **Keep slow work off LVGL's task, and stop what a covered screen updates by itself** (MOTION §7).
 14. **Draw grey on a screen that takes input as a dither**; keep the greyscale full refresh for an image on a still
     screen (MOTION §7).
@@ -157,9 +157,9 @@ frame a change did not need, a ghost or a print — the brief, the review and th
   (Do 5).
 - **The glass flashes full after a handful of taps** → each tap that acts is two partials on both boards, so the
   twenty come sooner → count the press look's frame in the brief (Do 12).
-- **The old page's ghost stays after a screen change on a V1.0** → a new screen is one ordinary frame, by scans and
-  the clean-up at rest, or one partial (the person's choice, 2026-12-23) → name the screen and look at the glass; the
-  open item is in STICKY_EPAPER_WAVEFORMS §7 (MOTION §10).
+- **The old page's ghost stays after a screen change on a V1.0** → a scan preset draws small changes by scans that
+  the next page overtakes → check the log's preset is `Keep waveform`, the default; a day's use and full pages are
+  open in STICKY_EPAPER_WAVEFORMS §7 (MOTION §10).
 - **A second OK acts on what the first one opened before the person saw it** → it was taken before the first OK's
   frame landed → the OK gate (`OkGate` in `key_rules.h`) ticks it and drops it (Do 10).
 - **A held DOWN runs past the row the person wanted** → steps sent faster than the glass draws them → `KeyRepeat`

@@ -1177,16 +1177,15 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Every motion token is a step** — `steps(1, start)`, no duration: a change is the next frame. No slide, fade, scale,
   spinner, blinking cursor or marquee; e-paper cannot show them, and trying costs refreshes.
 - **The refresh is the motion.** A touch's pressed look, and then its result, are a partial refresh each — the pressed frame counts toward
-  the twenty like any partial (Press). A selection lands in one, and so does a change of screen,
-  on the V1.0 as on the V2.0 (the person's choice, 2026-12-23: no pass through white). A small change on the V1.0
-  (a ring move, a typed character, and a new screen that changes little) is drawn by quick scans under its default preset,
-  and the moved pixels get one more partial once the glass has rested 2 s. A full refresh — the whole glass flashing — is
-  kept for these. They are the first frame after waking, the update after twenty partial refreshes, and a 2 s pause
-  after 150 frames drawn by scans on the V1.0. They are also closing a full-glass overlay (the keyboard), locking and
+  the twenty like any partial (Press). Every change on either board is one whole partial, or a full: a selection, a ring
+  move, a typed character (the person's choice, 2027-01-01: no ghost between pages on the V1.0;
+  STICKY_EPAPER_WAVEFORMS §3.5). A change of screen is one too, with no pass through white (the person's choice,
+  2026-12-23). A full refresh — the whole glass flashing — is
+  kept for these. They are the first frame after waking and the update after twenty partial refreshes. They are also
+  closing a full-glass overlay (the keyboard), locking and
   unlocking (both ways, as the earlier firmware locked), and the footer's Home pressed on Home (a manual clear, the
   person's answer). Going to sleep is no full refresh. The sleep mark is drawn by one partial refresh, the size of the
-  mark, as the panel sleeps (the person, 2026-12-23: "Quick update"). The exception is a V1.0 under its default preset,
-  at 15–35 °C: quick scans draw the mark, and the clean-up partial follows. The first frame after waking is the full
+  mark, as the panel sleeps (the person, 2026-12-23: "Quick update"). The first frame after waking is the full
   refresh that takes the mark away. A bottom sheet or a
   dialog is part of the page it stands on, and opens and closes on a partial refresh; it leaves no ghost on the
   glass. While the keyboard is open only the presses that type, and a page switch, count toward the twenty — the ring moving
@@ -1212,9 +1211,6 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   that acts is about 425 ms (V1.0) or 290 ms (V2.0) slower than without it, none past a press of half a second. Both figures are a 100 ms tap
   in the host's event-order test against the Keep-waveform partial of STICKY_EPAPER_WAVEFORMS §4.2 (515 ms on a V1.0, 381 ms on a V2.0), so
   the V2.0's is measured on the host's order and not yet on the glass. It is the price of a tell that a tap registered, which the person accepted.
-  On a V1.0 under its default scan preset (`P6 Clean-up`), a pressed frame that changes at most 15 % of the glass is
-  drawn by scans instead: it counts toward neither the twenty nor the ceiling, and a scan frame is about 85 ms
-  (STICKY_EPAPER_WAVEFORMS §4.2). The tap's delay under scans is not yet measured.
 - **Every press ticks, even during a refresh.** UP and DOWN move focus to the latest place; an OK pressed before the
   frame lands waits and acts where the presses before it left focus, and a second OK in that time ticks but is
   ignored. On touch, a double tap during a refresh is two taps. A press or touch made while a hands-free
@@ -1383,7 +1379,7 @@ serves, reached and used by the keys and by touch.
     USB, which keeps the board powered, the board sleeps until a key, with the same frame on the glass. It is the earlier firmware's
     power glyph, 24 × 26 by the one cut rule, 4 px strokes, centred by its ink on the bar's height, black on the keyline, and no new token.
   - **The sleep mark** shows while the Sticky sleeps (`DeviceStatus.asleep`), in the power mark's place: left of the star while Gemini is ready, left of the Wi-Fi glyph when it is not,
-    `spacing.step-gap` ink to ink from it. The refresh that draws it as the panel sleeps (a partial, or a V1.0's scans: Motion) leaves it on the glass, so the frame the glass keeps says the device is asleep (Principles:
+    `spacing.step-gap` ink to ink from it. The refresh that draws it as the panel sleeps (a partial: Motion) leaves it on the glass, so the frame the glass keeps says the device is asleep (Principles:
     a screen stays true with no power), and it stays through both stages of sleep; the full refresh on waking takes it away (Motion). It never shows with the power mark, and if both are set the power
     mark wins. It is the earlier firmware's sleep glyph, a leaf, 24 × 24 at a 34 px art box of its own (Icons), 4 px walls, centred by its ink on the bar's height, black on the keyline (the person's B, 2026-12-23), no stop, no press, no sound, and no new token.
   - **The lock screen's row** is the bar's right group alone, on the glass's white: no `chrome` band and no clock, since the lock screen says the time itself, the star, the Wi-Fi glyph, the battery and the percentage at the bar's places and height, and the sleep mark at its left while asleep. It is the same bar, set with every bar and redrawn only when a glyph or the percentage changed, so the minute's tick leaves it alone.
@@ -1409,7 +1405,7 @@ serves, reached and used by the keys and by touch.
 - **Menu list** — a column of compact rows, each a destination: `spacing.list-row-compact` high, `rounded.lg`, its title in `headline`, one
   line, `spacing.step-gap` apart (the earlier firmware's 72 px pitch). The column pads `spacing.xs` a side, so on Home's 448 px each row, its
   fill, ring and pressed fill, is 440 wide; the row pads `spacing.step-gap` inside, so its words stand where they stood and the badge ends 12 in.
-  A move of the ring then repaints under the 15 % a scan allows, with little to spare: the worst of the four row moves repaints 56,840 px,
+  A move of the ring then repaints under 15 % of the glass, the most a bench scan preset draws by scans, with little to spare: the worst of the four row moves repaints 56,840 px,
   14.80 % of the glass, 760 px under the cap of 57,600. The screen audit (`tests/host/screen_audit_lvgl_test.cpp`, its ring-move check)
   measures the first move on each view; it holds Home's, Follow-ups to Summaries, at 56,787 px (14.79 %) and fails a first move over the cap.
   The first row stands `spacing.md` under the tracker or the banner. A `row-divider` (the light dither, `spacing.stroke.hairline`)

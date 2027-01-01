@@ -228,8 +228,9 @@ coil that LEDC switches on and off (STICKY_HARDWARE_SPECS §4.2).**
 
 - **The person chose each word by ear**, from candidates in the agent deck's 8-bit style, on a V1.0 but for
   `sound.complete`.
-- **`sound.complete` is the person's B of three renders they heard** (`[P]` 2026-12-31: "Go with B"). How it sounds on a
-  board is unchecked `[?]`; a listen on a V1.0 and a V2.0 settles it (`sound complete` on the console).
+- **`sound.complete` is the person's B of three renders they heard** (`[P]` 2026-12-31: "Go with B"). They heard
+  it on a V2.0: "Sound is good I heard it" `[SEEN]` 2027-01-01. How it sounds on a V1.0 is unchecked `[?]`; a listen
+  there settles it (`sound complete` on the console).
 - **The status line asks its cue just before it sets the band's words** (`router/status.cpp`); news held under an
   overlay sounds as the overlay closes, and info asks nothing. What the band costs the glass is
   STICKY_EPAPER_WAVEFORMS §3.7.

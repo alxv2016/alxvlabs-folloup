@@ -1,10 +1,10 @@
 // Auto-sleep: the earlier firmware's `device_sleep_service` and its runtime, kept in their stages (FOLLOUP_UI_PORT §19,
-// Auto-sleep). After 3 min still and untouched the bar takes the sleep mark, one partial refresh draws it (on a
-// V1.0 under its default preset at 15–35 °C, quick scans and their clean-up; STICKY_EPAPER_WAVEFORMS §3.7), and the
-// panel sleeps with the frame on the glass; a key, a touch or motion wakes it with a full refresh, OK's waking press
-// doing nothing else. After 30 min from the same start the chip light-sleeps, and only OK wakes it. Nothing sleeps
-// under an overlay, during a recording or a card write, or while USB is plugged in. The countdown and the stillness
-// are sleep_rules.h's; a task polls them every 200 ms, and every press reaches them through lvgl_display::SetPressGate.
+// Auto-sleep). After 3 min still and untouched the bar takes the sleep mark, one partial refresh draws it
+// (STICKY_EPAPER_WAVEFORMS §3.7), and the panel sleeps with the frame on the glass; a key, a touch or motion wakes it
+// with a full refresh, OK's waking press doing nothing else. After 30 min from the same start the chip light-sleeps, and
+// only OK wakes it. Nothing sleeps under an overlay, during a recording or a card write, or while USB is plugged in. The
+// countdown and the stillness are sleep_rules.h's; a task polls them every 200 ms, and every press reaches them through
+// lvgl_display::SetPressGate.
 
 #pragma once
 

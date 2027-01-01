@@ -332,8 +332,8 @@ Seeed's hardware block diagram `[DOC]`.
   duty calls are not thread-safe. A new sound cuts the one playing, so a press's tick never waits `[D]`. The nine sounds
   it plays by word are DESIGN.md's `sound.*` tokens
   ([FEEDBACK §10](../.agents/skills/input-and-feedback/references/feedback.md#10-the-firmwares-sounds)). The person
-  heard eight of them on a V1.0 `[FW]` (the lock and unlock on 2026-12-24); `sound.complete` is unheard on a board
-  (§10) `[?]`.
+  heard eight of them on a V1.0 `[FW]` (the lock and unlock on 2026-12-24), and `sound.complete` on a V2.0 running
+  `06be5c3`: "Sound is good I heard it" `[FW]` 2027-01-01. `sound.complete` is unheard on a V1.0 (§10) `[?]`.
 - **This repo has no sample path; the buzzer is a note player** — an observation, not a build here: on a V2.0 on
   2026-11-24 the person heard "some weird hissing or static" on every sound of a synth streamed through the pin. The
   pin ran on the sigma-delta modulator, a timer setting each sample's density, at 15 625 Hz on a 1 MHz carrier and
@@ -621,9 +621,9 @@ alone (§6.4).**
   whichever level it caught. The power-off path (`live_model.cpp`) and the chip's light sleep (`live_sleep.cpp`) call `devices::Silence()` as they start,
   then wait 10 ms (`kSilenceSettleMs`) `[FW]`.
 - **Put the panel to sleep only after its refresh finishes, and give it a full refresh on wake** `[FW]`; the image
-  stays on the glass with the panel unpowered `[DOC]`. On a V1.0 the sleep first finishes what the scans left (the
-  clean-up pass of a clean-up preset) and turns the drive's supply off (`Standby`), as a refresh by scans or a full leaves
-  it on and `Sleep()` alone sends only the deep-sleep command (STICKY_EPAPER_WAVEFORMS §3.3) `[FW]` `[?]`.
+  stays on the glass with the panel unpowered `[DOC]`. On a V1.0 the sleep turns the drive's supply off (`Standby`),
+  as a full or a kept-waveform partial leaves it on and `Sleep()` alone sends only the deep-sleep command. Under a bench scan preset it first
+  finishes what the scans left (STICKY_EPAPER_WAVEFORMS §3.3) `[FW]` `[?]`.
 
 ### 6.3 The IMU
 
@@ -654,7 +654,7 @@ alone (§6.4).**
 - **Its source and its walk** — it is built from the earlier firmware's `EnterLightSleep` (`device_sleep_runtime.cpp`),
   with a GPIO wake in place of that firmware's EXT1 wake. It ran on a V1.0 on USB on 2026-12-23 `[FW]`: OK woke it
   after 12 s, with the wake cause GPIO; UP, DOWN and a tap pressed while it slept woke nothing; touch answered after
-  `RestartTouch`. The panel's half — the clean-up pass, `Standby()` then `Sleep()`, and the held glass — walked the
+  `RestartTouch`. The panel's half — `P6 Clean-up`'s pass, `Standby()` then `Sleep()`, and the held glass — walked the
   same day (STICKY_EPAPER_WAVEFORMS §3.3). On battery and on a V2.0 it is the code's design until walked (§10).
 
 - **It follows the panel's sleep and the buzzer's silence, and holds the glass** — the caller silences the buzzer
@@ -867,7 +867,7 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | The LSM6DS3TR-C's current at 104 Hz with the accelerometer and gyro both on (§6.3) — whether the gyro, which auto-sleep does not read, is worth turning off | Open | The rail's current with `CTRL2_G` at `0x40` and `0x00` |
 | The motion wake's `WK_THS` 2 (62.5 mg) in §6.3: a board picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The board asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |
-| How `sound.complete` sounds on the buzzer (§4.2): three notes, told apart from `sound.success` | Open | The person hearing a Mark complete on a V1.0 and a V2.0 |
+| How `sound.complete` sounds on a V1.0's buzzer (§4.2): three notes, told apart from `sound.success` | Open | The person hearing a Mark complete on a V1.0 |
 | The microphone's slow offset (§4.2): a quiet capture's mean near 1900 falling to about 1400, so the level meter reads 4 to 5 % in silence — its cause, which is not known. The speech check takes each window's peak from its mean, so silence is no speech (§4.2) | Open | Captures of 30 s or more in a quiet room, from power-up and after a minute on, on a V1.0 and a V2.0 |
 | What `lwip`, `net80211` and `pp` cost with their zero-initialized variables in PSRAM (§2), and internal RAM with Wi-Fi on a V2.0 — with APP_ARCHITECTURE §11's placement a V1.0 joins with 235,619 bytes free, 192,808 the least since boot and the largest block 151,552, and the access point's cycles take about 3.5 KB more off the least (`[MEAS]` 2026-12-25; APP_ARCHITECTURE §11, What the placement gives back) | Open | A join's time and throughput with the option on and off, and the `heap` word's figures and the stress walk on a V2.0 |
 | `PDM_CLK`'s level while the channel stays allocated and `PDM_EN` is low (§4.2) — a state the earlier `devices` code never held, since it deleted the channel at each stop; whether the clock keeps running into the unpowered microphone, and its draw | Open | A scope on GPIO19 and the rail's current between captures, on a V1.0 and a V2.0 |

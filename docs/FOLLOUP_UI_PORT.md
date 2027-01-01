@@ -112,7 +112,10 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen, drafted and approved
 
 **A bench walk by keys drew Follow-ups, the Sticky and the other screens it opened on a V2.0** (`[FW]` 2026-12-31;
 [APP_ARCHITECTURE §12](APP_ARCHITECTURE.md#what-the-stress-walk-measured-on-a-v20)). Its frames are the screen's
-buffer, so the glass and the built yes still wait.
+buffer, not the glass.
+
+**The person looked at the glass of a V2.0 and used it**: "V2.0 is fine on the device no ghosting touch works" (`[P]`
+2027-01-01). They named no screen, so the built yes on Follow-ups and the Sticky still waits.
 
 ```mermaid
 flowchart TD
@@ -506,7 +509,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | The banner's edge with no halo, on both refreshes: Home's banner, with no recordings or no card, has not been on the glass | Open | A look at the banner on a V1.0 and a V2.0 |
 | The footer's tiles by touch: 64 px tiles whose rings touch | Open | The person's walk on the glass |
 | Whether a five-person walk finds the Sticky and Home in the footer, and the hold rather than a Record button | Open | Research on the built Home (UX_METHODS §7) |
-| The clock's tick on a V1.0: each minute's partial scans with a clean-up settle; its cost over an hour on a still screen | Open | An hour of ticks on a V1.0 (the tick is live, §19) |
+| The clock's tick on a V1.0: one partial a minute and a full refresh every twenty, about every twenty minutes on a still screen | Open | An hour of ticks on a V1.0 (the tick is live, §19) |
 | The clock's tick on a V2.0: a full refresh every twenty partials, about every twenty minutes on a still screen | Open | An hour of ticks on a V2.0 (the tick is live, §19) |
 | Whether "Stop" and the wait show for a moment on a V1.0 before the outcome, when a scan ends 1 to 2 s after its press, as one of 214 recordings does. Read from the code: their frame is asked for at 1 s, and the outcome's replaces it (§15, Scan files) | Open | A look at the glass during Scan files |
 | The internal RAM of Home kept under four screens | Open | Reading each push's logged heap at depth four on the board |
@@ -1532,7 +1535,7 @@ other waits on what it names — a draft and the person's yes, a V2.0 walk, a fi
   V1.0 the card was asked 1186 and 1193 ms after the yes (`[MEAS]`, 2026-12-22). The wait's frame read "About 25
   seconds. Nothing responds." in three lines, and two downs and an OK sent during the format moved and opened
   nothing (`[FW]`, 2026-12-22). A V2.0 drew the same wait
-  (`[FW]` 2026-12-31). Not yet seen: its outcome, touch, and a silent buzzer. The SSD1677's clean-up
+  (`[FW]` 2026-12-31). Not yet seen: its outcome, touch, and a silent buzzer. Under `P6 Clean-up`, the SSD1677's
   pass, due after the wait's scans, waits for the bus behind the format and logs that wait as its refresh time
   (18760 ms, `[MEAS]`, 2026-12-22).
 - **A format worker that never answers leaves the wait up until a restart.** Once the card is asked, nothing gives
@@ -1884,7 +1887,7 @@ the bench build). A V2.0 drew Details, the Sticky, Vibe check and a summary, wit
 | --- | --- | --- |
 | Details, two Opens | 42 and 90 | 3 and 61 ms |
 | The Sticky, opened and two of its Nexts | 57 to 73 | 28 to 72 ms |
-| The Sticky, a third Next, just after a clean-up refresh | 38 | 255 ms; the time counts the wait for the bus, likely the refresh's `[?]` |
+| The Sticky, a third Next, just after a `P6 Clean-up` pass | 38 | 255 ms; the time counts the wait for the bus, likely the refresh's `[?]` |
 | The Sticky, Previous to a follow-up already shown | none | No read |
 | Vibe check, opened, Refreshes and opened again, in two walks (the second 2026-12-31) | 40 to 73 | 8 to 72 ms; an idea come back to is read again |
 | Summarize on Notes, 143 sources | 8 to 90 | 4 to 732 ms, the median 51 ms; 8.1 s together |
@@ -2006,7 +2009,7 @@ one look the same, and a failure told before a later success would be false.
 | --- | --- |
 | The start | `StartFileScan` holds input and calls `archive::StartScan` once the press's frame is whole (`AfterNextFrame`), so the scan's first hold of the shared bus does not delay that frame. |
 | The numbers | The scan's handler runs on `arc_scan` with no LVGL lock and only notes them. `PollFileScan`, an LVGL timer of 100 ms that lives from the press to the outcome, steps the count on the glass at most every 5 s and lands the outcome. The status task has no part in it: its poll is 2 s, and it waits on the card. |
-| The panel's turn | A V1.0 draws a small change in about 12 scans (STICKY_EPAPER_WAVEFORMS §4.2), each taking the shared bus. With the engine's 50 ms rests alone the panel gets about one scan a hold, so a frame takes 10 s or more to be whole (`[D]`). So before each hold the handler waits for them (`RefreshBusy`), 1.5 s at most, never after a Stop nor at the end. |
+| The panel's turn | A V1.0 scan preset draws a small change in about 12 scans (STICKY_EPAPER_WAVEFORMS §4.2), each taking the shared bus. Under the default preset `RefreshBusy` is false, and the handler waits for nothing. With the engine's 50 ms rests alone the panel gets about one scan a hold, so a frame takes 10 s or more to be whole (`[D]`). So before each hold the handler waits for them (`RefreshBusy`), 1.5 s at most, never after a Stop nor at the end. |
 | Stop opens | Once the frame that shows it is whole (`AfterNextFrame`), logged as "Scan files: Stop takes presses". |
 | A press begun on "Stop" as the scan ends | It reaches nothing (`DropStalePresses`): OK and a finger are judged by when they went down, until the frame that turns the button back is whole, or 100 ms with no frame. This holds on every control. UP and DOWN pass. |
 | The one control let through | `HoldInput` takes a `HeldControl`: Stop's place and whether it is ringed. The watcher passes a finger inside it, and a key only as the router would use it, one first press to ring it, then OK; OK with UP down is the power chord and never passes (`InputHold`, `key_rules.h`). The group's focus is frozen and the view held (`HoldSectionView`). |
@@ -2014,7 +2017,7 @@ one look the same, and a failure told before a later success would be false.
 | A scan that cannot start | A task that fails to start is told as failed. One never asked to start within 2 minutes, the press's frame never whole, is given up as failed. Either way input is let go. |
 | Not closed | The reset button and the power pulled, as for a format (above). |
 
-`TestScan…` in `settings_lvgl_test`, `TestInputHold` in `key_rules_test`, `TestRouteWhileScanning` in `folloup_lvgl_test`, `TestScanHoldsSleep` in `auto_sleep_lvgl_test` and `input_lvgl_test`, on the real `input.cpp`, pin it `[HOST]`. These times are a V1.0's (`[MEAS]` 2026-12-31). With no sectors kept, "Stop" took presses 2.0 to 2.9 s after the scan's press. The outcome's toast came 0.25 to 0.35 s after the scan ended, or 0.8 s beside a clean-up refresh. With the sectors kept, a scan of 214 recordings ends 1.9 s after its press, so "Stop" is for a fuller card.
+`TestScan…` in `settings_lvgl_test`, `TestInputHold` in `key_rules_test`, `TestRouteWhileScanning` in `folloup_lvgl_test`, `TestScanHoldsSleep` in `auto_sleep_lvgl_test` and `input_lvgl_test`, on the real `input.cpp`, pin it `[HOST]`. These times are a V1.0's under `P6 Clean-up` (`[MEAS]` 2026-12-31). With no sectors kept, "Stop" took presses 2.0 to 2.9 s after the scan's press. The outcome's toast came 0.25 to 0.35 s after the scan ended, or 0.8 s beside a clean-up refresh. With the sectors kept, a scan of 214 recordings ends 1.9 s after its press, so "Stop" is for a fuller card.
 
 ### The microphone
 
@@ -3409,7 +3412,7 @@ glass.**
   the touch bus held across the light sleep, then let go, the tick started and touch restarted — with a refused sleep
   or a tick that would not stop returning false and leaving nothing held. It has 19 checks.
 - **The panel's stage walked on a V1.0 passed** (`[FW]`, 2026-12-23, the working tree after `5938485`), by the bench
-  scripts on USB with `sleep now`. The bar took the leaf, and the panel slept after the clean-up pass that finishes it
+  scripts on USB with `sleep now`. The bar took the leaf, and the panel slept after `P6 Clean-up`'s pass that finishes it
   (STICKY_EPAPER_WAVEFORMS §3.3 has its time); the clock stayed undrawn for 10 s. OK woke the panel with a full
   refresh, with no leaf and nothing pressed. DOWN woke it and moved the ring. Under the "Shut down device?" dialog,
   sleep held off, and `sleep now` sent there is dropped.
@@ -3600,8 +3603,9 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 
 - **The clock** is `motion.save-dwell`, 5000 ms (`design_tokens::kMotionSaveDwellDelayMs`). `End()` starts it when the sheet opens for a hands-free clip, one a press or touch ended included (`StartSaveDwell`, `record.cpp`); a held recording's sheet has none and waits for a row.
 - **It counts from the end of a frame on the glass.** A 100 ms LVGL timer reads it (`OnSaveStep`), and the 5 s count from the end of the sheet's own frame, and of the frame a press draws. A frame ends once LVGL's refresh-ready (`LV_EVENT_REFR_READY`) has come and `lvgl_display::RefreshBusy()` is false.
-- **On a V1.0 a small frame ends after its refresh-ready.** The default preset draws a frame that changes at most 15 % of the pixels by scans. The panel's call returns after the first scan, so the refresh-ready comes while the rest still drive the glass, and the 5 s start again at each reading until they are done. The sheet's opening frame changed 7.4–8.5 % over Home, 9.6 % over Notes and 14.1 % over Summary in the host frames (`[HOST]` 2026-12-28), so it is drawn by scans there. A frame over 15 % is driven whole, and ends at its refresh-ready, as every frame does on a V2.0, whose partial returns with its drive done.
-- **On a V1.0 it saves about 5 s after the sheet is on the glass** (`[MEAS]` 2026-12-28, a one-off driver over the bench modules reading the console's log, one hands-free recording over Home). The self-save line came 4.97 s after the sheet's frame ended. Scans log nothing, so the end is the clean-up refresh line's time less its 659 ms and the 2 s rest. On a second recording, a `key down` 3 s after the sheet showed kept it standing at 6.5 s, past the 5 s; the press's time is the host clock's, ±0.1 s.
+- **A frame ends at its refresh-ready on both boards**: the default presets return from the panel's call with the drive done.
+- **Under a V1.0 scan preset a small frame ends later.** A frame that changes at most 15 % of the pixels is drawn by scans, and the call returns after the first. The refresh-ready comes while the rest still drive the glass, and the 5 s start again at each reading until they are done. The sheet's opening frame changed 7.4–8.5 % over Home, 9.6 % over Notes and 14.1 % over Summary in the host frames (`[HOST]` 2026-12-28), so it is scanned there.
+- **Under `P6 Clean-up` a V1.0 saved about 5 s after the sheet reached its glass** (`[MEAS]` 2026-12-28, a one-off driver over the bench modules reading the console's log, one hands-free recording over Home). The self-save line came 4.97 s after the sheet's frame ended. Scans log nothing, so the end is the clean-up refresh line's time less its 659 ms and the 2 s rest. On a second recording, a `key down` 3 s after the sheet showed kept it standing at 6.5 s, past the 5 s; the press's time is the host clock's, ±0.1 s.
 - **A press owes the first frame to start after it, and a press that draws nothing owes none.** The gate notes the refresh starts heard as the press begins (`SheetPress`). A frame the glass is still drawing as the press begins is not the press's, though its refresh-ready comes after the press. With no later frame ended by two readings with no key or finger down, the 5 s stand from the press, and a later frame nobody's press drew starts nothing.
 - **Every press or touch starts the full 5 s again**: UP and DOWN, which move the ring as ever, a hold of OK, which records nothing over a sheet, and a touch above the sheet, which it eats. The press gate tells Record of each as it begins (`auto_sleep.cpp`'s `OnPress` through `record::SheetPress`, on the input task, or the console's for a bench `key` word). A press on a row saves or discards at once (§14).
 - **It never saves under a key, a finger or a dialog.** While `lvgl_display::InputDown()` says a key or a finger is down (the watcher's pins and panel, a press the gate swallowed included), or `router::OverlayCount()` is over one, the 5 s start again at each reading, so they count from the release, the lift or the dialog's close.
@@ -3624,7 +3628,7 @@ screen drawn on the kit from `lock_mock1.png` (approved 2026-12-01) and its two 
 | `TestSaveDwellScans` | Scans still running after the sheet's refresh-ready: 6 s later the 5 s have not started. Scans after the closed sheet's: a touch, and UP 1 s later, are swallowed until they are done |
 | `TestSaveDwellPressEnded` | A clip a touch ended saves as Note 5 s after its sheet's frame |
 | `TestSaveDwellOwedFrame` | A touch that draws nothing, then a frame nobody's press drew 3 s later: the sheet saves 5 s after the touch |
-| `TestSaveDwellPressFrame` | DOWN's ring move leaves its scans running: 6 s later the 5 s have not started, and they count from the scans' end |
+| `TestSaveDwellPressFrame` | DOWN's ring move leaves a scan preset's scans running: 6 s later the 5 s have not started, and they count from the scans' end |
 | `TestSaveDwellPressInFrame` | UP made while DOWN's frame is drawn, at three places between readings: the 5 s count from the end of UP's own 1.5 s frame |
 
 The touch panel is LVGL's only for these checks: a pointer device LVGL holds changes how a later check draws the ring.
@@ -3703,6 +3707,7 @@ switch due to an error it should flip back to it's original state and show the e
   - **Run D, 17 voices, at 0.90:** 6 of 17 heard — Karen, Moira, Eddy (US), Shelley (UK), Reed (UK) and Aman, at 0.99 to 1.00. Flo (0.87), Sandy (UK, 0.78), Rocko (0.69) and Flo (UK, 0.70) fall under it; Daniel, Reed (US), Sandy (US), Grandma, Grandpa and Eddy (UK) are near 0.
   - **Runs A, B and C, 100 s each:** peak means 0.02, 0.00 and 0.11; 0 false wakes at every cutoff; the microphone's median level 4 %.
   - Synthetic voices say the phrase as no person does, so this bounds the false wakes and says little of the hit rate.
+  - **The person, on a V2.0 at 0.90:** "Hey sticky works and is consistent" (`[P]` 2027-01-01). No count of tries or distance is recorded.
 - **Run E, hands-free through Home's poll** (`[MEAS]`, 2026-12-26, V1.0, `wake_walk.py --runs e --phrases 9`, the five voices run D heard surely):
   - 9 of 9 phrases began a recording, and 9 of 9 ended as their case should.
   - A sentence then quiet ended on `pause` after 6.4 to 7.0 s; quiet alone on `no speech` after 4.1 to 4.2 s; a `key up` 1.5 s in on `press`.
@@ -3716,9 +3721,9 @@ switch due to an error it should flip back to it's original state and show the e
 
 #### Open items
 
-- **The pause's values wait on a person's voice too** `[?]`: 250, 4 times the floor, 1.5 s and 4 s ended every synthetic try as it should, and a person speaking from across a room may swing less.
-- **The cutoff waits on the person's own voice** `[?]`: 0.90 hears 6 of 17 synthetic voices, and a person's may differ either way. The person's voice test is deferred.
+- **The pause's values wait on a person's voice** `[?]`: 250, 4 times the floor, 1.5 s and 4 s ended every synthetic try as it should, and a person speaking from across a room may swing less.
+- **The cutoff with other people's voices** `[?]`: 0.90 hears the person consistently, and 6 of 17 synthetic voices. No one else's voice is recorded as tried.
 - **The toast for a listener that cannot start** `[?]`: "Wake word didn’t start. Try again." waits on the listener telling its failure to FolloUp.
 - **Settings' Voice section on the glass** `[?]`: the built frames are the host's and a V2.0's screen buffer; whether the scroll indicator's 8 px thumb and track read at one bit, the disabled Wake word row and the row step's pace wait on a walk on both boards.
-- **A V2.0 and the false-trigger rate** `[?]`: a V2.0 heard the phrase 2 of 2 from one Mac voice (`[FW]` 2026-12-31). The false-trigger rate is measured on synthetic voices only, none of them on a V2.0.
-- **The save sheet's clock waits on a walk** `[?]`: a press during the closed sheet's scans being ignored is checked by the host tests only. So are a touch or a held key or finger starting the 5 s again, and a dialog holding them. Neither board has walked them. `lvgl_display::InputDown()` and `lvgl_display::RefreshBusy()` are the board's: no host test compiles `input.cpp` or `display.cpp` (The hands-free save sheet).
+- **The false-trigger rate** `[?]`: it is measured on synthetic voices only, none of them on a V2.0.
+- **The save sheet's clock waits on a walk** `[?]`: a press being ignored while the closed sheet's frame is drawn is checked by the host tests only. So are a touch or a held key or finger starting the 5 s again, and a dialog holding them. Neither board has walked them. `lvgl_display::InputDown()` and `lvgl_display::RefreshBusy()` are the board's: no host test compiles `input.cpp` or `display.cpp` (The hands-free save sheet).

@@ -98,3 +98,5 @@ The ui-designer reads every row below before it scores; [HARNESS §12.3](../HARN
 | T62 | 2026-12-26 | "Just remove helper line no need for that" (poor; a miss — the judge had scored it 3) | `hierarchy` | [.agents/evals/anchors/ui-designer/hierarchy.md](../evals/anchors/ui-designer/hierarchy.md) |
 | T63 | 2026-12-30 | "Scan files should be full width like the other buttons" (poor; a miss — the judge had scored it 3) | `consistency` | [.agents/evals/anchors/ui-designer/consistency.md](../evals/anchors/ui-designer/consistency.md) |
 | T64 | 2026-12-31 | "it looks good on device" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
+| T65 | 2027-01-01 | "Yes ghost is gone now" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
+| T66 | 2027-01-01 | "I'm noticing faint ghosting as I navigate between pages" (poor; a miss — the judge had scored it 3) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |

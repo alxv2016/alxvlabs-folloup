@@ -1385,10 +1385,10 @@ lv_timer_t *s_file_scan_poll = nullptr;                     // under the display
 
 void PollFileScan(lv_timer_t *timer);
 
-// A V1.0 draws a small change by about a dozen scans, each taking the bus the scan's holds take: with holds 50 ms apart
-// the panel got one or so a second, and a frame was 10 s or more from whole. So the scan's task waits here, between two
-// holds and under no lock, until the scans are done — kFileScanPanelWaitMs at most, then it reads on. Never busy on a
-// V2.0.
+// Under a scan preset a V1.0 draws a small change by about a dozen scans, each taking the bus the file scan's holds
+// take: with holds 50 ms apart the panel got one or so a second, and a frame was 10 s or more from whole. So the file
+// scan's task waits here, between two holds and under no lock, until the panel's scans are done — kFileScanPanelWaitMs
+// at most, then it reads on. Never busy under the V1.0's default preset or on a V2.0.
 void LetThePanelFinish()
 {
     for (uint32_t waited = 0;

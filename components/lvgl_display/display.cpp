@@ -55,7 +55,7 @@ int64_t s_pack_us = 0;        // packing time across this frame's areas
 // SSD2677: the frame rate. On a V2.0 board the benchmark measured 75 Hz the same as the waveform's own rate (458 ms a
 // frame) and 85 Hz faster (408 ms), and 85 Hz showed no ghosting on the glass — so 85 Hz is its default
 // (STICKY_EPAPER_WAVEFORMS §4.1).
-// SSD1677: the waveform kept between partials (about 3 ms a partial on a V1.0 board), or scans — InkBoy's method: each
+// SSD1677: the waveform kept between partials (it saves about 3 ms a partial), or scans — InkBoy's method: each
 // changed pixel gets a budget of short scans toward its colour, delivered scan after scan until it is spent, while new
 // changes start at once (STICKY_EPAPER_WAVEFORMS §3.3, §3.5).
 struct TuningPreset {
@@ -83,9 +83,9 @@ constexpr TuningPreset kTunings1677[] = {
     {"P6 Clean-up", {0, true, 2, 12}, true, true},  // P2 Balanced, cleaned up at rest
 };
 constexpr int kDefaultTuning2677 = 2;  // 85 Hz
-constexpr int kDefaultTuning1677 = 6;  // P6 Clean-up: Scan 2 x 12's speed with no ghost after a sweep at rest (the
-                                       // person's choice; STICKY_EPAPER_WAVEFORMS §3.5)
-static_assert(kTunings1677[kDefaultTuning1677].cleanup, "the V1.0 default is P6 Clean-up");
+constexpr int kDefaultTuning1677 = 1;  // Keep waveform: every frame one whole partial, as on the V2.0, with no ghost after
+                                       // page changes (the person's choice; STICKY_EPAPER_WAVEFORMS §3.5)
+static_assert(kTunings1677[kDefaultTuning1677].tuning.scan_frames == 0, "the V1.0 draws no frame by scans by default");
 const TuningPreset *s_tunings = kTunings1677;
 int s_tuning_count = 1;
 int s_tuning = 0;
@@ -903,8 +903,8 @@ esp_err_t SleepPanel()
 {
     xSemaphoreTake(s_engine, portMAX_DELAY);
     SettleScans();
-    // A frame drawn by scans just before — auto-sleep's leaf — has its clean-up still due, which waits kCleanupRestMs: it
-    // runs now, or the glass is left with the scans' short drives for as long as the panel sleeps.
+    // Under a clean-up preset, a frame drawn by scans just before has its clean-up still due, which waits kCleanupRestMs:
+    // it runs now, or the glass is left with the scans' short drives for as long as the panel sleeps.
     CleanUpLocked(false);
     ForgetMoved();  // the wake's first frame is full
     board::LockSharedBus();

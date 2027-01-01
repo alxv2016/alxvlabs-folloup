@@ -102,7 +102,7 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | `buzzer` | 6 | `devices` | Plays one sound at a time on LEDC; above the watcher, so a tick reaches the coil within a switch of the press |
 | `eink_input` | 5 | `lvgl_display` | Polls the keys and the GT911 every 10 ms, ticks, queues changes; above LVGL's, so a press is read while a refresh holds LVGL's |
 | LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel; the screens' card writes, and the one `.txt` that Details, the Sticky's follow-up and Vibe check's idea on show read as they are shown (FOLLOUP_UI_PORT §19, Whole words); at power-off, a copy of the archive's index still due to the flash (`archive::FlushCache`; APP_ARCHITECTURE §12) |
-| `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans, the clean-up at rest (STICKY_EPAPER_WAVEFORMS §3.3) |
+| `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans and clean-up under a bench scan preset, idle under the default (STICKY_EPAPER_WAVEFORMS §3.3) |
 | `httpd` | 3 | `web_portal` | The setup page's HTTP server on the access point alone, while it is up; under LVGL and the input watcher, so a page load never delays a refresh or a key (APP_ARCHITECTURE §10) |
 | `portal_dns` | 3 | `web_portal` | The setup page's captive DNS, answering the access point's address, beside `httpd`; started and stopped with it, and retried by a 2 s `esp_timer` while either half is down (FOLLOUP_UI_PORT §19) |
 | `bench_console` | 2 | `bench_console` | The bench console's words on UART0, its own and the features'; takes the lock around any `lv_*` |

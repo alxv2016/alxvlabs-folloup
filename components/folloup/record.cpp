@@ -43,8 +43,8 @@ constexpr const char *kTag = "folloup_record";
 // A hands-free recording's save sheet saves the clip as a Note by itself (DESIGN → Exceptions → The hands-free save sheet saves as Note;
 // FOLLOUP_UI_PORT §20). Its clock is read every kSaveStepMs on LVGL's task, and counts `motion.save-dwell` from `s_save_since`: the end of the
 // sheet's frame on the glass, then each press or touch the gate saw (SheetPress, on the input task or the console's), or the end of
-// the frame that press draws. A frame ends once its refresh-ready has come and lvgl_display::RefreshBusy() is false: on a V1.0 a small
-// change is drawn by scans that go on after the refresh-ready, and on a V2.0 the refresh-ready comes with the drive done. Frames are told
+// the frame that press draws. A frame ends once its refresh-ready has come and lvgl_display::RefreshBusy() is false: the
+// refresh-ready comes with the drive done, but under a V1.0's scan preset the scans of a small change go on after it. Frames are told
 // apart by their start: a press's frame is the first to start after the press, never one the glass was already drawing as it began. A
 // press that draws nothing owes no frame. The clock stands still while a key or a finger is down or an overlay stands over the sheet.
 // Once it runs out the sheet closes itself, and every press is swallowed until the closed sheet's frame has ended too.
@@ -147,7 +147,7 @@ bool DiscardAndTell(uint32_t sound_delay_ms = 0)
     return discarded;
 }
 
-// LVGL's refresh start, and its refresh-ready: a frame's render and the panel's call are done, though on a V1.0 its scans may still drive the
+// LVGL's refresh start, and its refresh-ready: a frame's render and the panel's call are done, though under a V1.0's scan preset its scans may still drive the
 // glass. Both run on LVGL's task inside one refresh, while a press on the input task can come between them. They are only counted here; the
 // readings decide when the frame has ended (OwedFrameEnded, and the closing in OnSaveStep).
 void OnSaveFrame(lv_event_t *event)

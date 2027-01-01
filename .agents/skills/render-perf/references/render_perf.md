@@ -76,7 +76,7 @@ flowchart LR
 | Pack | `Flush` → `PackMono` (or `PackGray` for a grey refresh) | One call per changed area, a branch per pixel | 90 ms for a new screen on a V1.0 `[MEAS]` |
 | Latch and stream | `Send`, the driver, `epaper::Bus::Stream` | The bytes sent: the whole frame on the SSD1677, the changed box on an SSD2677 partial | A whole frame in 39 ms at 20 MHz on a V2.0 `[MEAS]` |
 | Power on | The driver | The supply off after a standby, a grey or every full | 83 ms on a V2.0 `[MEAS]` |
-| Drive | The controller's waveform, or the SSD1677's scans | The refresh kind and the preset | A V2.0 partial 369–416 ms, a full 876 ms; a V1.0 partial 467–471 ms, a full 1508 ms, a scan 19–20 ms `[MEAS]` |
+| Drive | The controller's waveform, or a bench preset's scans on the SSD1677 | The refresh kind and the preset | A V2.0 partial 369–416 ms, a full 876 ms; a V1.0 partial 467–471 ms, a full 1508 ms, a scan 19–20 ms `[MEAS]` |
 
 - **Read every stage from the refresh log** — `eink_display` logs each refresh by the controller's waveform as
   `<kind> refresh: <n> ms — render <n>, pack <n>, latch <n>, stream <n>, power on <n>, drive <n> (<preset>)`, with
@@ -88,7 +88,7 @@ flowchart LR
 - **The render and the pack are the firmware's share** — on that new screen about a third of the total `[D]`; on a
   small change their share is not measured `[?]` (§13).
 - **A frame waits for the glass, so the glass paces LVGL** — the flush runs on LVGL's task and LVGL starts no frame
-  while one is being sent; on a V1.0 a frame waits for the first scan of its change
+  while one is being sent; under a V1.0 scan preset a frame waits for the first scan of its change alone
   ([STICKY_EPAPER_WAVEFORMS §1](../../../../docs/STICKY_EPAPER_WAVEFORMS.md#1-the-shape)) `[FW]`.
 
 Every figure above is STICKY_EPAPER_WAVEFORMS §4's; that doc wins when it changes.
@@ -112,9 +112,9 @@ nothing.**
   the glass (`s_sent`), but the render and the pack have run by then `[FW]`.
 - **Keep the invalidated areas under LVGL's 32** — past `LV_INV_BUF_SIZE`, LVGL invalidates the whole screen
   (`lv_refr.c`) `[API]`.
-- **On a V1.0 a small change is cheaper still** — at most 15 % of the pixels changed is drawn by scans, 85 ms a frame at
-  2 × 12, counting toward neither partial limit; a whole-screen invalidation that changes few pixels still renders and
-  packs all of them `[MEAS]` `[D]`
+- **On a V1.0 a small change costs a whole partial** — about 0.5 s, or 0.74 s after 1 s at rest,
+  counted toward the twenty, as any change. Scans draw it only under a bench preset. A whole-screen invalidation that changes few pixels still renders and packs all of
+  them `[MEAS]` `[D]`
   ([STICKY_EPAPER_WAVEFORMS §3.4](../../../../docs/STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets)).
 
 ### 2.2 One refresh per outcome

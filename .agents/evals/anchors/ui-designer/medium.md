@@ -26,3 +26,5 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 - **2026-12-24, good** (T59) — "Yes let's go with B"
 - **2026-12-25, good** (T60) — "I think the change looks good lets go with that extended stem"
 - **2026-12-31, good** (T64) — "it looks good on device"
+- **2027-01-01, good** (T65) — "Yes ghost is gone now"
+- **2027-01-01, poor** (T66) — "I'm noticing faint ghosting as I navigate between pages"

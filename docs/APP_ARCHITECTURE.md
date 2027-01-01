@@ -364,7 +364,7 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   waits unseen (`widgets::ToastUnseen`; [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)).
   Awake, the gate swallows a press or touch that ends a hands-free recording, and one made while that recording's save
   sheet closes itself; any other on that sheet starts its 5 s again. The sheet's clock reads `lvgl_display::InputDown()`,
-  a key or a finger down, swallowed or not, and `lvgl_display::RefreshBusy()`, a V1.0's scans still driving the glass
+  a key or a finger down, swallowed or not, and `lvgl_display::RefreshBusy()`, a V1.0 scan preset's scans still driving the glass
   ([FOLLOUP_UI_PORT §20](FOLLOUP_UI_PORT.md#20-hands-free-and-the-voice-settings)).
   `lvgl_display::HoldGlass` keeps every frame off the
   sleeping panel's glass, and its release draws the screen in one full refresh. An overlay's `dismiss` is only what a screen change calls. OK pressed twice is
@@ -972,7 +972,7 @@ only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings'
 
 | What | The rule |
 | --- | --- |
-| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0's panel, 1.5 s at most (FOLLOUP_UI_PORT §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
+| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0 scan preset's scans, 1.5 s at most (FOLLOUP_UI_PORT §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
 | How a file is found | FatFs reads a folder from its start for each name, one 512-byte sector at a time. So the scan keeps the sectors it reads in PSRAM (`storage_service::CachedReads`), and a folder is read once. It holds 512 KB, the entries of more than 1,000 recordings, and reads up to eight sectors at once while a folder is read in a row. |
 | When what it keeps is dropped | When any other operation took the card between two of its holds, at a remount, and at any read that fails, so a card that stopped answering is never taken for one whose files are there. A write drops only the 4 KB it lands in. Outside the scan's holds ESP-IDF's own disk is under FatFs, so every other operation reads the card as ever. |
 | What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next check to finish. |
@@ -985,14 +985,14 @@ only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings'
 | A card pulled | Told as gone (`kPulled`, or `kNoCard` as it starts), never as failed: card detect is read as the scan ends, since a pulled card stays mounted until the status task's next poll, up to 2 s later (`CardGone`). Archive asks the same. |
 
 **From Settings, a scan of 214 recordings takes 1.7 s on a V1.0** (`[MEAS]` 2026-12-31, six scans, bench and shipping
-builds): three holds, the longest 0.91 s.
+builds): three holds, the longest 0.91 s. The V1.0's times here are under `P6 Clean-up`, which drew by scans.
 
 - **The sectors it keeps are what make it short.** By the bench's `index scan files`, the same V1.0 and card took
   17.5 and 17.7 s with none kept, and 1.87 to 1.89 s over six scans with them (`[MEAS]` 2026-12-31).
 - **At 1,000 recordings it takes about 25 s** (`[D]`). Each name is still looked for from its folder's start, in
   the sectors kept, so that part grows with the square of the count. It is taken as 0.95 s of the scan of 214, half of
   the bench's 1.9 s, so 22 times that at 1,000: 21 s. The rest grows with the count, to about 4 s.
-- **The wait for the panel matters on a long scan.** The bench's word does not wait. On a scan of 17 s, with no
+- **Under a scan preset, the wait for the panel matters on a long scan.** The bench's word does not wait. On a scan of 17 s, with no
   sectors kept, its clean-up refresh came 11 to 13 s after a press, against 3.4 to 5.3 s with no scan running (two presses each). "Stop" never
   took a press there (`[MEAS]` 2026-12-31, four presses in three scans).
 - **Stop ended a scan 10 to 135 ms after its press** (`[MEAS]` 2026-12-31, eight presses, with no sectors kept).
@@ -1036,7 +1036,7 @@ clips in 69.5 minutes, then 4 and 4 more by `--resume` on that tree as it stood 
 - **The card held the bus 621 times in the first run**, median 592 ms and longest 5,314 ms. The listing took a
   median of 1.9 s and at most 12.0 s there. In the two resumed runs, at 106 to 114 recordings, it took 4.7 to 14.1 s.
 - **The stacks did not move.** LVGL's task kept 776 B never used at its lowest, the idle tasks 752 and 756 B, and
-  `ipc0` 388 B. No refresh failed. In the first run, clean-ups took a median of 658 ms, and 40 of 509 took a second
+  `ipc0` 388 B. No refresh failed. In the first run, under `P6 Clean-up`, clean-ups took a median of 658 ms, and 40 of 509 took a second
   or more.
 - **Gemini never refused**: 104 of 104 transcripts saved, from 5.2 to 15.8 s, with no rate limit.
 
@@ -1072,13 +1072,13 @@ speech, and clip 27 the one interrupted. With 4 Notes the bench's microphone che
 - **The listing after a write took a median of 153 ms and at most 342 ms** in the last run, at 197 to 203
   recordings; each run's median lay between 90 and 168 ms. The listing that held a new clip came a median of
   0.97 s after its save, and at most 1.70 s, over 75 saves.
-- **A page turn took about 4 s at 203 recordings**, from the key's answer to the end of its clean-up refresh, the
+- **A page turn took about 4 s at 203 recordings** under `P6 Clean-up`, from the key's answer to the end of its clean-up refresh, the
   same as at 114 (3.97 s). About 2 s of it is the rest before the clean-up and about 0.66 s the clean-up; the
   rest is not broken down. One turn
   at Notes' row 70 took 6.0 s; no turn on the last page is measured.
 - **Record refused one hold**, while a transcription ran.
 - **No watchdog and no panic in any run.** LVGL's task kept 776 B never used at its lowest, as in the first walk.
-  In the last run, clean-ups took a median of 662 ms, and partial refreshes 520 ms.
+  In the last run, under `P6 Clean-up`, clean-ups took a median of 662 ms, and partial refreshes 520 ms.
 - **Gemini never refused**: it transcribed every clip kept, in a median of 6.4 s and from 5.4 to 9.6 s.
 - **Memory steps once a boot, then falls slowly.** Each boot started with 215,619 to 222,867 B of internal RAM
   free. Its first listing after a write took 13.9 KB at 133 recordings and 21.1 KB at 197. After that step, free
@@ -1143,4 +1143,5 @@ console's words pressed every key and took every frame; nobody touched the glass
 | The internal RAM a boot's first listing after a write takes, about 104 B a recording: read from the code, likely each list's second buffer (`s_lists[].buffers` in `live_model.cpp`), whose words are snippets under 512 B, which land in internal RAM. Measured with whole transcripts in the lists | Open | A heap trace across a boot's first and second listing after a write, on the bench build |
 | A card pulled and put back, another card put in, and a card swapped while the chip sleeps: each check is seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card |
 | Scan files with a card pulled part way or as its last hold ends, a file that will not read, and a hold of OK or the power-off chord during it: each seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card and the keys during `index scan files` |
+| Scan files' time and "Stop" on a V1.0 under `Keep waveform`: its times in Scan files are under `P6 Clean-up` | Open | A scan on a V1.0 by Settings, timed, with "Stop" pressed |
 | What a refused hold says: the error sound alone, while the card is busy | Open | The `ux-designer`'s pass, if the person wants words for it |

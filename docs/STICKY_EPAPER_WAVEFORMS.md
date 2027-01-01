@@ -44,8 +44,8 @@ for flashing, the boot check and the refresh log on the board are in the `build-
 
 ## 1. The shape
 
-**Every frame LVGL draws becomes one refresh by the controller's own waveform, or — on the SSD1677, for a small
-change — scans of ours that a task of their own runs until every changed pixel has had its whole drive.**
+**On both boards, every frame LVGL draws becomes one refresh by the controller's own waveform.** A bench scan preset
+on the SSD1677 draws a small change by scans of ours instead (§3.3, §3.5).
 
 ```mermaid
 flowchart TD
@@ -54,7 +54,7 @@ flowchart TD
   S -->|no| M{Grey asked, or full due?}
   M -->|grey| G[Grey refresh: the OTP's four-level waveform]
   M -->|full| U[Full refresh: the OTP's waveform]
-  M -->|no| Q{SSD1677, a scan preset, 15 to 35 C, at most 15 percent changed?}
+  M -->|no| Q{SSD1677, a bench scan preset, 15 to 35 C, at most 15 percent changed?}
   Q -->|no| P[Partial refresh: the OTP's waveform, every changed or unfinished pixel driven the whole way]
   Q -->|yes| B[Each changed pixel gets its scan budget]
   B --> T[Scan task: one scan, budgets down by one]
@@ -64,7 +64,8 @@ flowchart TD
 
 - **The controller is read once, at start** — command `0x70` answers `0x07` on the SSD2677 and nothing on the SSD1677,
   and the board creates that driver behind `epaper::Panel` (`components/board/board_display.cpp`) `[SRC]` `[FW]`.
-- **A frame waits for the first scan of its change**, so the glass paces LVGL; the pixels then keep finishing scan
+- **A frame is whole on the glass when the panel's call returns**, so the glass paces LVGL `[FW]`.
+- **Under a scan preset, a frame waits for the first scan of its change alone.** The pixels then keep finishing scan
   after scan while the next frames are drawn `[FW]`.
 
 ---
@@ -115,7 +116,7 @@ flowchart TD
 ## 3. How it works
 
 **Each controller refreshes with waveforms stored in its OTP; the SSD1677 can also run a waveform we load, which our
-scans use.**
+scans use, under a bench preset alone.**
 
 ### 3.1 The SSD2677 (V2.0)
 
@@ -164,11 +165,12 @@ loaded.**
 
 - **Full** — `0x22` = `0xF4`, which loads the temperature and the waveform and leaves the clock and the drive's supply
   on `[SRC]`.
-- **Partial** — old frame to `0x26`, new to `0x24`, `0x21` = `00 00`, then `0x22` = `0xFC` — `0xFF`, which also turns the
-  clock and the drive's supply off after, for every partial from a standby until the controller is set up again, as
-  Seeed's driver does (`partial_after_standby`) `[SRC]`.
-- **Kept waveform** — a later partial drives with `0x22` = `0xCC`, loading neither the temperature nor the waveform
-  `[FW]`.
+- **Partial** — old frame to `0x26`, new to `0x24`, `0x21` = `00 00`, then `0x22` = `0xFC`. From a standby until the
+  controller is set up again it is `0xFF`, which also turns the clock and the drive's supply off after, as Seeed's
+  driver does (`partial_after_standby`) `[SRC]`. A preset that keeps the waveform sends either only where the next
+  bullet says.
+- **Kept waveform** — the first partial after a full or a standby loads the temperature and the waveform, with `0xFC` or
+  `0xFF`. Each later one drives with `0x22` = `0xCC`, loading neither, and leaves the supply on `[FW]`.
 - **Grey** — the two bits a pixel split into two planes, `0x1A` = `67 00` (a forced 103 °C), then `0x22` = `0xD7` `[SRC]`.
 - **The controller mirrors X itself** — data entry `0x02` and a RAM X window from 799 down — so frames go in as given
   `[SRC]`.
@@ -179,6 +181,9 @@ Where it lives: `components/ssd1677/ssd1677.cpp` — `Full`, `Partial`, `Gray`, 
 
 **The two RAM planes hold masks, not images, and each scan runs a few frames of our own waveform: the pixels set in
 `0x26` move toward black, those set in `0x24` toward white, and the rest hold** `[INK]` `[FW]`.
+
+- **No frame is drawn by scans unless a scan preset is chosen** — the bench build's `speed` word chooses one (§3.5)
+  `[FW]`. This section describes what those presets do.
 
 | LUT | `0x26`, `0x24` | Drive | Phase A of group 0 |
 | --- | --- | --- | --- |
@@ -207,10 +212,10 @@ Where it lives: `components/ssd1677/ssd1677.cpp` — `Full`, `Partial`, `Gray`, 
   partial (`Settle`, about 0.5 s on a V1.0 `[SEEN]`, a partial's time in §4.2) and clears it. Any frame starts the
   rest again: the pass checks 2 s have gone since the last refresh. A full or grey refresh and a new preset clear the
   mask. Sleep (`SleepPanel`) runs the pass at once, without the 2 s rest, then turns the drive's supply off and sends
-  deep sleep, so a frame drawn by scans just before — auto-sleep's leaf — is not left part-way on the glass `[FW]` `[?]`.
-  On a V1.0, 2026-12-23, the working tree after `5938485`, the firmware's own log over the bench's walks of both sleep
-  stages: that pass took 515 to 657 ms before the panel slept, and the wake's full refresh 1581 to 1582 ms `[FW]`. How
-  the leaf reads on the ink is the open item in §7.
+  deep sleep, so a frame drawn by scans just before is not left part-way on the glass `[FW]`.
+  On a V1.0 under `P6 Clean-up`, 2026-12-23, the working tree after `5938485`, the firmware's own log over the bench's
+  walks of both sleep stages: that pass took 515 to 657 ms before the panel slept, and the wake's full refresh 1581 to
+  1582 ms `[FW]`.
   A full about to come clears it too: after standby, after a failed refresh, or the full after 150 scan
   frames. A pass still due holds off the standby `[FW]`. The pass counts toward neither the 20 partials nor the
   15 % ceiling, as scans do not (§3.7): it drives only the moved pixels, and the full after 150 scan
@@ -240,10 +245,10 @@ a partial only, so a full or grey refresh is drawn even when the frame is the gl
 | The first frame, a full asked for, or 20 partials by the OTP since the last full | Full, by the OTP — no ghost seen before it on either board, the SSD2677's over a day of page changes, drags and scrolls on a V2.0 `[SEEN]` | `kRefreshPartialLimit` (`design_tokens.h`) |
 | A full or grey asked for sooner after the last full or grey ended than that one took | The same refresh, after waiting out the rest of that time — never two back to back, never dropped | `WaitAfterFlash` in `Send` |
 | A partial that fails — a recovery, after the attempt | Full, by the OTP, from a reset, in the same frame, without the back-to-back wait; after a failed full or grey, the next frame is full | `Send` |
-| A new screen, on either controller | An ordinary frame by the rows around this one: on the SSD1677 scans when at most 15 % of the pixels changed, counting none, then `P6 Clean-up`'s one partial over the moved pixels once the glass rests 2 s; the OTP's partial, counted as one, when more changed. No pass through white. The person's choice, 2026-12-23 `[P]`; seen on a V1.0 drawn by scans and cleaned up at rest: no ghosting `[SEEN]`; the OTP's partial over 15 % not yet looked at `[?]` (§7) | `Send`, no case of its own |
-| SSD1677, a scan preset, 15–35 °C, at most 15 % of the pixels changed | Scans | `kScanMaxChanged` |
+| A new screen, on either controller | An ordinary frame by the rows around this one: one partial by the OTP, counted as one. No pass through white: the person's choice, 2026-12-23 `[P]` | `Send`, no case of its own |
+| SSD1677, a bench scan preset, 15–35 °C, at most 15 % of the pixels changed | Scans | `kScanMaxChanged` |
 | Anything else | Partial, by the OTP — after scans, the changed pixels and any still part-way driven the whole way (`Settle`) | `Send` |
-| 150 frames by scans since the last full, then 2 s with nothing drawn | Full, by the OTP; standby waits for it, and it takes the place of a clean-up | `kScanFramesBeforeFull`, `kFullAfterPauseMs` |
+| Under a scan preset, 150 frames by scans since the last full, then 2 s with nothing drawn | Full, by the OTP; standby waits for it, and it takes the place of a clean-up | `kScanFramesBeforeFull`, `kFullAfterPauseMs` |
 | A clean-up preset's scans at rest 2 s with no new frame | One partial by the OTP over every pixel the scans moved (§3.3) | `kCleanupRestMs`, `CleanUpAtRest` |
 | 1 s with nothing drawn, no scan pending, and no full or clean-up due | Standby — on the SSD1677 the drive's supply off, nothing driven when a `0xFF` partial left it off already; the SSD2677 stays powered | `kStandbyAfterMs` |
 
@@ -259,12 +264,12 @@ Where it lives: `components/lvgl_display/display.cpp`.
 | SSD2677 | 75 Hz | `0x30` = `0x04` for partials | |
 | SSD2677 | 85 Hz | `0x30` = `0x05` for partials | Yes — the fastest, no ghosting `[SEEN]` |
 | SSD1677 | Seeed | `0xFC` on every partial | |
-| SSD1677 | Keep waveform | `0xCC` after the first partial; every frame a whole partial, about 510 ms, never scans | No — clean, but jumpy in motion: 26–33 frames in 20 s of a test animation `[SEEN]` |
+| SSD1677 | Keep waveform | `0xCC` after the first partial since a full or a standby; every frame a whole partial, about 0.52 s, or 0.74 s after a rest (§4.2), never scans | Yes — the person's choice, 2027-01-01: no ghost after page changes (below) `[SEEN]` `[P]` |
 | SSD1677 | Scan 2 x 12 | Scans of 2 frames, a budget of 12 — ghosts over a dithered fill under a fast touch scroll or fast presses `[SEEN]` | No |
 | SSD1677 | Scan 3 x 10 | Scans of 3 frames, a budget of 10 — no ghost the person saw under fast input, but too much ghosting over a day's use `[SEEN]` | No |
 | SSD1677 | Scan 4 x 10 | Scans of 4 frames, a budget of 10 | |
 | SSD1677 | P2 Balanced | Scan 2 x 12, a reversed pixel given back only the drive it received (§3.3) | No |
-| SSD1677 | P6 Clean-up | P2 Balanced, then one OTP partial over every pixel the scans moved once they rest 2 s (§3.3) | Yes — the person's choice, 2026-12-13: Scan 2 x 12's speed with the least ghost at rest (below) `[SEEN]` |
+| SSD1677 | P6 Clean-up | P2 Balanced, then one OTP partial over every pixel the scans moved once they rest 2 s (§3.3) | No — a ghost as pages change (below) `[SEEN]` |
 
 **The V1.0's presets, rated by the person after a test animation stopped**, one run each on a V1.0 at 30–34 °C,
 2026-12-13 `[SEEN]`. A sweep moved a rectangle across four lanes (white, light dither, dark dither, black); a bounce
@@ -279,7 +284,8 @@ in no firmware today; the moving test that followed, the benchmark's bar (`anim`
 | P2 Balanced | 158 / 71 | none, faint, clear, clear | faint, clear, faint, faint |
 | P6 Clean-up | 159 / 71 | none, none, none, none | none, faint, faint, none |
 
-- **A preset is chosen in code** — `lvgl_display::SetTuning(preset)`, the default `DefaultTuning()`; no screen and no console word calls it `[FW]`.
+- **A preset is chosen in code** — `lvgl_display::SetTuning(preset)`, the default `DefaultTuning()`. No screen calls
+  it; the bench build's `speed` word does `[FW]`.
 - **Each driver refuses a value off its allow-list** — the SSD2677's frame rate `0x02`–`0x05` or `0x08`; the SSD1677's
   scans 1–8 frames and a budget of 2–15 `[FW]`.
 
@@ -287,6 +293,30 @@ in no firmware today; the moving test that followed, the benchmark's bar (`anim`
   85 Hz** — seen by the person on a V2.0, 2026-11-27; this repo's screens have not run that long `[SEEN]` (§6).
 
 Where it lives: `kTunings2677`, `kTunings1677` in `components/lvgl_display/display.cpp`; `SetTuning` in each driver.
+
+#### Why the V1.0 keeps its waveform
+
+**On a V1.0, page changes under `P6 Clean-up` left a faint ghost, and under `Keep waveform` the person saw none.**
+The person's decision, 2027-01-01 `[P]`, after "I'm noticing faint ghosting as I navigate between pages" `[SEEN]`.
+
+- **The walk** — a trial build of `06be5c3` with a bench word that opened 27 pages, one asked for every 500 ms, each
+  run from a full refresh. The V1.0 held no card, so its pages showed little `[MEAS]` (2027-01-01).
+
+| Setting | On the log `[MEAS]` | The person, on the glass `[SEEN]` |
+| --- | --- | --- |
+| `P6 Clean-up` | A scanned page got its 12 scans 1.5 to 3.6 s after the move, so the next page came first; its clean-up ran once, after the walk | "ghosting is actually worst" |
+| A trial preset, in no build: over 3 % changed by the OTP's partial, less by scans, a clean-up at rest | Pages by the partial done in 0.83 to 0.96 s, the three by scans in 1.4 s, one full 2.0 s | "Still has ghosting, can we match v2.0's refresh" |
+| `Keep waveform` | Pages done in 0.83 to 0.97 s, no scans, one full at the 20-partial limit, 1.9 s | "Yes ghost is gone now" |
+
+- **The V2.0 is the reference** — the person: "V2.0 has no ghost issues" `[SEEN]`.
+- **Slower scans come no nearer to finishing** — 3 x 12 and 4 x 12 drove pages in 1.5 to 3.8 s `[MEAS]` (2027-01-01).
+  Nobody judged them on the glass.
+- **The cost** — a ring move, a typed character and a pressed look each take a whole partial. It is about 0.74 s after
+  1 s or more at rest, and about 0.52 s before that (§4.2). A scan frame takes about 85 ms. A full refresh comes
+  sooner, since every partial counts toward one of its limits (§3.7).
+- **The jumpy motion does not count against it** — a test animation under `Keep waveform` looked jumpy, 26 to 33
+  frames in 20 s `[SEEN]` (2026-12-13). FolloUp has no animation.
+- **Not judged:** a day's use, pages full of text, the cold and the heat (§7).
 
 ### 3.6 The SSD2677's RAM waveform
 
@@ -335,7 +365,8 @@ sends none yet, and the bench path is in §7.
 **A frame is a partial unless a full or grey refresh is asked for or due; `lvgl_display` counts the partials since the
 last full one and keeps two full refreshes apart.** The order in which a frame's refresh is chosen is §3.4's.
 [DESIGN → Motion](../DESIGN.md#nothing-animates) names these full refreshes: after waking, after the
-partial limits, after 150 scan frames, as the keyboard closes, on locking and unlocking, and for Home pressed on Home.
+partial limits, as the keyboard closes, on locking and unlocking, and for Home pressed on Home. Under a scan preset, one
+follows 150 scan frames too.
 
 #### What draws a full refresh
 
@@ -344,7 +375,7 @@ partial limits, after 150 scan frames, as the keyboard closes, on locking and un
 - **A call to `lvgl_display::RequestFull`** — Home's tile pressed on Home, the lock screen as it locks, and
   `router::CloseOverlay` as a full-glass overlay closes: the keyboard, and the lock screen as it unlocks.
 - **A limit** — the frame after `kRefreshPartialLimit` (20) counted partials, or after `kUncountedPartialLimit` (60)
-  uncounted ones; and on the V1.0, a 2 s pause after 150 frames by scans.
+  uncounted ones; and under a V1.0 scan preset, a 2 s pause after 150 frames by scans.
 - **The one-bit frame after a greyscale refresh.** Greyscale is for a still image
   ([DESIGN → Colors → The four levels](../DESIGN.md#the-four-levels)); only the bench build's screens ask for one.
 - **A recovery** — a partial that fails is drawn again in full at once, and the frame after a failed refresh, settle or
@@ -353,8 +384,8 @@ partial limits, after 150 scan frames, as the keyboard closes, on locking and un
 #### Sleep, sheets and dialogs
 
 - **Going to sleep draws no full refresh** — auto-sleep's mark is drawn, then the panel sleeps.
-  - **On a V2.0, and on a V1.0 that does not scan the frame**, the mark is one partial.
-  - **On a V1.0's default preset at 15–35 °C**, scans draw it, and `SleepPanel` runs their clean-up pass at once (§3.3).
+  - **The mark is one partial**, on both boards.
+  - **Under a V1.0 scan preset at 15–35 °C**, scans draw it, and `SleepPanel` runs their clean-up pass at once (§3.3).
   - **The mark changes 335 px in a 27 × 27 box** `[HOST]` — counted over the status bar's rows of the partial frames
     `p1` and `p1_asleep_b1`, which `tests/host/home_lvgl_test.cpp` saves.
 - **A bottom sheet and a dialog open and close on a partial** — the router asks no full refresh for them. A sheet's
@@ -374,7 +405,7 @@ partial limits, after 150 scan frames, as the keyboard closes, on locking and un
   forced full by the 20. With the count at 0 as the keyboard opens, and short of the ceiling below, the 21st typed
   character is drawn full.
 - **The uncounted frames add to a count of their own** — the 61st uncounted frame since the last full refresh is drawn
-  full. On a V2.0 the keyboard's opening frame is already one of them. A full or grey refresh resets both counts.
+  full. The keyboard's opening frame is already one of them. A full or grey refresh resets both counts.
   `tests/host/glass_rules_test.cpp` runs both rules against a counter `[HOST]`.
 - **60 is a start** `[P]` 2026-11-21, to be tuned on the glass `[?]` (§7). What the uncounted moves leave, dither
   and black rings, builds up between those full refreshes with no ghost on a V1.0 and a V2.0 `[SEEN]`.
@@ -384,7 +415,7 @@ partial limits, after 150 scan frames, as the keyboard closes, on locking and un
 
 - **`Send` returns from `SendByScans` before either count** — a ring move or a typed character drawn by scans adds to
   neither, and nor does `P6 Clean-up`'s pass at rest (`CleanUpAtRest`). Its bound is the full refresh after 150 scan
-  frames. `Keep waveform` never scans, so both counts apply as on a V2.0 (§3.4, §3.5).
+  frames. `Keep waveform`, the default, never scans, so both counts apply as on a V2.0 (§3.4, §3.5).
 
 #### Two full refreshes never run back to back
 
@@ -405,7 +436,7 @@ partial limits, after 150 scan frames, as the keyboard closes, on locking and un
 - **A line shown, replaced or retracted is one partial of the band alone, 480 × 80** — the band is
   `spacing.list-row-height` under the status bar, y 44 to 123, and nothing below it moves `[HOST]`
   (`tests/host/status_line_lvgl_test.cpp`; [APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#the-status-line)).
-- **Each partial by the OTP counts toward the 20** — on a V1.0's default preset at 15–35 °C, scans draw the band, so
+- **Each partial by the OTP counts toward the 20** — under a V1.0 scan preset at 15–35 °C, scans draw the band, so
   it counts none (§3.4). A line that leaves with its screen costs no refresh of its own.
 - **Its lower rule leaves no trace** — the 2 px hairline is the thinnest feature on the glass, and a retraction leaves
   none on a V1.0 or a V2.0: the band reads as plain words with no box, so the rule shows only while news does `[SEEN]`.
@@ -461,14 +492,15 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ### 4.2 The V1.0 board (SSD1677)
 
-**A V1.0 refresh takes 1572–1579 ms full and 508–519 ms partial; the scans reach 85 ms a frame at 2 x 12, against 541–543 ms for a partial** `[MEAS]`.
+**A V1.0 refresh takes 1572–1579 ms full and 508–519 ms partial, 740–744 ms after 1 s at rest; the scans reach 85 ms a frame at 2 x 12, against 541–543 ms for a partial** `[MEAS]`.
 
 | Refresh | Total | Drive | Frame of the animation | Source |
 | --- | --- | --- | --- | --- |
 | Full | 1572–1579 ms | 1508 ms | — | `[MEAS]` |
 | Partial, Seeed | 512–519 ms | 470–471 ms | 543 ms, 1.84 fps | `[MEAS]` |
 | Partial, kept waveform | 508–515 ms | 467 ms | 541 ms, 1.84 fps | `[MEAS]` |
-| A new screen drawn by scans, then the clean-up at rest | The clean-up's partial 657–658 ms, once the glass rested 2 s; no pass through white, so nothing before the scans' first frame; three changes logged on 2026-12-23, ESP-IDF v6.1.1 and LVGL 9.6.0 | — | — | `[MEAS]` |
+| A new screen drawn by scans under `P6 Clean-up`, then the clean-up at rest | The clean-up's partial 657–658 ms, once the glass rested 2 s; no pass through white, so nothing before the scans' first frame; three changes logged on 2026-12-23, ESP-IDF v6.1.1 and LVGL 9.6.0 | — | — | `[MEAS]` |
+| Partial, kept waveform, over a key walk of the shipping build, the working tree after `06be5c3` | 48 of 55 took 740–744 ms, each after the 1 s standby, which `0xC0` ends before the partial's `0xFF` `[D]`; the other 7 took 517–542 ms | about 608 ms; about 470 ms | — | `[MEAS]` on 2027-01-01 |
 | A new screen over 15 % changed, one OTP partial | 739 ms, drive 609 of it; the logged stages (render 179–189, pack 90, latch 81, stream 39) overlap, so they sum past the total. Home to Settings and Settings to Home, three changes on one V1.0, 2026-12-23 | — | — | `[MEAS]` |
 | Grey | 1312 ms | 1209–1210 ms | — | `[MEAS]` on 2026-11-20 (commit `2b1a32b`, ESP-IDF v6.1.1, LVGL 9.6.0) |
 | Partial, a forced 50 °C or 70 °C (`0x1A`) | — | 467 ms | — | `[MEAS]` |
@@ -507,8 +539,9 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Decision | Why | Alternatives that don't work, and why |
 | --- | --- | --- |
 | Our own drivers, `ssd1677` and `ssd2677`, behind one `epaper::Panel` | One image runs on both revisions; Seeed's sequences are kept command for command while the plumbing is ours | Seeed's driver as vendored — its frame took 113–124 ms to send against our 39 ms on a V2.0 board `[MEAS]`; its core reset the controller on every change of mode and compiled the UC8179 driver, whose opcodes burn the SSD2677's OTP `[SRC]` `[DS]` |
-| A new screen on the SSD1677 is an ordinary frame, one partial as on the SSD2677: scans then `P6 Clean-up`'s pass at rest, or the OTP's partial when too much changed | The person's choice, 2026-12-23 `[P]`: "This is much better and I don't notice any ghosting let's keep it to this" `[SEEN]`; the page appears at the speed of a scan, with no blank page between | Two partials through white — 1.0–1.25 s (median 1026 ms over 15 changes in use, 1248 ms over 73 each after a standby, `0xFF` both passes), a blank page each time `[MEAS]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
-| Scans on the SSD1677, InkBoy's method | A change shows within one scan and every pixel still gets a full drive: 11.8 fps against 1.84 `[MEAS]` | One short pulse per frame — the pulse is all the drive a pixel gets, so a pixel that has not finished is never driven again; a forced temperature — the OTP holds no faster partial waveform (§4.2) |
+| A new screen on the SSD1677 is an ordinary frame, one partial as on the SSD2677 | The person's choice, 2026-12-23 `[P]`: "This is much better and I don't notice any ghosting let's keep it to this" `[SEEN]`, said of scans and a clean-up; no blank page between | Two partials through white — 1.0–1.25 s (median 1026 ms over 15 changes in use, 1248 ms over 73 each after a standby, `0xFF` both passes), a blank page each time `[MEAS]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
+| `Keep waveform` is the SSD1677's default | The person's choice, 2027-01-01 `[P]`: no ghost after page changes (§3.5) `[SEEN]` | `P6 Clean-up`, a trial preset and slower scans — a page's scans had not finished as the next came, or the ghost stayed (§3.5) `[MEAS]` `[SEEN]` |
+| Scans on the SSD1677, InkBoy's method, kept as bench presets | A change shows within one scan and every pixel still gets a full drive: 11.8 fps against 1.84 `[MEAS]` | One short pulse per frame — the pulse is all the drive a pixel gets, so a pixel that has not finished is never driven again; a forced temperature — the OTP holds no faster partial waveform (§4.2) |
 | No scans on the SSD2677, until its open item in §7 is answered | Its datasheet documents no command to load a waveform, and its documented OTP commands burn with the chip's own power `[DS]`. `0x20` loads one into RAM in two open-source drivers `[OSS]`, allowed (§2); its scans faded held pixels on our V2.0 (§3.6). A frame rate and the partial window are its levers today: 85 Hz is about 1.1 times faster than the dynamic rate, 408 ms a frame against 458 (§4.1) — but 85 Hz printed a looping dithered animation's pose over hours on a V2.0 (§6) `[D]` | A forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]`; UC8179-style tables (`0x20`–`0x24`, PSR's register bit) — on the SSD2677 that bit is blanking mode, and its `0x90` and `0x91` burn the OTP `[DS]` |
 | A budget in one direction per change, equal both ways | No net charge on a pixel that goes and comes back | Pushing unchanged pixels to re-saturate them — always the same direction, so charge builds |
 | Scans only for changes of at most 15 % of the pixels | A change past it, as a new screen's may be, is drawn the whole way at once by the OTP's waveform | Scans for everything — a whole screen's change would need the same 12 scans with nothing to gain |
@@ -545,14 +578,16 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 - **The V2.0's black fades a few seconds after a refresh** → the idle standby's power-off (`0x02`), Seeed's step too
   — with standby off, black held on the glass `[SEEN]` → the SSD2677 stays powered between refreshes (§3.1) `[FW]`.
+- **A faint ghost of the page before stays on a V1.0 as a person moves between pages** → under a scan preset the next
+  page comes before the scans end, and the clean-up waits for a rest `[MEAS]`. That this makes the ghost is inferred
+  `[D]` → the default is `Keep waveform` (§3.5).
 - **A dithered grey keeps a lighter print of an earlier image under every drive faster than the OTP's partial** → a
   dither is lone pixels, and a short drive likely switches them less fully than a solid black `[?]`. Seen by the person
   on a V1.0, 2026-11-25, on a looping dithered animation: the print stayed under scans up to 4 x 15, under clumped
   dithers and a shaken pass at 3.3–4.4 fps. A clean-up at each pause cleared it only at rest, and solid greys cleared
   it but lost the detail `[SEEN]`. The OTP's own partial (`Keep waveform`, §3.5) left none → judge any scan preset on a
-  dithered grey for a print before making it the default `[?]`. The default `P6 Clean-up` is judged so (§3.5): no
-  ghost on a dithered lane after a sweep, a faint one under two dithered balls after a bounce `[SEEN]`; whether it
-  prints over a day is open (§7).
+  dithered grey for a print before making it the default `[?]`. Judged so (§3.5), `P6 Clean-up` left no ghost on a
+  dithered lane after a sweep, and a faint one under two dithered balls after a bounce `[SEEN]`.
 - **After hours of one looping animation, a dithered figure keeps a print of a pose through full refreshes and a
   power-off, on both boards** → the dither's pixels retain the pose. On the V2.0, 85 Hz's shorter partial drove them;
   at the dynamic rate (`0x30` = `0x08`) the person saw no print minutes later and called it a fix (2026-11-27).
@@ -584,14 +619,14 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | The SSD2677's idle current with its supply left on between refreshes, against a standby — the battery cost of keeping black from fading (§3.1) | Deferred — until the application is complete (the person's choice) | The fuel gauge's current read on battery, idle on a V2.0 running the application, powered and in standby |
 | The SSD2677 at 65 Hz on our driver — measured slower than the dynamic rate on Seeed's driver (§4.1) | Open | A benchmark with a 65 Hz preset on a V2.0 board — the bench build's benchmark (`bench`) holds none, so its `hw_test` gets one |
 | Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | A benchmark build with a forced 35 °C and 50 °C partial slot on a V2.0 board |
-| Ghosting after many scan frames before the full refresh at 150 | Open | A long animation on a V1.0 board, then the glass checked before the full refresh |
+| Ghosting after many scan frames before the full refresh at 150 | Deferred — no product frame is drawn by scans | A long animation on a V1.0 board under a scan preset, then the glass checked before the full refresh |
 | Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]`. On 2026-12-23 the bench build's `bench` on a V1.0, on USB, gave Seeed 547, Keep waveform 546, Scan 2 x 12 106, Scan 3 x 10 125, Scan 4 x 10 144, P2 Balanced 107 and P6 Clean-up 106 ms a frame `[MEAS]`: the full partials within 2–5 ms of §4.2, every scan preset about 20 ms slower — a per-frame offset whose cause (the restored bench screen, LVGL, the board) is not known | Open | A benchmark build run three times on a V1.0 board at room temperature, beside §4.2's commit |
-| The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
+| The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Deferred — no product frame is drawn by scans | The scans judged on the glass in the cold and the heat |
 | Whether the 85 Hz default prints a pose of a looping dithered animation on a V2.0 over a day, and whether the dynamic rate (§3.5) prevents it — the person, minutes after the change: "this seems to fix the issue" (2026-11-27) | Open | A day of a looping dithered animation on a V2.0 board at each rate, the log's °C beside it |
 | The V2.0's full total at commit `9b02df8`, 1148–1162 ms, sits 98–155 ms over §4.1's 1007–1050 ms with the same 876 ms drive | Open | Timing the supply's power-up and the application's load beside the drive |
-| Whether the V1.0's default `P6 Clean-up` leaves a print or ghosting over a day's use, as Scan 3 x 10 did (§3.5), and whether its ratings hold at 20–28 °C over three runs each | Open | A day's use on a V1.0, and a moving test rated again at 20–28 °C, three runs a preset, on the bench build's moving test (`anim`, in `hw_test`) |
-| The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |
-| Whether a new screen on a V1.0 that changes more than 15 % of the pixels, so drawn by one OTP partial, leaves the old page's ghost — the one partial the first look rejected, before `P6 Clean-up`, did `[SEEN]`; the person's look of 2026-12-23 was of a change the scans drew | Open | A V1.0's screens that change most of the glass (the first of each flow), the glass looked at after the partial and again after a day's use |
+| Whether a V1.0 under `Keep waveform` leaves a print or ghosting over a day's use, on pages full of text, or in the cold or the heat. The first look's one partial, 2026-12-23, left a ghost `[SEEN]`; the 2027-01-01 look saw none on nearly empty pages (§3.5) | Open | A day's use on a V1.0 with a full card, the glass looked at after pages that change most of it, indoors, cold and hot |
+| Whether the scan presets' ratings of §3.5 hold at 20–28 °C over three runs each | Deferred — no product frame is drawn by scans | A moving test rated again at 20–28 °C, three runs a preset, on the bench build's moving test (`anim`, in `hw_test`) |
+| The panel's life under scans | Deferred — no product frame is drawn by scans | A long run on a V1.0 board, the glass checked against a fresh full refresh |
 | Whether 60 uncounted partials while the keyboard is open (`kUncountedPartialLimit`, §3.7) is the right ceiling before a full refresh `[?]` | Open | A long key walk on a V1.0 and a V2.0, the glass looked at for ghosting before the full |
 | Whether a V2.0 shows a ghost over a password field after a long password — each character counted once draws two partials there, the second its hiding after `motion.password-reveal` `[?]` | Open | A long password typed on a V2.0, the field looked at |
-| Whether auto-sleep's leaf, drawn by scans and finished by the clean-up pass at once before `SleepPanel`'s standby and deep sleep (§3.3), reads clean on a V1.0 for the minutes before the chip sleeps, and whether the supply left on at deep sleep before this change had marked the glass | Open | The leaf photographed on a V1.0 after the panel sleeps, with the pass and without |
+| Whether auto-sleep's leaf, one partial on a V1.0, reads clean for the minutes before the chip sleeps, and whether a supply left on at deep sleep marked the glass of a V1.0 run that way | Open | The leaf photographed on a V1.0 after the panel sleeps |

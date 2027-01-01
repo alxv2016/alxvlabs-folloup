@@ -36,7 +36,7 @@ bool StopOnPress();
 bool HandsFree();
 // From the press gate, as a press or a touch begins (a touch's move is none) — on the input task, or the console's for a bench `key` word: while a hands-free recording's save sheet waits,
 // the press starts its `motion.save-dwell` again and goes on to do its own job; true while that sheet closes itself, from the end of the 5 s until
-// the closed sheet's frame has ended on the glass — its refresh-ready come and, on a V1.0, the scans it set going done (lvgl_display::RefreshBusy)
+// the closed sheet's frame has ended on the glass — its refresh-ready come and, under a V1.0's scan preset, its scans done (lvgl_display::RefreshBusy)
 // — and the press is then swallowed whole, so it never reaches the screen under the sheet (FOLLOUP_UI_PORT §20). Safe from any task.
 bool SheetPress();
 

@@ -812,4 +812,6 @@ microphone at the person's volume — the microphone's median loudest block 4 % 
   (§7.3).
 - **D is a stress figure, not the person's voice.** Synthesis is not a person at the Sticky; confirm a cutoff with the
   person saying "Hey Sticky" in their own voice, and a hands-free recording started by it.
-- **A V2.0 is unwalked** `[?]`: the microphone is the same part, but a walk on one would show it.
+- **The person finds 0.90 consistent on a V2.0**: "Hey sticky works and is consistent", 2027-01-01, their tries not
+  counted. Other people's voices are `[?]`: each saying the phrase at a Sticky, the hits counted, would settle it.
+- **The stress walk has not run on a V2.0** `[?]`: the microphone is the same part, but runs A–D on one would show it.

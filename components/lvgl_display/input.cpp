@@ -303,7 +303,7 @@ void ReadTouchNow(lv_indev_data_t *data)
     data->state = s_last.pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
-// The stale gate opens at the end of the first frame after DropStalePresses, never while a V1.0's scans still drive it.
+// The stale gate opens at the end of the first frame after DropStalePresses, never while a scan preset's scans drive it.
 void UpdateStale()
 {
     if (!RefreshBusy()) {

@@ -101,7 +101,7 @@ DESIGN.md, carried by `design_tokens.h`.**
 | The hands-free save sheet | `motion.save-dwell` | 5000 ms | A hands-free recording's save sheet, after it shows or the last press or touch, before it saves the clip as a Note (DESIGN → Exceptions → The hands-free save sheet saves as Note) |
 
 - **The refresh's own time is the real duration** — a change takes as long as the refresh that draws it.
-  A partial takes about 0.4 s on a V2.0 and 0.5 s on a V1.0, and a new screen is one of them on both. A full refresh
+  A partial takes about 0.4 s on a V2.0 and 0.5 s on a V1.0, 0.74 s there after 1 s at rest, and a new screen is one of them on both. A full refresh
   takes about 1 s on a V2.0 and 1.6 s on a V1.0 (STICKY_EPAPER_WAVEFORMS §4). Design for those, never for a figure from an LCD.
 - **Feedback within a tenth of a second comes from the buzzer, not the glass** — the tick sounds within 100 ms of
   every press (`kFeedbackTickMs`), before any refresh can land (DESIGN → Motion → Press; `FEEDBACK §3`).
@@ -120,8 +120,8 @@ press acts once that frame has landed (DESIGN → Motion → Press).**
 - **The pressed frame is a partial, and it costs time** — a tap that acts is two partials on both boards,
   so a full refresh comes after ten such taps. A 100 ms tap acts 291 ms (V2.0, a partial of 381 ms) or 425 ms (V1.0,
   515 ms) later than without the frame `[HOST]` `[?]`: the host's event order, unchecked on a board; a slower tap pays
-  less. On a V1.0 under a scan preset a pressed frame that changes at most 15 % of the glass is drawn by scans, about
-  85 ms. The person accepted the cost as the tell that a tap registered.
+  less. A V1.0 tap after 1 s at rest pays more `[D]`. On a V1.0 under a bench scan preset a pressed frame that changes
+  at most 15 % of the glass is drawn by scans, about 85 ms. The person accepted the cost as the tell that a tap registered.
 - **A finger that slides off cancels at the lift**, and a second partial undraws the look; nothing acts
   (APP_ARCHITECTURE §7, Slide-off).
 - **With the keyboard open the pressed frame counts as typing** (`router::PressedLookForTouchOnly` calls
@@ -166,7 +166,7 @@ waits, and shows the latest state when it runs (DESIGN → Motion; `INPUT §11.1
 - **An OK pressed before the last OK's frame has landed is ignored, though it ticks** (`OkGate` in `key_rules.h`); a
   queued OK acts where the moves queued before it left focus.
 - **A held UP or DOWN steps at the glass's pace** — `KeyRepeat` in `key_rules.h` steps only once the last step's frame
-  is on the glass and the SSD1677's scans are no longer driving it, so a walk never runs ahead of what is drawn.
+  is on the glass, a V1.0 scan preset's scans done with it, so a walk never runs ahead of what is drawn.
 - **A refresh is never dropped** — two full refreshes never run back to back (`WaitAfterFlash` holds the second for the
   first one's own measured time), and the held one draws the frame LVGL has by then.
 - **Nothing follows a finger** — a swipe is decided on lift (`INPUT §7`), so there is no drag to
@@ -181,14 +181,13 @@ drains the battery.**
 
 - **The budget is refreshes, not frames.** LVGL's refresh period is 10 ms (`CONFIG_LV_DEF_REFR_PERIOD` in
   `sdkconfig.defaults`), but a frame waits for the glass, so the glass paces LVGL. The flush runs on LVGL's task, and LVGL starts no
-  frame while one is being sent. On a V1.0 a frame waits for the first scan of its change
+  frame while one is being sent. Under a V1.0 scan preset a frame waits for the first scan of its change alone
   (STICKY_EPAPER_WAVEFORMS §1, §3.7).
 - **Partials build up a trace** — the twentieth partial by the controller's waveform is followed by a full refresh
   (`kRefreshPartialLimit`), and a full refresh flashes the whole glass. Every extra partial brings that flash nearer.
-- **On a V1.0, small changes are scans** — a change of at most 15 % of the glass, between 15 and 35 °C, under a scan
-  preset, is drawn by scans of about 85 ms a frame and counts toward neither the twenty nor the sixty. After 150 scan
-  frames the next pause of 2 s gets a full refresh. `P6 Clean-up` drives the moved pixels by one partial once the
-  scans rest 2 s (STICKY_EPAPER_WAVEFORMS §3.3, §3.4).
+- **On a V1.0, as on a V2.0, every change is a whole partial or a full** — a ring move costs about 0.5 s, or
+  0.74 s after 1 s at rest, and counts as any partial. The default preset draws nothing by scans, since scans left a ghost between pages
+  (STICKY_EPAPER_WAVEFORMS §3.5). The bench build's scan presets draw a change of at most 15 % by scans (§3.3, §3.4).
 - **The keyboard counts only typing** — while it is open, only a typing press and a page switch count toward the twenty;
   ring moves count toward `kUncountedPartialLimit`, 60, and the frame past it is drawn full.
 - **Slow work never runs on LVGL's task** — a decode, a flash write or a wait there holds every press's answer; the
@@ -205,10 +204,10 @@ STICKY_EPAPER_WAVEFORMS §4's, and the rules that pick a refresh are §3.4's.**
 
 | Refresh | V2.0 (SSD2677) | V1.0 (SSD1677) | When it runs |
 | --- | --- | --- | --- |
-| Partial | 377–462 ms; 408 ms a frame at 85 Hz, the default | 508–519 ms | Any change that is not scanned or full |
-| Scans | None | 27–39 ms a scan, 85 ms a frame at 2 × 12 | A change of at most 15 % under a scan preset, 15–35 °C |
-| New screen | One partial | An ordinary frame: scans when at most 15 %, then the clean-up at rest, or one partial; counted as one | None of its own (the person's choice, 2026-12-23) |
-| Full | 1007–1198 ms (about 1.17 s with the whole application running) | 1572–1579 ms | The first frame, after twenty partials, a manual clear, closing the keyboard, locking and unlocking, after 150 scan frames and a 2 s pause, after a failed refresh |
+| Partial | 377–462 ms; 408 ms a frame at 85 Hz, the default | 508–519 ms; 740–744 ms after 1 s at rest | Any change that is not full |
+| Scans | None | 27–39 ms a scan, 85 ms a frame at 2 × 12 | Under a bench scan preset alone: a change of at most 15 %, 15–35 °C |
+| New screen | One partial | One partial, counted as one | None of its own (the person's choice, 2026-12-23) |
+| Full | 1007–1198 ms (about 1.17 s with the whole application running) | 1572–1579 ms | The first frame, after twenty partials, a manual clear, closing the keyboard, locking and unlocking, after a failed refresh |
 | Greyscale full | 1237–1253 ms | 1312 ms | An image on a still screen |
 | Sending a whole frame | 39 ms at 20 MHz | — | Every refresh |
 
@@ -257,7 +256,7 @@ left blank.**
 | Refresh on each board | What §7.1 gives it on a V2.0 and on a V1.0, and whether it counts toward the twenty |
 | The press | Whether a touch draws the press look, and what is heard: the tick, `sound.at-end`, an outcome (`FEEDBACK §2`) |
 | Waits | What shows after `motion.wait-indicator`, and what a covered screen holds back |
-| Edges | Many items (a page turn), the keyboard's counting, a refresh in flight, the scan window's temperature |
+| Edges | Many items (a page turn), the keyboard's counting, a refresh in flight |
 
 - **One question at a time, each with a recommended answer**; an unanswered question takes the recommendation, marked
   *assumed*.
@@ -272,14 +271,14 @@ left blank.**
 | Symptom | Usual causes, most likely first |
 | --- | --- |
 | A change draws as several steps | An `LV_ANIM_ON` scroll, scroll on focus left on, a switch's `anim_duration`, momentum after a swipe (§2) |
-| The old page's ghost stays after a change of screen on a V1.0 | A new screen too large for scans, drawn by one OTP partial; no ghost was seen with scans and the clean-up, and the larger case is an open item (STICKY_EPAPER_WAVEFORMS §3.4, §7) |
+| The old page's ghost stays after a change of screen on a V1.0 | A scan preset, whose scans the next page overtakes; the default `Keep waveform` showed none on nearly empty pages (STICKY_EPAPER_WAVEFORMS §3.5, §7) |
 | The glass flashes full more often than expected | Extra partials — a pressed frame, a self-update, a redraw of the whole screen — bringing the twentieth sooner |
 | A tap feels slow | The pressed frame's partial before the press acts (§4); slow work on LVGL's task |
 | A walk with a held key skips or runs ahead | A repeat not gated on the landed frame (§6) |
 | A dithered grey keeps a print of an earlier image | A drive faster than the controller's own partial, or one dithered animation looping for hours (STICKY_EPAPER_WAVEFORMS §6.2) |
 | Black fades to grey a few seconds after a refresh | A V2.0 standby that powers the panel off, or black drawn by a full refresh relaxing (STICKY_EPAPER_WAVEFORMS §6.2) |
 | Touch and keys dead for 8 s on a V1.0 | A standby retried with the clock already off (STICKY_EPAPER_WAVEFORMS §6.1) |
-| Motion on a V1.0 jumps | The `Keep waveform` preset: every frame a whole partial |
+| Motion on a V1.0 jumps | Expected: every frame is a whole partial, and FolloUp animates nothing |
 
 - **Change one thing at a time** — a preset, the area, the
   refresh a frame asks for — and compare the glass before and after.
@@ -308,8 +307,7 @@ left blank.**
 
 - **Leave alone what is right by design** — a full refresh on a change of screen DESIGN names, a new screen as one
   ordinary frame on either board, the pressed frame's cost the person accepted.
-- **Fix in this order**: remove the redraw; shrink its area; merge it into a refresh that happens anyway; make it a
-  scan on a V1.0; polish.
+- **Fix in this order**: remove the redraw; shrink its area; merge it into a refresh that happens anyway; polish.
 - **Accessibility findings rank first**, whatever their size.
 - **Hand the glass to the person** — what to watch on a V1.0 and a V2.0, at arm's length and after a day's use.
 
@@ -324,10 +322,10 @@ left blank.**
 | Full refresh | Every pixel driven through black and white to its level; the glass flashes, and traces are cleared |
 | Greyscale refresh | A full refresh that draws all four levels, for an image on a still screen |
 | Waveform | The sequence of voltages that moves the ink; the controllers keep theirs in OTP |
-| Scans | Our short waveform on the SSD1677, run scan after scan until each changed pixel has its whole drive |
+| Scans | Our short waveform on the SSD1677, run scan after scan until each changed pixel has its whole drive; a bench preset's |
 | Budget | The scans a changed pixel is owed toward its new colour |
-| Preset | A controller's refresh setting: 85 Hz on the V2.0, `P6 Clean-up` on the V1.0 by default |
-| Clean-up | `P6 Clean-up`'s one partial over the pixels scans moved, once they rest 2 s |
+| Preset | A controller's refresh setting: by default 85 Hz on the V2.0, `Keep waveform` on the V1.0 |
+| Clean-up | The bench preset `P6 Clean-up`'s one partial over the pixels scans moved, once they rest 2 s |
 | Standby | The controller's drive idle after 1 s with nothing drawn |
 | The twenty | `kRefreshPartialLimit`: the partials after which the next update is drawn full |
 | Ghost | A faint trace of an earlier image after partial refreshes; a full refresh clears it |

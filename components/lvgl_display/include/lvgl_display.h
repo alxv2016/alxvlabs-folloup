@@ -62,9 +62,10 @@ void SetTemperatureSource(bool (*read)(float *celsius));
 // out of each other's way.
 void AfterNextFrame(void (*run)());
 
-// Whether the SSD1677's scans are still driving the glass. A small change on a V1.0 is drawn by scans, and the panel's
-// call returns after the first, so LVGL's refresh-ready comes while the rest still drive it; a frame is whole on the glass
-// once its refresh-ready has come and this is false. Always false on a V2.0, whose partial returns with its drive done.
+// Whether the SSD1677's scans are still driving the glass. Under a scan preset a small change on a V1.0 is drawn by
+// scans, and the panel's call returns after the first, so LVGL's refresh-ready comes while the rest still drive it; a
+// frame is whole on the glass once its refresh-ready has come and this is false. Always false under the V1.0's default
+// preset and on a V2.0, whose partial returns with its drive done.
 // For a caller with its own wait for a frame, as AfterNextFrame's one slot is taken by auto-sleep, Format SD, Record's
 // save and power-off: the hands-free save sheet's clock (FOLLOUP_UI_PORT §20). Safe from any task.
 bool RefreshBusy();
@@ -176,7 +177,7 @@ struct HeldControl;
 void HoldInput(bool held, const HeldControl *through = nullptr);
 
 // A control is changing under the person — Scan files' "Stop" turning back: OK, and a finger, whose press began before
-// the next frame is whole on the glass (a V1.0's scans done), or kOkNoFrameUs with no frame, reach nothing, however
+// the next frame is whole on the glass (a scan preset's scans done), or kOkNoFrameUs with no frame, reach nothing, however
 // long they waited to be read — no click, and no ring lost. Nor does such an OK's hold, neither its beginning nor its
 // end, or a double press it is the first of. UP and DOWN pass: they only move the ring. Call it under the lock, on
 // LVGL's task, as the change is drawn.

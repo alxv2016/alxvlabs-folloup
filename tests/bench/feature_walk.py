@@ -12,9 +12,9 @@ Every press goes through the console's own words, the real input path: `key up|d
 press on a freshly built screen only rings the focused control), `key double` (lock and unlock), `route <id>` and
 `route home`, `mic hold <ms>` (holds OK; Record's hold, with this Mac's `say` speaking into the microphone on the
 recorder's `Recording started` line) and `shot`. Each press or route waits for the refresh line it causes, up to a
-bound: most changes reach the glass by quick scans, which log nothing at info, so a wait mostly ends on the clean-up
-refresh after them or at its bound. A frame of something brief — a toast, a hands-free sheet — is sent the moment
-auto-sleep says it holds off for it (`sleep held off: a toast|an overlay is open|a recording`), with no other frame in
+bound: under a V1.0's scan preset most changes reach the glass by quick scans, which log nothing at info, so a wait
+there mostly ends on the clean-up refresh after them or at its bound. A frame of something brief — a toast, a
+hands-free sheet — is sent the moment auto-sleep says it holds off for it (`sleep held off: a toast|an overlay is open|a recording`), with no other frame in
 flight, since each frame takes ~6 s to send. Each save waits for the live model's `transcribe: saved|not saved`
 line before the next clip, since Record refuses a hold while a transcription runs. One port is held for the whole run,
 so no line is lost between phases, and the agent bridge's loan of it is renewed as it runs (tests/bench/boardport.py).
@@ -41,7 +41,7 @@ named, since it deletes every recording on the card):
 - stress: records clip after clip, Note, To-do, Idea in turn, each a phrase no earlier clip of its kind said, on the
   tour's four themes, each transcribed; every fourth is made a follow-up from its list's actions sheet. Every --every
   clips: `heap`, `stacks`, and Follow-ups, Notes, To-dos, Vibe check and Home opened in turn, each timed from the word
-  to its answer (the screen built) and to its first refresh line (mostly the clean-up after the scans that drew it),
+  to its answer (the screen built) and to its first refresh line (under a scan preset, the clean-up after its scans),
   with a frame of each every --shot-every clips (in --out/stress/). It stops at --max clips, --minutes, a route that
   never refreshes, a save that fails, a transcription that never ends, three clips in a row not kept, a list that
   never lists the clip just saved (a follow-up first waits for the listing that holds it), the task watchdog's report
@@ -154,7 +154,7 @@ TASK_WDT = re.compile(r"task_wdt: (.*)")
 TASK_WDT_FIRED = re.compile(r"task_wdt: Task watchdog got triggered")
 DELETE_REFUSED = re.compile(r"Move to trash failed|Trash target already exists")
 STACKS_END = re.compile(r"@stacks (end|off|none)")
-# The glass took a change. A small change goes by quick scans, which log nothing at info (lvgl_display's display.cpp:
+# The glass took a change. Under a scan preset a small one logs nothing at info (lvgl_display's display.cpp:
 # only a partial, full or gray4 frame and the clean-up after scans are logged), so auto-sleep's line for what now holds
 # it off — a toast, an overlay, a recording — is the first word that the toast, sheet or tile is up.
 DRAWN = re.compile(REFRESH.pattern + r"|sleep held off: (?:a toast|an overlay is open|a recording)")
@@ -610,7 +610,7 @@ class Walk:
     def drawn(self, start):
         """For a frame that must catch something brief — a toast's 5 s, a hands-free sheet's 5 s: the first sign from
         `start` that it is up (DRAWN), T.flush at most, then T.scan for LVGL's frame to hold it. Never settle()'s wait
-        for a logged refresh, which a change drawn by scans never gives."""
+        for a logged refresh, which a change drawn by a scan preset never gives."""
         self.b.wait(DRAWN, start, self.T.flush)
         time.sleep(self.T.scan)
 
@@ -651,7 +651,7 @@ class Walk:
             return None
         self.settle(r.index + 1, self.T.quiet)
         # answer_ms: the word to `@route … ok`, which prints once the screen is built. total_ms: to the first refresh
-        # line after it — on the board a new screen goes by quick scans, which log nothing, so that is mostly the
+        # line after it: the new screen's own, or under a V1.0's scan preset, whose scans log nothing, mostly the
         # clean-up refresh that follows them.
         return {"route": rid, "total_ms": int((r.t - t0) * 1000), "answer_ms": int((hit.t - t0) * 1000),
                 "refresh_ms": int(r.m.group(2)), "kind": r.m.group(1)}
@@ -1567,8 +1567,8 @@ class FakeSticky:
     `stacks` and a reset's boot. It notes every press that would be dangerous (an OK on Settings, Time or Wi-Fi) and
     every hold Record would refuse, and faults can be set to test the walk's stops.
 
-    With `scans`, it logs as the board does: a change drawn by quick scans logs nothing, one clean-up refresh line
-    follows a burst of them, and auto-sleep's `sleep held off:` line comes on each change of what holds sleep off — an
+    With `scans`, it logs as a V1.0 under a scan preset does: a change drawn by quick scans logs nothing, one
+    clean-up refresh line follows a burst of them, and auto-sleep's `sleep held off:` line comes on each change of what holds sleep off — an
     overlay, a recording, a toast in its dwell. A toast leaves after its dwell, on a press or with its screen, and
     `shot_delay` is how long a frame takes to come through after the word, the frame copied at the word."""
 
@@ -2187,8 +2187,8 @@ def selftest():
 
     root = tempfile.mkdtemp(prefix="feature_walk_test_")
     try:
-        # The three phases in order on one scripted Sticky that logs as the board does (scans, auto-sleep's lines, a
-        # frame that takes a while): four old notes, three to-dos and two ideas, a note and a to-do pinned.
+        # The three phases in order on one scripted Sticky that logs as a V1.0 under a scan preset does (scans,
+        # auto-sleep's lines, a frame that takes a while): four old notes, three to-dos and two ideas, a note and a to-do pinned.
         fake = FakeSticky(notes=4, todos=3, ideas=2, scans=True, shot_delay=0.1)
         fake.recs[1]["pinned"] = fake.recs[5]["pinned"] = fake.recs[6]["checked"] = True
         out = os.path.join(root, "walk")

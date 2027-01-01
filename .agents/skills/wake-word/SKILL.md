@@ -241,14 +241,14 @@ Open items — known gaps, not rules:
 
 - **`[?]` False wakes in a day are not counted** — a Sticky listening for a day beside a TV, its `wake_listen: heard`
   lines counted, would settle it, and bound how low the cutoff can go (WAKE_WORD §7.3, §11.5).
-- **`[?]` A V2.0 is unwalked** (WAKE_WORD §11.5).
+- **`[?]` The stress walk has not run on a V2.0** (WAKE_WORD §11.5).
 - **`[?]` Internal RAM while listening, a refresh's time while listening, `Disable()`'s time and the flash the wake
   word takes are unmeasured** (WAKE_WORD §2, §3).
 - **`[?]` Settings' Voice rows, which flip Mic and Wake word, are built and tested on the host, not yet walked on the
   glass**; the trigger on LVGL's task, the kept settings and the hands-free recording's end are built and walked
   (FOLLOUP_UI_PORT §15, §20).
-- **`[?]` The pause's values and the cutoff wait on a person's voice**: run E's 9 of 9 and run D are synthetic voices
-  (FOLLOUP_UI_PORT §20).
+- **`[?]` The pause's values wait on a person's voice, and the cutoff on other people's**: run E's 9 of 9 is synthetic
+  voices, and the person alone has found the cutoff consistent, on a V2.0 (FOLLOUP_UI_PORT §20, WAKE_WORD §11.5).
 
 ## Sources
 
