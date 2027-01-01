@@ -1,6 +1,6 @@
 ---
 name: launchpad-dist
-description: Prepares a release of FolloUp for flashing from the browser with esptool-js (ESP Launchpad's picker has no CH343P) — make_dist.py builds the reTerminal Sticky's one image (V1.0 and V2.0) with idf.py build in build/, refuses a dirty firmware tree, a flash-encryption or secure-boot build and a secret, copies the bootloader, the partition table and the app from build/flasher_args.json into dist/sticky/ as three parts (never a merged image, so NVS at 0x9000 is never covered), writes dist/sticky.toml (chip esp32s3, the parts as raw.githubusercontent.com URLs), dist/manifest.json with each part's offset, size and SHA-256, dist/README.md with the steps in esptool-js — the three files at their offsets with Erase all unticked, which keeps NVS — and the repo README's Flash from the browser section between its marks, then --check against the manifest; and --seeed adds the release to Seeed's Sticky Playground entry followup as a new version. Use when preparing a release for browser flashing or for the Sticky Playground, after a firmware change that dist/ should carry, when dist/ fails its check, or when asked for the browser-flashing steps; flashing a board from a clone is build-run-test's.
+description: Prepares a release of FolloUp for flashing from the browser with esptool-js (ESP Launchpad's picker has no CH343P) — make_dist.py builds the reTerminal Sticky's one image (V1.0 and V2.0) with idf.py build in build/, refuses a dirty firmware tree, a flash-encryption or secure-boot build and a secret, copies the bootloader, the partition table and the app from build/flasher_args.json into dist/sticky/ as three parts (never a merged image, so NVS at 0x9000 is never covered), writes dist/sticky.toml (chip esp32s3, the parts as raw.githubusercontent.com URLs), dist/manifest.json with each part's offset, size and SHA-256, dist/README.md with the steps in esptool-js — the three files at their offsets with Erase all unticked, which keeps NVS — and the repo README's Flash from the browser section between its marks, then --check against the manifest; and holds the steps for a new version of the FolloUp entry on Seeed's Sticky Playground, which the person submits with the form on Seeed's website. Use when preparing a release for browser flashing or for the Sticky Playground, after a firmware change that dist/ should carry, when dist/ fails its check, or when asked for the browser-flashing steps; flashing a board from a clone is build-run-test's.
 metadata:
   scope: project
 ---
@@ -13,9 +13,9 @@ build, the refusals, the copies, the TOML, the manifest, the READMEs — and thi
 check, and what to hand the person. Source of truth:
 [APP_ARCHITECTURE §8](../../../docs/APP_ARCHITECTURE.md#8-browser-flashing) (`dist/`, esptool-js and Launchpad, the
 offsets, why three parts, which way erases) and [§9](../../../docs/APP_ARCHITECTURE.md#9-the-sticky-playground) (the
-Sticky Playground entry, one version once, the device test). A flash from a clone and a change to verify before
-hand-over are [build-run-test](../build-run-test/SKILL.md)'s. The docs win if this skill and a doc disagree — fix the
-skill.
+Sticky Playground entry, what its form is given, one version once, the device test). A flash from a clone and a change
+to verify before hand-over are [build-run-test](../build-run-test/SKILL.md)'s. The docs win if this skill and a doc
+disagree — fix the skill.
 
 ## When to use
 
@@ -41,9 +41,8 @@ skill.
 4. **Run `--check` before every commit of `dist/`** — `verify.py run` runs it too, as its `dist` check, whenever
    `dist/`, the script or `README.md` changes.
 5. **Say what erases** — esptool-js's **Erase Flash**, or **Erase all** ticked, erases the whole device, NVS with it
-   (APP_ARCHITECTURE §8); the three files written with it unticked erase nothing. FolloUp keeps two settings in NVS,
-   the time zone and the Wi-Fi network, so say an erase sets the zone back to Eastern Time and forgets the network,
-   and name no setting it does not have.
+   (APP_ARCHITECTURE §8); the three files written with it unticked erase nothing. Say what an erase loses in the
+   words of `KEPT` in `make_dist.py`, and name no setting it does not list.
 
 ### Never
 
@@ -58,8 +57,9 @@ skill.
 - **Push** — the person's word, every time; the link works only once `dist/` is on `main` of the public repo.
 - **Flash a board** — packaging writes nothing to a board.
 - **Reuse a version on the Sticky Playground** — raise `PROJECT_VER` first (APP_ARCHITECTURE §9).
-- **Open the Sticky Playground pull request before the device test** (APP_ARCHITECTURE §9), or record a result
-  nobody saw.
+- **Submit to the Sticky Playground** — the person fills in and sends Seeed's form, after the device test passes
+  (APP_ARCHITECTURE §9). Draft its text for them, and never give a result nobody saw.
+- **Open a pull request on Seeed's registry** — it is archived and takes none (APP_ARCHITECTURE §9).
 - **Claim the CH343P needs a driver** — the docs do not say macOS lacks one; say "if no port appears, install WCH's
   CH34x driver".
 
@@ -93,28 +93,23 @@ Paths are from the repo root; `SP` is your scratchpad.
 
 ### A Sticky Playground version
 
-The clone is `../reterminal-sticky-playground-registry`: `origin` the person's fork, `upstream` Seeed's
-(APP_ARCHITECTURE §9).
+The person submits it with the form on [Seeed's Firmware page](https://www.seeedstudio.com/sticky/playground/firmware/);
+an agent prepares everything the form is given (APP_ARCHITECTURE §9).
 
-1. `PROJECT_VER` in `CMakeLists.txt` raised past every version in the entry's `firmware.json`, committed; then steps
-   1–5 above, so `dist/` holds the release.
-2. In the clone: `git fetch upstream && git checkout -b <id>-<version> upstream/main`.
-3. Before this repo's first version there: the entry `firmwares/followup/` comes from the earlier firmware
-   `alxv2016/folloup-sticky` (APP_ARCHITECTURE §9) — its `origin`, `source`, description, preview and README describe
-   that one. Ask the person what they name for this firmware, and change them by hand; never guess.
-4. `python3 .agents/skills/launchpad-dist/scripts/make_dist.py --seeed ../reterminal-sticky-playground-registry` —
-   the parts into `firmwares/followup/firmware/<version>/`, Seeed's `manifest.json` under the entry's own `name`, the
-   version first in `firmware.json`.
-5. The entry's `README.md` by hand: the version, the commit, the hashes and the files' table, the test record
-   emptied for the new version.
-6. `npm test` and `npm run validate` in the clone.
-7. The device test on a V1.0 and a V2.0, from `firmware/<version>/`'s parts with `tests/bench/flash.py --build-dir`
-   pointed at a folder holding them and a `flash_args` of their offsets — a write below the app, which needs no yes
-   and leaves a line in `.agents/evals/actions.jsonl` (AGENTS.md rule 14) — then `boot_check.py`; the bench scripts
-   walk Home and one of FolloUp's screens with the keys, and the person tries touch, restarts the device, unplugs and
-   replugs USB; a second install. The results into the README's record.
-8. Commit in the clone (`feat: add FolloUp <version>`); on the person's word, push to `origin` and open the pull
-   request against Seeed's `main` with their template filled in, titled `Update FolloUp <version>`.
+1. `PROJECT_VER` in `CMakeLists.txt` raised past every version the entry holds, committed; then steps 1–5 above, so
+   `dist/` holds the release.
+2. The device test on a V1.0 and a V2.0, from `dist/sticky/`'s parts: `tests/bench/flash.py --build-dir` pointed at a
+   scratch folder holding them and a `flash_args` of their offsets — a write below the app, which needs no yes
+   and leaves a line in `.agents/evals/actions.jsonl` (AGENTS.md rule 14) — then `boot_check.py`. The bench scripts
+   walk Home and one of FolloUp's screens with the keys. The person tries touch, restarts the device, unplugs and
+   replugs USB. Then a second install, with what was saved still there.
+3. Draft the card's text in your scratchpad for the person's yes: the summary, the links, the tags, the install notes
+   and the test's results on each board. Ask them for a photo of the firmware on a reTerminal Sticky, and take its
+   EXIF out.
+4. Hand the person the form's steps: **Existing firmware**, the card "Followup", the version, the three files at `0x0`,
+   `0x8000` and `0x10000`, the submitter "ALXV Labs", the text. Ask what the form really shows, since its fields are
+   from Seeed's guide and not seen (§9), and put the answer in APP_ARCHITECTURE §9.
+5. Once Seeed publishes it: the person installs it from the Playground's card on a Sticky, and the result goes in §9.
 
 ## Checks
 
@@ -122,9 +117,8 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
 - [ ] (script) `make_dist.py --test` prints `OK` after a change to the script
 - [ ] (script) `verify.py run` passes, its `dist` check included
 - [ ] `dist/sticky.toml` says `chip = "esp32s3"` and `image.esp32s3.addresses` match `build/flasher_args.json`
-- [ ] (script) `make_dist.py --seeed <clone>` refuses a version the entry already has
-- [ ] For a Sticky Playground version: `npm test` and `npm run validate` pass in the clone, and the entry's README
-      records the device test on both boards
+- [ ] For a Sticky Playground version: `app_version` in `dist/manifest.json` is higher than every version the entry
+      holds, and the device test passed on both boards from `dist/sticky/`'s own files
 - [ ] The commit carries `dist/` whole — `sticky.toml`, `manifest.json`, `README.md` and `sticky/` — with `README.md`
 
 ## Traps
@@ -156,15 +150,11 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
   reset pinhole.
 - **esptool-js's rows start at `0x1000`** → the original ESP32's bootloader address → `0x0` for `bootloader.bin` on
   the ESP32-S3, and each other row set to its own address; a bootloader at `0x1000` leaves the device silent.
-- **`--seeed` says the version exists** → `PROJECT_VER` not raised — the entry already holds `0.1.0`, the earlier
-  firmware's, and this repo's `PROJECT_VER` starts at `0.1.0` too → raise it in `CMakeLists.txt`, commit, run
-  `make_dist.py` again, then `--seeed`.
-- **A manifest from Seeed's `npm run create:manifest` says `16MB`** → their tool's default → `--flash-size 32MB`, or
-  `--seeed`, which takes the build's (APP_ARCHITECTURE §9).
+- **The form does not list Followup under Existing firmware** → the page is not yet seen, and the entry came from the
+  archived registry → stop and have the person ask Seeed; never submit it as a new firmware, which would make a
+  second entry (APP_ARCHITECTURE §9).
 - **A phone photo comes out sideways once its EXIF is stripped** → the rotation lived in the EXIF → apply it to the
   pixels, then strip, and check no `Exif` or `GPS` is left (APP_ARCHITECTURE §9).
-- **The validator's errors name a field** → `firmware.json` is strict: any key not in Seeed's field reference fails
-  → their `docs/contributing-firmware.md` → Field reference.
 - **No port appears** → a charge-only cable, or no CH34x driver for the WCH CH343P → a data cable; then install WCH's
   CH34x driver ([STICKY_HARDWARE_SPECS §8.3](../../../docs/STICKY_HARDWARE_SPECS.md#83-power-battery-and-boot)).
 - **`make_dist.py` refuses on uncommitted firmware changes** → the dist would match no commit → commit, or
@@ -181,6 +171,6 @@ The clone is `../reterminal-sticky-playground-registry`: `origin` the person's f
 | The partition table | [`partitions.csv`](../../../partitions.csv) |
 | The CH343P, UART0 and download mode | [STICKY_HARDWARE_SPECS §1.1](../../../docs/STICKY_HARDWARE_SPECS.md#11-pins-and-boot), [§2](../../../docs/STICKY_HARDWARE_SPECS.md#2-firmware-facts) |
 | The build and a flash from a clone | [build-run-test](../build-run-test/SKILL.md) |
-| The Sticky Playground entry, one version once, the device test | [APP_ARCHITECTURE §9](../../../docs/APP_ARCHITECTURE.md#9-the-sticky-playground) |
-| Seeed's rules for a firmware entry | [contributing-firmware.md](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/blob/main/docs/contributing-firmware.md) in Seeed-Projects/reterminal-sticky-playground-registry |
+| The Sticky Playground entry, its form, one version once, the device test | [APP_ARCHITECTURE §9](../../../docs/APP_ARCHITECTURE.md#9-the-sticky-playground) |
+| Seeed's guide to the form and the device test, in their archived registry | [contributing-firmware.md](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/blob/main/docs/contributing-firmware.md) |
 | ESP Launchpad's minimal flasher | [espressif/esp-launchpad](https://github.com/espressif/esp-launchpad): `config/minimal_launchpad_config.toml`, `src/lib/tomlConfig.ts`, `minimal-launchpad/hooks/useMinimalFlow.ts`, `src/components/tabs/DiyTab.tsx` |

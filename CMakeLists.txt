@@ -11,7 +11,7 @@ idf_build_set_property(MINIMAL_BUILD ON)
 
 # The firmware's version, in semver. IDF writes it into the image header: esp_app_get_description() reads it back,
 # and an OTA's header check sees the same string. Left unset, IDF would take `git describe`. Set before project().
-set(PROJECT_VER "0.1.0")
+set(PROJECT_VER "1.0.0")
 
 project(folloup)
 

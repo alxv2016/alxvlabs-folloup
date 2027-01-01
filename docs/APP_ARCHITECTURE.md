@@ -25,7 +25,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 6 | [Decisions](#6-decisions) | Why the shell is a component, why a feature is one line |
 | 7 | [Screens, routes and focus](#7-screens-routes-and-focus) | The screen stack, a screen's lifecycle, routes, who may call the router |
 | 8 | [Browser flashing](#8-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, what NVS keeps, which way erases, the public repo |
-| 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
+| 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's Sticky Playground, what the website's form is given, one version once, the device test before each submission |
 | 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
 | 11 | [Memory placement](#11-memory-placement) | PSRAM wherever it works, the three things kept internal, each task's stack and why, the settings, how internal RAM is measured |
 | 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — the index kept in the flash, one quick check of the card, a card not seen before, a list's rows built near the page shown, Archive and Scan files by hand — and the stress walks' measurements on a V1.0 and a V2.0 |
@@ -456,7 +456,7 @@ packaged, `dist/` does not exist and the section holds only its marks.
 | `dist/sticky.toml` | ESP Launchpad's minimal-flasher config: `chip = "esp32s3"`, the three parts as `raw.githubusercontent.com` URLs and their offsets — kept for the day Launchpad lists the CH343P |
 | `dist/sticky/bootloader.bin`, `partition-table.bin`, `folloup.bin` | The parts, copied from `build/` under stable names; the app is `build/folloup.bin`, named by `project(folloup)` in `CMakeLists.txt` |
 | `dist/sticky/launchpad.md` | The text Launchpad shows beside the flash (`readme.text`) |
-| `dist/manifest.json` | The version, the commit, ESP-IDF's version, each part's offset, size and SHA-256, the Launchpad link |
+| `dist/manifest.json` | The version (`app_version`, which is `PROJECT_VER`), the commit, ESP-IDF's version, each part's offset, size and SHA-256, the Launchpad link |
 | `dist/README.md` | The steps with esptool-js, the files with their addresses, and why Launchpad cannot see the device |
 
 - **The parts and their offsets are the build's own, read from `build/flasher_args.json`** — the bootloader at
@@ -464,9 +464,10 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds nine settings of FolloUp's** — the time zone, the time override, the Wi-Fi network, the access point's
-  password, the Gemini key, Welcome's first-run flag, Settings' Mic and Wake word, and the Archive news's last mark,
-  each below.
+- **NVS holds ten settings of FolloUp's, each below** — five are for the clock, the network and Gemini: the time zone,
+  the time override, the Wi-Fi network, the access point's password and the Gemini key. Five are the app's own:
+  Welcome's first-run flag, Settings' Mic and Wake word, the Archive news's last mark, and the cards told of as not
+  seen before.
   `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
   `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
   board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
@@ -495,7 +496,7 @@ packaged, `dist/` does not exist and the section holds only its marks.
   it under namespace `gemini`, key `api_key`, the earlier firmware's, so a board it set up keeps its key
   (FOLLOUP_UI_PORT §19, Gemini). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS, old's names"), for
   the Wi-Fi password's reason. Any 1 to 128 characters of printable ASCII with no space is stored, and Google's check
-  judges it. Until the setup page takes it, the bench build's `gemini key` word stores it
+  judges it. The setup page takes it (§10), and so does the bench build's `gemini key` word
   (`CONFIG_FOLLOUP_BENCH_GEMINI_KEY`, never in a release). An erase forgets it, and so does the bench's
   `gemini forget`.
 - **Welcome's first-run flag is in plain NVS** — the `folloup` feature's live model keeps it under namespace
@@ -550,50 +551,61 @@ packaged, `dist/` does not exist and the section holds only its marks.
 
 ## 9. The Sticky Playground
 
-**ALXV Labs' FolloUp entry in Seeed's Sticky Playground is the community firmware `followup`. Each release of this
-firmware goes there as a new version: a firmware-only package of the release in `dist/`.** The Playground's card
-installs it from the browser once Seeed publishes it. The entry is `firmwares/followup/` in Seeed's registry,
-[Seeed-Projects/reterminal-sticky-playground-registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry).
-It holds version `0.1.0` of the earlier FolloUp firmware, `alxv2016/folloup-sticky` — one merged image at `0x0`,
-built with ESP-IDF 5.5. Its `origin`, `source`, description, preview and README name that firmware. None of
-this repo's releases is in it yet. This firmware is a rewrite of that one, so its first release there is a new version
-of the same entry, not a second entry (the person's decision, 2026-11-29). Seeed's rules for an entry are their
-[contributing-firmware.md](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/blob/main/docs/contributing-firmware.md).
-The steps for a new version are the [launchpad-dist](../.agents/skills/launchpad-dist/SKILL.md) skill's.
+**ALXV Labs' FolloUp entry in Seeed's Sticky Playground is the community firmware `followup`. Each release goes there
+as a new version: the person uploads the three files in `dist/sticky/` with the form on
+[Seeed's Firmware page](https://www.seeedstudio.com/sticky/playground/firmware/).** The Playground's card installs it
+from the browser once Seeed publishes it. The website's form is the only way in. Seeed's
+[registry on GitHub](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry) is archived (read
+2027-01-01, its last push 2026-12-23), and an archived repo takes no pull request. Its README sends every firmware to
+"the submission form on the Sticky website".
 
-| File in the entry | Holds | Written by |
+The registry's last state holds version `0.1.0` of the earlier FolloUp firmware, `alxv2016/folloup-sticky`: one merged
+image at `0x0`, built with ESP-IDF 5.5. Its text, links and photo describe that firmware, and none of this repo's
+releases is in it. This firmware is a rewrite of that one, so its first release there is a new version of the same
+entry, not a second entry (the person's decision, 2026-11-29). The steps for a new version are the
+[launchpad-dist](../.agents/skills/launchpad-dist/SKILL.md) skill's.
+
+| The form is given | Value | From |
 | --- | --- | --- |
-| `firmware.json` | The card: name, category, summary, description, tags, author, origin, the source and its license, compatibility, the install notes, and each version newest first | By hand; `make_dist.py --seeed` adds each version |
-| `README.md` | What it does, the requirements, the package's origin and hashes, the install, the device test record | By hand, each version |
-| `assets/preview.jpg` | A real photo or screenshot of the firmware on a reTerminal Sticky, as Seeed's field reference asks | By hand |
-| `firmware/<version>/` | The three parts from `dist/sticky/` and Seeed's `manifest.json`: the entry's `name`, offsets in decimal, sizes, SHA-256, `flashSize` `32MB`, `dio`, `80m`, the erase prompt on a new install | `make_dist.py --seeed` |
+| The entry | **Existing firmware**, then the FolloUp card, listed as "Followup" | The person |
+| The version | `PROJECT_VER` | `app_version` in `dist/manifest.json` |
+| The package | `bootloader.bin` at `0x0`, `partition-table.bin` at `0x8000`, `folloup.bin` at `0x10000` | `dist/sticky/` |
+| The device test | Done on a V1.0 and a V2.0, with what was seen | The test below |
+| The card | Summary, links, tags and a photo of the firmware on a reTerminal Sticky | The person's words and photo |
 
-- **What the entry says of this firmware is the person's call** — before this repo's first version there, its
-  `origin`, `source`, description, preview and README are changed by hand to what the person names. The script
-  changes only `flash.versions` and the new version's folder.
-- **Firmware-only, not a source contribution** — the package is the bytes already tested from `dist/`, at the commit
-  `dist/manifest.json` names. Seeed's other route copies the project into their repo and builds it in their CI. That
-  image would differ from the one tested. It would also need the whole tree copied again for each version.
-- **A version is published once** — Seeed keeps every version and never replaces one. A new release therefore raises
-  `PROJECT_VER` in `CMakeLists.txt` (the version the boot log and `dist/manifest.json` report as `app_version`)
-  before it is packaged. `make_dist.py --seeed` refuses a version the entry already has. The entry holds `0.1.0` and
-  `PROJECT_VER` is `0.1.0`, so this repo's first version there needs a higher one.
-- **The registry clone sits beside this repo** — `../reterminal-sticky-playground-registry`. Its `origin` is the fork
-  `alxv2016/reterminal-sticky-playground-registry` and its `upstream` is Seeed's. Pushing and opening a pull request are
-  the person's word.
-- **Each version is tested on both boards from the package itself before its pull request** — Seeed's template asks
-  for first boot, the main workflow, the buttons and touch, a reboot that keeps what is saved, a USB reconnection and
-  a second install. The results go in the entry's `README.md`.
-- **Seeed's flasher asks to erase on a first install** — `new_install_prompt_erase`. The install note in
-  `firmware.json` says to accept it on a first install and skip it on an update, which keeps NVS (§8).
+- **The form's fields are from Seeed's own guide, not seen on the page** `[?]` — their
+  [contributing-firmware.md](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/blob/main/docs/contributing-firmware.md)
+  describes the earlier form, which opened a pull request on the registry and which Seeed's notice retires with it.
+  The form on the website now may ask for something else, so the person reads it before filling it in.
+- **Three separate files, never one merged image** — Seeed's guide says the form takes either. A merged image would
+  wipe NVS, and the Wi-Fi network and Gemini key with it (§8).
+- **What the card says of this firmware is the person's call** — an agent drafts the summary, the links and the tags,
+  and the person submits them. Before this repo's first version, the links go from `alxv2016/folloup-sticky` to
+  `alxv2016/alxvlabs-folloup`.
+- **The submitter's name is "ALXV Labs"** — the entry's author. Seeed's guide marks any other name for the author's
+  review.
+- **The package is the bytes tested, never a source contribution** — they are `dist/`'s, at the commit
+  `dist/manifest.json` names. An image built by Seeed would differ from the one tested.
+- **A version is published once** — a new release raises `PROJECT_VER` in `CMakeLists.txt` before it is packaged. The
+  boot log reports it, and `dist/manifest.json` gives it as `app_version`. Seeed's guide publishes a version whose
+  name holds `beta`, `rc` or `alpha` as beta, and any other as stable. The entry holds `0.1.0`, so `1.0.0` is this
+  repo's first version there.
+- **Each version is tested on both boards from the package itself before it is submitted** — Seeed's guide asks for
+  first boot, the main workflow, the buttons and touch, a reboot that keeps what is saved, a USB reconnection and a
+  second install.
+- **An update from `0.1.0` is expected to keep the Wi-Fi network, the Gemini key and the time zone** `[?]` — both
+  firmwares put `nvs` at `0x9000`, `0x6000` long, and this one reads the earlier one's keys (§8). It is not yet tried
+  on a board.
+- **A first install may be asked to erase** — Seeed's manifests can carry `new_install_prompt_erase`. Accept it on a
+  first install and skip it on an update, which keeps NVS (§8).
 - **The flash size is `32MB`** — the reTerminal Sticky's flash
   ([STICKY_HARDWARE_SPECS §2](STICKY_HARDWARE_SPECS.md#2-firmware-facts)) and `build/flasher_args.json`'s. Seeed's
-  `create:manifest` tool writes `16MB` unless told otherwise. Their field reference names `16MB` too.
+  field reference names `16MB`, which is wrong for this board.
 - **The flash mode is `dio`, though the board runs QIO** — when QIO is chosen, ESP-IDF writes `dio` into the image's
   header. The bootloader then switches the flash to QIO (`ESPTOOLPY_FLASHMODE` in its `esptool_py` Kconfig: "dio
   mode for QIO/QOUT, bootloader then upgrades"). `build/flasher_args.json` gives `dio`.
-- **The preview carries no EXIF** — a phone's photo records where and when it is taken and on which phone. A public
-  pull request would publish that. The preview keeps only the image and its colour profile.
+- **The photo carries no EXIF** — a phone's photo records where and when it is taken and on which phone, and the card
+  is public. The photo keeps only the image and its colour profile.
 - **Seeed's flasher on the CH343P is not yet seen** — ESP Launchpad's picker cannot see the chip (§8). No install
   through Seeed's flasher has been tried with this firmware.
 

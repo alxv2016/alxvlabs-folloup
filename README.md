@@ -10,10 +10,27 @@ can put anywhere: a steady, low-interruption reminder instead of one more notifi
 **FolloUp is a voice-first companion on always-on e-paper: record ideas, to-dos and notes in the moment, let Gemini
 transcribe and summarize them, and keep the ones that matter in front of you as stickies.**
 
+**Hands full? Say "Hey Sticky" and record hands-free.** [How it works](#hey-sticky-hands-free-recording)
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/feature_walk/after_fixes/stress/clip0074_home.png" width="240" alt="Home greets you with Pick up where you left off, over the to-dos' progress bar and a menu: Follow-ups 42, Summaries, Vibe check, Notes 120 and To-dos 57"></td>
+    <td align="center"><img src="docs/feature_walk/stress/clip0050_followups.png" width="240" alt="The Follow-ups list for today: five pinned recordings, each with a tick box, its time, its length, the start of its transcript and its kind, Idea, To-do or Note"></td>
+    <td align="center"><img src="docs/feature_walk/17_summary.png" width="240" alt="Summaries, on its Notes tab: Gemini's summary of the day's notes, with a Notes summarized message and a Summarize button below"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Home</b><br>Everything you caught, at a glance</td>
+    <td align="center"><b>Follow-ups</b><br>The ones that matter, pinned</td>
+    <td align="center"><b>Summaries</b><br>Your day, condensed by Gemini</td>
+  </tr>
+</table>
+
+Screenshots from a reTerminal Sticky.
+
 ## What it's for
 
 - Catching a sudden idea by voice, before it's forgotten
-- Recording quick to-dos and notes hands-free, in the middle of something else
+- Recording a quick note hands-free, in the middle of something else
 - Keeping a small, always-visible set of follow-ups on a desk, a fridge or a wall
 - Coming back to past ideas to decide which are still worth pursuing
 - Getting your thoughts organized without living in another app on your phone
@@ -24,6 +41,17 @@ transcribe and summarize them, and keep the ones that matter in front of you as 
 
 Hold the AI button and speak. Every capture starts as a voice recording, saved as an **Idea**, a **To-do** or a
 **Note**, so the thought is down the instant it arrives, with nothing to type.
+
+### "Hey Sticky": hands-free recording
+
+Say **"Hey Sticky"**, wait for the sound, and speak for up to 10 seconds. FolloUp stops when you pause and
+saves your words as a Note five seconds later, so you never have to touch it. Want a To-do or an Idea instead? Tap it
+before the five seconds are up.
+
+The Sticky recognizes the phrase by itself: it needs no internet to listen, and nothing it hears leaves the Sticky
+unless it is saved as a recording. It listens while it is awake and unlocked with an SD card in. Plugged in, it stays
+awake; on battery it sleeps, and stops listening, after three minutes untouched. You can switch off Wake word, or the
+Mic altogether, in Settings.
 
 ### Transcripts and summaries by Gemini
 
@@ -67,7 +95,7 @@ FolloUp fits the moments you want to capture, plan or revisit without a screen a
 | Use | What FolloUp does |
 | --- | --- |
 | Idea | Capture a spark by voice and revisit it later with a vibe check |
-| To-do | Record a task hands-free and follow up until it's done |
+| To-do | Record a task by voice and follow up until it's done |
 | Note | Keep a quick thought or reminder, transcribed and summarized |
 | Follow-up | Flag what matters so it stays top of mind |
 | Stickies | Keep your active follow-ups on the e-paper as always-on reminders |

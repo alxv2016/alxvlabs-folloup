@@ -5,7 +5,6 @@
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --check                  # dist/ against its manifest
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --test                   # the script's own cases
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --base-url https://…/dist/
-    python3 .agents/skills/launchpad-dist/scripts/make_dist.py --seeed ../reterminal-sticky-playground-registry
 
 One board, one image: the reTerminal Sticky, V1.0 (SSD1677) and V2.0 (SSD2677) alike. It builds with `idf.py build`
 in build/ (ESP-IDF 6.1.1 activated, through the build-run-test skill's quiet.py), refuses an sdkconfig that reads
@@ -13,8 +12,8 @@ otherwise than sdkconfig.defaults on any option the defaults set, a flash-encryp
 encrypted part, a Wi-Fi name or password in a Kconfig value and a private key in a part, reads build/flasher_args.json
 for the parts and their offsets (never hard-coded) and copies them to dist/sticky/ under stable names: bootloader.bin,
 partition-table.bin, folloup.bin. It never writes a merged image, and refuses a part that
-would land on the nvs partition (partitions.csv): NVS at 0x9000 is what the device keeps across an update. main/main.cpp
-sets it up at boot and no part of the firmware writes a key to it yet (APP_ARCHITECTURE §8).
+would land on the nvs partition (partitions.csv): NVS at 0x9000 is what the device keeps across an update, and KEPT
+below names what it holds (APP_ARCHITECTURE §8).
 
 It writes, all under dist/:
   sticky.toml           ESP Launchpad's minimal-flasher config: the parts as raw URLs at their offsets, chip esp32s3,
@@ -35,13 +34,7 @@ dist's commit, and each part's content scanned again (not over NVS, no private k
 the README's marks present: no release is packaged yet. The build is checked and staged before dist/ is touched, so a
 refusal leaves dist/ as it was.
 
---seeed <clone> builds nothing: it takes the release in dist/, once --check passes, to a clone of Seeed's Sticky
-Playground registry as a new version of the entry firmwares/followup (APP_ARCHITECTURE §9): the three parts into
-firmware/<PROJECT_VER>/, Seeed's manifest.json beside them (decimal offsets, each part's size and SHA-256, the flash
-settings, the erase prompt on a new install), and the version first in firmware.json's flash.versions. A version is
-published once, so it refuses one the entry already has: raise PROJECT_VER in CMakeLists.txt and package again. It
-refuses a -dirty release and an entry with no firmware.json; the entry itself, its README and its test record are
-written by hand.
+The same three parts are what the person uploads to Seeed's Sticky Playground, on its website (APP_ARCHITECTURE §9).
 """
 
 from __future__ import annotations
@@ -52,7 +45,6 @@ import csv
 import hashlib
 import io
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -100,26 +92,24 @@ CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
 # at boot, timezone_service keeps the time zone and the time override there, wifi_service the Wi-Fi network it last joined and the access
 # point's password, gemini_service the Gemini key, and the folloup feature Welcome's first-run flag, Settings' Mic
-# and Wake word, and the last mark "Archive older recordings in Settings." was told at (`app_state/arch_told`). Change
-# this, and the texts that use it, when a feature keeps something more there.
+# and Wake word, the last mark "Archive older recordings in Settings." was told at (`app_state/arch_told`), and the
+# cards it told of as not seen before (`app_state/scan_told`). Change this, and the texts that use it, when a feature
+# keeps something more there.
 KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding "
         "against the network, which sets the clock at the next join, the Wi-Fi network is forgotten "
         "until it is joined again on the Wi-Fi screen, the access point gets a new password, shown in Settings, the "
         "next time it is turned on, the Gemini key is forgotten until it is entered again, Mic and Wake word turn "
-        "back on in Settings, the reminder to archive older recordings shows again once 25 can be archived, and "
-        "Welcome opens at the next boot as at a first run")
+        "back on in Settings, the reminder to archive older recordings shows again once 25 can be archived, the "
+        "reminder to scan a card not seen before shows once more, and Welcome opens at the next boot as at a first "
+        "run")
 PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 # What FolloUp is, for the Launchpad text and dist/README.md (DESIGN.md → Overview), and what this release holds.
-ABOUT = ("a voice-first capture companion on always-on e-paper: record an Idea, a To-do or a Note, and keep the "
-         "follow-ups that matter in view as Stickies. This release is FolloUp's own screens: hold OK to record, and "
-         "Home opens Follow-ups, Summaries, Vibe check, Notes and To-dos.")
+ABOUT = ("a voice-first capture companion on always-on e-paper: hold OK to record an Idea, a To-do or a Note, or say "
+         "\"Hey Sticky\" to record a Note hands-free. Gemini transcribes and summarizes your recordings, your microSD "
+         "card keeps them, and the follow-ups that matter stay in view as Stickies. Home opens Follow-ups, Summaries, "
+         "Vibe check, Notes and To-dos.")
 DRIVER = "Its USB-C goes through a WCH CH343P USB-serial chip; if no port appears, install WCH's CH34x driver."
 
-# The entry's folder and id in Seeed's Sticky Playground registry: ALXV Labs' FolloUp entry, `followup`, which
-# Seeed's registry already lists from the earlier firmware alxv2016/folloup-sticky (APP_ARCHITECTURE §9).
-SEEED_ID = "followup"
-SEEED_BAUD = 460800  # the baud Seeed's manifests pass the browser flasher
-SEEED_CHANNEL = "experimental"  # a new version's channel; the person moves it to beta or stable in the PR
 # The repo's README.md carries its section between these marks — Markdown comments, drawn by no renderer — written
 # from the manifest and checked by --check.
 BEGIN = "[//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)"
@@ -283,6 +273,11 @@ def idf_version() -> tuple[str, str, str]:
     return desc.get("git_revision", "?"), desc.get("target", "?"), desc.get("project_version", "?")
 
 
+def release_name(info: dict) -> str:
+    """The version a person reads: PROJECT_VER, as the boot log and Seeed's form give it, then the commit's own."""
+    return f"{info['app_version']} ({info['version']})"
+
+
 def toml_text(info: dict, base: str) -> str:
     chip = info["chip"]
     parts = ",\n".join(f'    "{p["url"]}"' for p in info["parts"])
@@ -290,7 +285,7 @@ def toml_text(info: dict, base: str) -> str:
     return f"""# ESP Launchpad's minimal flasher for {PRODUCT} on the {TITLE}, written by
 # .agents/skills/launchpad-dist/scripts/make_dist.py — never edited by hand.
 #   {info['launchpad']}
-# Version {info['version']} (commit {info['commit'][:12]}), ESP-IDF {info['idf']}, chip {chip}.
+# Version {release_name(info)}, commit {info['commit'][:12]}, ESP-IDF {info['idf']}, chip {chip}.
 #
 # Three parts at the offsets build/flasher_args.json gives, never one merged image. Launchpad's one-click flasher
 # erases the whole flash before it writes, so this link is a fresh install: the {TITLE}'s NVS at 0x9000 is wiped.
@@ -325,7 +320,7 @@ def launchpad_text(info: dict, base: str) -> str:
         f"{TITLE}'s port, {PORT}, and wait for it to restart into {PRODUCT}. {DRIVER}",
         f"This one-click flash erases the whole {TITLE} first, NVS with it: {KEPT}. To "
         f"update without erasing, write the three files on Launchpad's DIY page, which erases nothing: {steps}.",
-        f"Version {info['version']}, ESP-IDF {info['idf']}.",
+        f"Version {release_name(info)}, ESP-IDF {info['idf']}.",
     ]) + "\n"
 
 
@@ -385,7 +380,7 @@ def readme_text(info: dict) -> str:
         "",
         "The addresses are the build's own (`flasher_args.json`).",
         "",
-        f"{TITLE}, version `{info['version']}`, ESP-IDF {info['idf']}:",
+        f"{TITLE}, version {release_name(info)}, ESP-IDF {info['idf']}:",
         "",
         *files_table(info, f"{BOARD}/"),
         "",
@@ -409,7 +404,8 @@ def root_block(info: dict) -> str:
     return "\n".join([
         BEGIN,
         "",
-        "Chrome or Edge on a desktop computer. Versions and checksums: [dist/manifest.json](dist/manifest.json).",
+        f"Version {release_name(info)}, in Chrome or Edge on a desktop computer. Checksums:",
+        "[dist/manifest.json](dist/manifest.json).",
         "",
         f"Open [esptool-js]({ESPTOOL_JS}), click **Connect** and pick \"USB Single Serial\". Add these three files at",
         "their addresses, the first row changed from `0x1000` to `0x0`. Leave Flash Mode, Frequency and Size at",
@@ -476,58 +472,6 @@ def write_dist(out: Path, base: str, meta: dict, parts: list[tuple[str, str, byt
     return info
 
 
-def seeed_manifest(info: dict, name: str = PRODUCT) -> dict:
-    """Seeed's flash manifest for dist/'s parts, from dist/manifest.json: offsets in decimal, as their schema asks, and
-    `name` the entry's firmware.json name, which their schema asks it to repeat."""
-    flash = info.get("flash", {})
-    return {"name": name, "version": info["app_version"], "flashSize": flash.get("flash_size", "32MB"),
-            "flashMode": flash.get("flash_mode", "dio"), "flashFreq": flash.get("flash_freq", "80m"),
-            "baudRate": SEEED_BAUD, "new_install_prompt_erase": True,
-            "builds": [{"chipFamily": "ESP32-S3",
-                        "parts": [{"path": p["name"], "offset": int(p["offset"], 16), "size": p["size"],
-                                   "sha256": p["sha256"]} for p in info["parts"]]}]}
-
-
-def seeed_add_version(firmware: dict, version: str) -> str | None:
-    """The version first in firmware.json's flash.versions; why not, when the entry already has it."""
-    versions = firmware.setdefault("flash", {}).setdefault("versions", [])
-    if any(v.get("version") == version for v in versions):
-        return (f"version {version} is already in the entry: a version is published once — raise PROJECT_VER in "
-                "CMakeLists.txt and package again")
-    versions.insert(0, {"version": version, "channel": SEEED_CHANNEL,
-                        "manifestPath": f"firmware/{version}/manifest.json"})
-    return None
-
-
-def cmd_seeed(registry: Path, dist: Path = DIST, checked=None) -> int:
-    """dist/'s release into the registry clone's entry as a new version; refuses before writing anything."""
-    if (checked or check)(dist) != 0:
-        refuse("dist/ fails its check; package the release again first")
-    info = json.loads((dist / "manifest.json").read_text())
-    version = info.get("app_version", "")
-    if info.get("version", "").endswith("-dirty") or not version:
-        refuse("dist/ holds a -dirty release or no app version; package a committed one")
-    entry = registry / "firmwares" / SEEED_ID
-    if not (entry / "firmware.json").is_file():
-        refuse(f"no {entry / 'firmware.json'}: the entry is made once, by hand (APP_ARCHITECTURE §9)")
-    out = entry / "firmware" / version
-    if out.exists():
-        refuse(f"{out} exists: a version is published once — raise PROJECT_VER in CMakeLists.txt and package again")
-    firmware = json.loads((entry / "firmware.json").read_text())
-    problem = seeed_add_version(firmware, version)
-    if problem:
-        refuse(problem)
-    out.mkdir(parents=True)
-    for p in info["parts"]:
-        shutil.copyfile(dist / BOARD / p["name"], out / p["name"])
-    (out / "manifest.json").write_text(json.dumps(seeed_manifest(info, firmware.get("name", PRODUCT)), indent=2) + "\n")
-    (entry / "firmware.json").write_text(json.dumps(firmware, indent=2, ensure_ascii=False) + "\n")
-    print(f"make_dist --seeed: {PRODUCT} {version} ({info['version']}) → {out}")
-    print("next: the README's version, origin, hashes and test record by hand; npm test and npm run validate in the "
-          "clone; the device test on both boards; then the PR (APP_ARCHITECTURE §9)")
-    return 0
-
-
 def cmd_build(args: argparse.Namespace) -> int:
     readme = REPO / "README.md"
     if not marks_in(readme.read_text()):
@@ -564,7 +508,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     readme.write_text(root_readme(info, readme.read_text()))
-    print(f"make_dist: {TITLE} {info['version']} — "
+    print(f"make_dist: {TITLE} {release_name(info)} — "
           + ", ".join(f"{p['name']} {p['size']:,} B at {p['offset']}" for p in info["parts"]))
     print(f"  {info['launchpad']}")
     return check()
@@ -600,7 +544,7 @@ def check(dist: Path = DIST, readme: Path = REPO / "README.md", build: Path = BU
     except json.JSONDecodeError as e:
         print(f"make_dist --check: dist/manifest.json does not parse: {e}")
         return 1
-    keys = ("base_url", "version", "commit", "idf", "chip", "toml", "launchpad", "parts")
+    keys = ("base_url", "version", "app_version", "commit", "idf", "chip", "toml", "launchpad", "parts")
     lacking = [k for k in keys if k not in info]
     parts_ok = isinstance(info.get("parts"), list) and all(
         isinstance(p, dict) and {"name", "role", "offset", "size", "sha256", "url"} <= p.keys() for p in info["parts"])
@@ -680,7 +624,7 @@ def check(dist: Path = DIST, readme: Path = REPO / "README.md", build: Path = BU
         print(f"  note: {n}")
     for p in problems:
         print(f"  FAIL {p}")
-    print(f"make_dist --check: {'OK' if not problems else f'{len(problems)} problem(s)'} — {TITLE} {info['version']}")
+    print(f"make_dist --check: {'OK' if not problems else f'{len(problems)} problem(s)'} — {TITLE} {release_name(info)}")
     return 1 if problems else 0
 
 
@@ -714,8 +658,8 @@ def self_test() -> int:
     expect("a Kconfig password's value never printed",
            "hunter2" not in (config_problem("x", 'CONFIG_X_PASSWORD="hunter2"\n') or ""))
     base = "https://raw.githubusercontent.com/o/r/main/dist/"
-    info = {"version": "abc1234", "commit": "abc1234" * 6, "idf": "v6.1.1", "chip": "esp32s3", "app_name": PRODUCT,
-            "toml": f"{BOARD}.toml", "launchpad": f"{LAUNCHPAD}{base}{BOARD}.toml",
+    info = {"version": "abc1234", "commit": "abc1234" * 6, "app_version": "1.2.3", "idf": "v6.1.1",
+            "chip": "esp32s3", "app_name": PRODUCT, "toml": f"{BOARD}.toml", "launchpad": f"{LAUNCHPAD}{base}{BOARD}.toml",
             "parts": [{"name": n, "role": r, "offset": o, "size": 1, "sha256": "0", "url": f"{base}{BOARD}/{n}"}
                       for (r, n), o in zip(PART_NAMES.items(), ("0x0", "0x8000", "0x10000"))]}
     if tomllib:  # the TOML's own parse, where the Python has tomllib (3.11+)
@@ -732,6 +676,8 @@ def self_test() -> int:
     expect("README without marks left alone", root_readme(info, "# R\n") is None)
     expect("the esptool-js steps' anchor", "## Flash with esptool-js" in readme_text(info))
     expect("Launchpad's text links the steps", repo_page(base) in launchpad_text(info, base))
+    expect("PROJECT_VER in every text a person reads",
+           all("1.2.3 (abc1234)" in t for t in (written, readme_text(info), launchpad_text(info, base))))
 
     def refused(fn, *args) -> str | None:
         """refuse()'s message when `fn` refuses, else None."""
@@ -786,7 +732,7 @@ def self_test() -> int:
     # check() on a made-up dist/ in a scratch folder, its git questions answered by the test.
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        meta = {"version": "abc1234", "commit": "abc1234" * 6, "app_version": "abc1234", "idf": "v6.1.1",
+        meta = {"version": "abc1234", "commit": "abc1234" * 6, "app_version": "1.2.3", "idf": "v6.1.1",
                 "chip": "esp32s3", "flash": {}}
         parts = [("bootloader", "0x0", b"B" * 64), ("partition-table", "0x8000", b"P" * 64),
                  ("app", "0x10000", b"A" * 256)]
@@ -817,37 +763,9 @@ def self_test() -> int:
         expect("check fails an edited README section", run_check() == 1)
         readme.write_text(root_readme(made, text))
         expect("check passes again once restored", run_check() == 0)
-
-        # --seeed into a made-up registry clone.
-        made["app_version"] = "1.2.3"
-        (tmp / "dist" / "manifest.json").write_text(json.dumps(made, indent=2) + "\n")
-        seeed = seeed_manifest(made)
-        expect("Seeed's offsets in decimal", [p["offset"] for p in seeed["builds"][0]["parts"]] == [0, 0x8000, 0x10000])
-        expect("Seeed's manifest takes PROJECT_VER", seeed["version"] == "1.2.3")
-        entry = tmp / "registry" / "firmwares" / SEEED_ID
-
-        def run_seeed() -> bool:
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    return cmd_seeed(tmp / "registry", tmp / "dist", lambda _: 0) == 0
-            except SystemExit:
-                return False
-
-        expect("--seeed refuses a clone with no entry", not run_seeed())
-        entry.mkdir(parents=True)
-        (entry / "firmware.json").write_text(json.dumps({"id": SEEED_ID, "name": "Entry Name", "flash": {"versions": [
-            {"version": "1.0.0", "channel": "beta", "manifestPath": "firmware/1.0.0/manifest.json"}]}}))
-        expect("--seeed writes a new version", run_seeed())
-        written = json.loads((entry / "firmware" / "1.2.3" / "manifest.json").read_text())
-        parts_ok = all((entry / "firmware" / "1.2.3" / p["path"]).read_bytes()
-                       == (tmp / "dist" / BOARD / p["path"]).read_bytes() for p in written["builds"][0]["parts"])
-        expect("--seeed copies dist/'s parts unchanged", parts_ok)
-        expect("--seeed's manifest takes the entry's name", written["name"] == "Entry Name")
-        listed = json.loads((entry / "firmware.json").read_text())["flash"]["versions"]
-        expect("--seeed puts the version first", [v["version"] for v in listed] == ["1.2.3", "1.0.0"])
-        expect("--seeed refuses a version published once", not run_seeed())
-        expect("a version already listed refused", seeed_add_version({"flash": {"versions": [
-            {"version": "1.2.3"}]}}, "1.2.3") is not None)
+        bare = {k: v for k, v in made.items() if k != "app_version"}
+        (tmp / "dist" / "manifest.json").write_text(json.dumps(bare))
+        expect("check fails a manifest with no app_version", run_check() == 1)
     for name in failures:
         print(f"  FAIL {name}")
     print(f"make_dist --test: {'OK' if not failures else f'{len(failures)} failure(s)'}")
@@ -865,13 +783,9 @@ def main() -> int:
     parser.add_argument("--log-dir", type=Path, help="quiet.py's log directory; pass the scratchpad")
     parser.add_argument("--check", action="store_true", help="verify dist/ against its manifest; builds nothing")
     parser.add_argument("--test", action="store_true", help="the script's own cases; builds and writes nothing")
-    parser.add_argument("--seeed", type=Path, metavar="CLONE",
-                        help="dist/'s release into a clone of Seeed's Sticky Playground registry as a new version")
     args = parser.parse_args()
     if args.test:
         return self_test()
-    if args.seeed:
-        return cmd_seeed(args.seeed.resolve())
     return check() if args.check else cmd_build(args)
 
 
