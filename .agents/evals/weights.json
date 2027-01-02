@@ -4,27 +4,27 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 19.3
+        "weight": 20
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 20
+        "weight": 20.8
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 40
+        "weight": 37.7
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 9.9
+        "weight": 10.3
       },
       "state": {
         "label": "Clarity of state and feedback",
-        "weight": 5
+        "weight": 5.2
       },
       "medium": {
         "label": "Fit to the medium: e-ink cost, ghosting",
-        "weight": 5.8
+        "weight": 6
       }
     },
     "ux-designer": {
@@ -1270,6 +1270,23 @@
         "balance": 9.9,
         "state": 5,
         "medium": 5.8
+      }
+    },
+    {
+      "at": "2027-01-01T21:22:16",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 40,
+      "to": 37.7,
+      "why": "set by the person",
+      "words": "ok let's chagne it back",
+      "weights": {
+        "hierarchy": 20,
+        "spacing": 20.8,
+        "consistency": 37.7,
+        "balance": 10.3,
+        "state": 5.2,
+        "medium": 6
       }
     }
   ]
