@@ -3,6 +3,7 @@
 
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --log-dir <scratchpad>   # build and package
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --check                  # dist/ against its manifest
+    python3 .agents/skills/launchpad-dist/scripts/make_dist.py --merged                 # the one file for Seeed's form
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --test                   # the script's own cases
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --base-url https://…/dist/
 
@@ -11,15 +12,15 @@ in build/ (ESP-IDF 6.1.1 activated, through the build-run-test skill's quiet.py)
 otherwise than sdkconfig.defaults on any option the defaults set, a flash-encryption or secure-boot build, an
 encrypted part, a Wi-Fi name or password in a Kconfig value and a private key in a part, reads build/flasher_args.json
 for the parts and their offsets (never hard-coded) and copies them to dist/sticky/ under stable names: bootloader.bin,
-partition-table.bin, folloup.bin. It never writes a merged image, and refuses a part that
-would land on the nvs partition (partitions.csv): NVS at 0x9000 is what the device keeps across an update, and KEPT
-below names what it holds (APP_ARCHITECTURE §8).
+partition-table.bin, folloup.bin. It refuses a part that would land on the nvs partition (partitions.csv): NVS at
+0x9000 is what the device keeps across an update, and KEPT below names what it holds (APP_ARCHITECTURE §8).
 
 It writes, all under dist/:
   sticky.toml           ESP Launchpad's minimal-flasher config: the parts as raw URLs at their offsets, chip esp32s3,
                         kept for the day Launchpad's port picker lists the CH343P
   sticky/launchpad.md   the text Launchpad shows beside the flash (`readme.text`)
-  manifest.json         the version, commit, ESP-IDF, each part's offset, size and SHA-256, the Launchpad link
+  manifest.json         the version, commit, ESP-IDF, each part's offset, size and SHA-256, the merged file's name, size
+                        and SHA-256, the Launchpad link
   README.md             the steps with esptool-js, the files with their addresses, and why Launchpad cannot see the
                         device
 and rewrites the repo's README.md between its launchpad-dist marks with the same section, its links relative.
@@ -34,7 +35,10 @@ dist's commit, and each part's content scanned again (not over NVS, no private k
 the README's marks present: no release is packaged yet. The build is checked and staged before dist/ is touched, so a
 refusal leaves dist/ as it was.
 
-The same three parts are what the person uploads to Seeed's Sticky Playground, on its website (APP_ARCHITECTURE §9).
+Seeed's Sticky Playground takes one merged file written at 0x0 (APP_ARCHITECTURE §9). --merged joins dist/'s three
+parts into it, the gaps filled with 0xFF, once --check passes, and writes it to the path given, by default the ignored
+build/ under the name the manifest gives. It is made from the parts at any time, byte for byte, so git does not hold
+it. Installing it resets NVS, which lies in a gap it fills; the three parts leave NVS alone.
 """
 
 from __future__ import annotations
@@ -73,6 +77,7 @@ APP_FILE = "folloup.bin"  # project(folloup) in CMakeLists.txt, as flasher_args.
 # flasher_args.json's role → the stable name in dist/sticky/.
 PART_NAMES = {"bootloader": "bootloader.bin", "partition-table": "partition-table.bin", "app": "folloup.bin"}
 LAUNCHPAD_TEXT = "launchpad.md"  # what Launchpad shows beside the flash (`readme.text`)
+MERGED_LIMIT = 16 * 1024 * 1024  # "up to 16 MB", Seeed's form (APP_ARCHITECTURE §9)
 # Launchpad's minimal flasher: the TOML named by ?flashConfigURL= (github.com/espressif/esp-launchpad).
 LAUNCHPAD = "https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL="
 LAUNCHPAD_HOME = "https://espressif.github.io/esp-launchpad/"
@@ -90,12 +95,13 @@ BENCH_SWITCH = re.compile(r"^(CONFIG_FOLLOUP_BENCH_\w+)=y$", re.M)
 KEY_BLOCK = re.compile(rb"PRIVATE KEY-----\r?\n[A-Za-z0-9+/=\r\n]{64,}")
 CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What a full erase of NVS loses (APP_ARCHITECTURE §8), in the words every text below uses: main/main.cpp sets NVS up
-# at boot, timezone_service keeps the time zone and the time override there, wifi_service the Wi-Fi network it last joined and the access
-# point's password, gemini_service the Gemini key, and the folloup feature Welcome's first-run flag, Settings' Mic
-# and Wake word, the last mark "Archive older recordings in Settings." was told at (`app_state/arch_told`), and the
-# cards it told of as not seen before (`app_state/scan_told`). Change this, and the texts that use it, when a feature
-# keeps something more there.
-KEPT = ("the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding "
+# at boot, timezone_service keeps the time zone and the time override there, wifi_service the Wi-Fi network it last
+# joined and the access point's password, gemini_service the Gemini key, language the language chosen, and the folloup
+# feature Welcome's first-run flag, Settings' Mic and Wake word, the last mark "Archive older recordings in Settings."
+# was told at (`app_state/arch_told`), and the cards it told of as not seen before (`app_state/scan_told`). Change
+# this, and the texts that use it, when a feature keeps something more there.
+KEPT = ("the language goes back to English until it is chosen again, "
+        "the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding "
         "against the network, which sets the clock at the next join, the Wi-Fi network is forgotten "
         "until it is joined again on the Wi-Fi screen, the access point gets a new password, shown in Settings, the "
         "next time it is turned on, the Gemini key is forgotten until it is entered again, Mic and Wake word turn "
@@ -107,7 +113,7 @@ PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 ABOUT = ("a voice-first capture companion on always-on e-paper: hold OK to record an Idea, a To-do or a Note, or say "
          "\"Hey Sticky\" to record a Note hands-free. Gemini transcribes and summarizes your recordings, your microSD "
          "card keeps them, and the follow-ups that matter stay in view as Stickies. Home opens Follow-ups, Summaries, "
-         "Vibe check, Notes and To-dos.")
+         "Vibe check, Notes and To-dos. It speaks English and Simplified Chinese.")
 DRIVER = "Its USB-C goes through a WCH CH343P USB-serial chip; if no port appears, install WCH's CH34x driver."
 
 # The repo's README.md carries its section between these marks — Markdown comments, drawn by no renderer — written
@@ -169,6 +175,27 @@ def part_problem(role: str, offset: str, data: bytes, nvs: tuple[int, int] | Non
     if KEY_BLOCK.search(data):
         return f"the {role} carries a private key"
     return None
+
+
+def merged_image(parts: list[tuple[str, bytes]]) -> bytes:
+    """The one file Seeed's form takes: each (offset, bytes) part at its offset from 0x0, every gap 0xFF as erased
+    flash reads — NVS's among them, so installing it resets NVS."""
+    image = bytearray()
+    for offset, data in sorted(parts, key=lambda p: int(p[0], 16)):
+        start = int(offset, 16)
+        if start < len(image):
+            refuse(f"the part at {offset} overlaps the one before it")
+        image += b"\xff" * (start - len(image)) + data
+    if len(image) > MERGED_LIMIT:
+        refuse(f"the merged file is {len(image):,} B, over the {MERGED_LIMIT:,} B Seeed's form takes")
+    return bytes(image)
+
+
+def merged_entry(app_version: str, parts: list[tuple[str, bytes]]) -> dict:
+    """The manifest's record of the merged file: its name, where it is written, its size and its SHA-256."""
+    image = merged_image(parts)
+    return {"name": f"{PRODUCT.lower()}-{app_version}-reterminal-sticky.bin", "offset": "0x0", "size": len(image),
+            "sha256": hashlib.sha256(image).hexdigest()}
 
 
 def config_problem(name: str, text: str) -> str | None:
@@ -287,7 +314,7 @@ def toml_text(info: dict, base: str) -> str:
 #   {info['launchpad']}
 # Version {release_name(info)}, commit {info['commit'][:12]}, ESP-IDF {info['idf']}, chip {chip}.
 #
-# Three parts at the offsets build/flasher_args.json gives, never one merged image. Launchpad's one-click flasher
+# Three parts at the offsets build/flasher_args.json gives. Launchpad's one-click flasher
 # erases the whole flash before it writes, so this link is a fresh install: the {TITLE}'s NVS at 0x9000 is wiped.
 # Writing the same three parts by hand on Launchpad's DIY page erases nothing, and NVS stays (dist/README.md;
 # APP_ARCHITECTURE §8).
@@ -351,8 +378,10 @@ def readme_text(info: dict) -> str:
         "  `/dev/cu.wchusbserial…` on a Mac. If no port appears, install WCH's CH34x driver; a charge-only USB-C cable",
         "  shows no port either.",
         f"- **An update erases nothing.** The three files leave the {TITLE}'s NVS at `0x9000` as it is — the reason",
-        "  the firmware is three files, not one merged image.",
+        "  the firmware is three files here.",
         f"  A full erase wipes NVS: {KEPT}.",
+        "- **Seeed's Sticky Playground installs the same firmware as one file** written from `0x0`, which takes in",
+        "  NVS, so an install from there resets what a full erase of NVS does. The recordings on the microSD card stay.",
         "- The version and each file's SHA-256: [manifest.json](manifest.json).",
         "",
         "## Flash with esptool-js",
@@ -464,7 +493,8 @@ def write_dist(out: Path, base: str, meta: dict, parts: list[tuple[str, str, byt
                        "sha256": hashlib.sha256(data).hexdigest(), "url": f"{base}{BOARD}/{name}"})
     info = {"generated_by": str(Path(__file__).resolve().relative_to(REPO)), "base_url": base, "board": BOARD,
             "title": TITLE, "app_name": PRODUCT, **meta, "built": date.today().isoformat(), "toml": f"{BOARD}.toml",
-            "launchpad": f"{LAUNCHPAD}{base}{BOARD}.toml", "parts": listed}
+            "launchpad": f"{LAUNCHPAD}{base}{BOARD}.toml", "parts": listed,
+            "merged": merged_entry(meta["app_version"], [(offset, data) for _, offset, data in parts])}
     (out / BOARD / LAUNCHPAD_TEXT).write_text(launchpad_text(info, base))
     (out / f"{BOARD}.toml").write_text(toml_text(info, base))
     (out / "manifest.json").write_text(json.dumps(info, indent=2) + "\n")
@@ -514,6 +544,33 @@ def cmd_build(args: argparse.Namespace) -> int:
     return check()
 
 
+def dist_parts(info: dict, dist: Path) -> list[tuple[str, bytes]]:
+    """(offset, bytes) of each part dist/ holds."""
+    return [(p["offset"], (dist / BOARD / p["name"]).read_bytes()) for p in info["parts"]]
+
+
+def cmd_merged(out: Path, dist: Path = DIST, checked=lambda: check()) -> int:
+    """The one file for Seeed's form, joined from dist/'s own parts once --check passes, which compares their merged
+    hash with the manifest's. Given a folder, it goes there under the manifest's name. The dist and its check are
+    arguments for --test."""
+    if checked() or not dist.exists():
+        print("make_dist --merged: no release that passes --check — nothing written")
+        return 1
+    info = json.loads((dist / "manifest.json").read_text())
+    if info["version"].endswith("-dirty"):
+        print("make_dist --merged: the dist was made with --allow-dirty — nothing written")
+        return 1
+    if out.is_dir() or out == BUILD:
+        out = out / info["merged"]["name"]
+    if dist.resolve() in out.resolve().parents:
+        print("make_dist --merged: dist/ holds the three parts alone — give a path outside it; nothing written")
+        return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(merged_image(dist_parts(info, dist)))
+    print(f"make_dist --merged: {out} — {info['merged']['size']:,} B, written at 0x0, SHA-256 {sha256(out)}")
+    return 0
+
+
 def firmware_changed_since(commit: str) -> str | None:
     """The firmware files changed between `commit` and HEAD, one a line; None when the commit is not in this clone."""
     try:
@@ -544,7 +601,7 @@ def check(dist: Path = DIST, readme: Path = REPO / "README.md", build: Path = BU
     except json.JSONDecodeError as e:
         print(f"make_dist --check: dist/manifest.json does not parse: {e}")
         return 1
-    keys = ("base_url", "version", "app_version", "commit", "idf", "chip", "toml", "launchpad", "parts")
+    keys = ("base_url", "version", "app_version", "commit", "idf", "chip", "toml", "launchpad", "parts", "merged")
     lacking = [k for k in keys if k not in info]
     parts_ok = isinstance(info.get("parts"), list) and all(
         isinstance(p, dict) and {"name", "role", "offset", "size", "sha256", "url"} <= p.keys() for p in info["parts"])
@@ -574,6 +631,9 @@ def check(dist: Path = DIST, readme: Path = REPO / "README.md", build: Path = BU
             problems.append(f"{p['name']}: {problem}")
         if p["url"] != f"{base}{BOARD}/{p['name']}":
             problems.append(f"{p['name']}'s URL is not under {base}")
+    if all((where / p["name"]).is_file() for p in info["parts"]) \
+            and info["merged"] != merged_entry(info["app_version"], dist_parts(info, dist)):
+        problems.append("the manifest's merged file is not the three parts joined — run make_dist.py")
     toml_path = dist / info["toml"]
     try:
         text = toml_path.read_text()
@@ -712,6 +772,15 @@ def self_test() -> int:
     expect("a wrong app name refused", APP_FILE in (refused(flasher_parts, other) or ""))
     merged = fa(flash_files={"0x0": "merged.bin"})
     expect("a merged image at 0x0 refused", "writes no" in (refused(flasher_parts, merged) or ""))
+    joined = merged_image([("0x10", b"AA"), ("0x0", b"B" * 4), ("0x8", b"P" * 4)])
+    expect("the merged file holds each part at its offset, gaps 0xFF",
+           joined == b"BBBB" + b"\xff" * 4 + b"PPPP" + b"\xff" * 4 + b"AA")
+    expect("overlapping parts refused", "overlaps" in (refused(merged_image, [("0x0", b"B" * 9), ("0x8", b"P")]) or ""))
+    expect("a merged file over the form's limit refused",
+           "over the" in (refused(merged_image, [(hex(MERGED_LIMIT), b"A")]) or ""))
+    expect("a merged file of the form's limit passes", refused(merged_image, [(hex(MERGED_LIMIT - 1), b"A")]) is None)
+    expect("the merged file named by PROJECT_VER",
+           merged_entry("1.2.3", [("0x0", b"B")])["name"] == "folloup-1.2.3-reterminal-sticky.bin")
     expect("a chip mismatch refused", "target" in (refused(check_chip, "esp32", "esp32s3") or ""))
     expect("a matching chip passes", refused(check_chip, "esp32s3", "esp32s3") is None)
     expect("a clean tree's version", version_of("21dc369", []) == "21dc369")
@@ -763,6 +832,22 @@ def self_test() -> int:
         expect("check fails an edited README section", run_check() == 1)
         readme.write_text(root_readme(made, text))
         expect("check passes again once restored", run_check() == 0)
+
+        def run_merged(out: Path, failing: int = 0) -> int:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return cmd_merged(out, tmp / "dist", lambda: failing)
+
+        one = tmp / "build" / made["merged"]["name"]
+        expect("--merged writes nothing when --check fails", run_merged(tmp / "build", 1) == 1 and not one.exists())
+        expect("--merged given a folder names the file", run_merged(tmp / "build") == 0 and one.is_file())
+        expect("--merged writes the manifest's bytes", one.is_file() and sha256(one) == made["merged"]["sha256"])
+        expect("--merged refuses dist/", run_merged(tmp / "dist") == 1 and run_merged(tmp / "dist" / "x.bin") == 1
+               and not (tmp / "dist" / "x.bin").exists())
+        (tmp / "dist" / "manifest.json").write_text(json.dumps({**made, "version": "abc1234-dirty"}))
+        expect("--merged refuses a -dirty dist", run_merged(tmp / "dirty.bin") == 1 and not (tmp / "dirty.bin").exists())
+        wrong = {**made, "merged": {**made["merged"], "sha256": "0" * 64}}
+        (tmp / "dist" / "manifest.json").write_text(json.dumps(wrong))
+        expect("check fails a merged hash that is not the parts'", run_check() == 1)
         bare = {k: v for k, v in made.items() if k != "app_version"}
         (tmp / "dist" / "manifest.json").write_text(json.dumps(bare))
         expect("check fails a manifest with no app_version", run_check() == 1)
@@ -782,10 +867,15 @@ def main() -> int:
                         help="package uncommitted firmware changes for a local try; the version is marked -dirty")
     parser.add_argument("--log-dir", type=Path, help="quiet.py's log directory; pass the scratchpad")
     parser.add_argument("--check", action="store_true", help="verify dist/ against its manifest; builds nothing")
+    parser.add_argument("--merged", nargs="?", type=Path, const=BUILD, metavar="PATH",
+                        help="write the one merged file for Seeed's form from dist/'s parts, to a file or a folder "
+                             "(default build/)")
     parser.add_argument("--test", action="store_true", help="the script's own cases; builds and writes nothing")
     args = parser.parse_args()
     if args.test:
         return self_test()
+    if args.merged is not None:
+        return cmd_merged(args.merged)
     return check() if args.check else cmd_build(args)
 
 

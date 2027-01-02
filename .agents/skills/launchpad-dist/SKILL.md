@@ -1,6 +1,6 @@
 ---
 name: launchpad-dist
-description: Prepares a release of FolloUp for flashing from the browser with esptool-js (ESP Launchpad's picker has no CH343P) — make_dist.py builds the reTerminal Sticky's one image (V1.0 and V2.0) with idf.py build in build/, refuses a dirty firmware tree, a flash-encryption or secure-boot build and a secret, copies the bootloader, the partition table and the app from build/flasher_args.json into dist/sticky/ as three parts (never a merged image, so NVS at 0x9000 is never covered), writes dist/sticky.toml (chip esp32s3, the parts as raw.githubusercontent.com URLs), dist/manifest.json with each part's offset, size and SHA-256, dist/README.md with the steps in esptool-js — the three files at their offsets with Erase all unticked, which keeps NVS — and the repo README's Flash from the browser section between its marks, then --check against the manifest; and holds the steps for a new version of the FolloUp entry on Seeed's Sticky Playground, which the person submits with the form on Seeed's website. Use when preparing a release for browser flashing or for the Sticky Playground, after a firmware change that dist/ should carry, when dist/ fails its check, or when asked for the browser-flashing steps; flashing a board from a clone is build-run-test's.
+description: Prepares a release of FolloUp for flashing from the browser with esptool-js (ESP Launchpad's picker has no CH343P) — make_dist.py builds the reTerminal Sticky's one image (V1.0 and V2.0) with idf.py build in build/, refuses a dirty firmware tree, a flash-encryption or secure-boot build and a secret, copies the bootloader, the partition table and the app from build/flasher_args.json into dist/sticky/ as three parts that go round NVS at 0x9000, joins them with --merged into the one file Seeed's form takes, which resets NVS, writes dist/sticky.toml (chip esp32s3, the parts as raw.githubusercontent.com URLs), dist/manifest.json with each part's offset, size and SHA-256, dist/README.md with the steps in esptool-js — the three files at their offsets with Erase all unticked, which keeps NVS — and the repo README's Flash from the browser section between its marks, then --check against the manifest; and holds the steps for a new version of the FolloUp entry on Seeed's Sticky Playground, which the person submits with the form on Seeed's website. Use when preparing a release for browser flashing or for the Sticky Playground, after a firmware change that dist/ should carry, when dist/ fails its check, or when asked for the browser-flashing steps; flashing a board from a clone is build-run-test's.
 metadata:
   scope: project
 ---
@@ -36,20 +36,24 @@ disagree — fix the skill.
    `sdkconfig.defaults` sets reads otherwise, and names the first.
 2. **Package one image for both revisions** — V1.0 (SSD1677) and V2.0 (SSD2677) run the same build; the bench
    console is always built in, so there is no other build to refuse.
-3. **Keep the three parts** — `bootloader.bin`, `partition-table.bin`, `folloup.bin` at the offsets
-   `build/flasher_args.json` gives; the manual option writes them with nothing erased, so NVS stays.
+3. **Keep the three parts in `dist/`** — `bootloader.bin`, `partition-table.bin`, `folloup.bin` at the offsets
+   `build/flasher_args.json` gives; the manual option writes them with nothing erased, so NVS stays. Seeed's form
+   alone is given one merged file, joined from them by `make_dist.py --merged`.
 4. **Run `--check` before every commit of `dist/`** — `verify.py run` runs it too, as its `dist` check, whenever
    `dist/`, the script or `README.md` changes.
 5. **Say what erases** — esptool-js's **Erase Flash**, or **Erase all** ticked, erases the whole device, NVS with it
-   (APP_ARCHITECTURE §8); the three files written with it unticked erase nothing. Say what an erase loses in the
-   words of `KEPT` in `make_dist.py`, and name no setting it does not list.
+   (APP_ARCHITECTURE §8); the three files written with it unticked erase nothing; an install from Seeed's Playground
+   resets NVS (§9). Say what an erase loses in the words of `KEPT` in `make_dist.py`, and name no setting it does not
+   list.
 
 ### Never
 
 - **Edit the README between its `launchpad-dist` marks** — `make_dist.py` writes that section from the manifest, and
   `--check` fails on any other text there.
-- **Write a merged image, or any part over the nvs partition** — NVS at `0x9000` is what the device keeps across an
-  update (APP_ARCHITECTURE §8); `make_dist.py` refuses a part that would cover the range `partitions.csv` gives.
+- **Put the merged file in `dist/`, or a part over the nvs partition** — NVS at `0x9000` is what the device keeps
+  across an update with the three parts (APP_ARCHITECTURE §8); `make_dist.py` refuses a part that would cover the
+  range `partitions.csv` gives.
+- **Join the parts by hand, or with another tool** — `--merged` alone gives the file whose SHA-256 the manifest holds.
 - **Publish a secret** — `dist/` holds no NVS image, no `sdkconfig` and no log; the script refuses a Wi-Fi name or
   password in a Kconfig value and a PEM private key in a part ([secrets-handling](../secrets-handling/SKILL.md)).
 - **Edit `dist/` by hand** — its hashes are the manifest's; run the script again.
@@ -96,20 +100,21 @@ Paths are from the repo root; `SP` is your scratchpad.
 The person submits it with the form on [Seeed's Firmware page](https://www.seeedstudio.com/sticky/playground/firmware/);
 an agent prepares everything the form is given (APP_ARCHITECTURE §9).
 
-1. `PROJECT_VER` in `CMakeLists.txt` raised past every version the entry holds, committed; then steps 1–5 above, so
-   `dist/` holds the release.
-2. The device test on a V1.0 and a V2.0, from `dist/sticky/`'s parts: `tests/bench/flash.py --build-dir` pointed at a
-   scratch folder holding them and a `flash_args` of their offsets — a write below the app, which needs no yes
-   and leaves a line in `.agents/evals/actions.jsonl` (AGENTS.md rule 14) — then `boot_check.py`. The bench scripts
-   walk Home and one of FolloUp's screens with the keys. The person tries touch, restarts the device, unplugs and
-   replugs USB. Then a second install, with what was saved still there.
-3. Draft the card's text in your scratchpad for the person's yes: the summary, the links, the tags, the install notes
+1. `PROJECT_VER` in `CMakeLists.txt` past every version the entry holds, committed; then steps 1–5 above, so `dist/`
+   holds the release. A version not yet submitted may be packaged again under its number (§9).
+2. `make_dist.py --merged` writes the one file the form takes and prints its path, size and SHA-256.
+3. The device test on a V1.0 and a V2.0, from that file. It resets the board's Wi-Fi network and Gemini key, which
+   only the person can enter again, so agree with them when to start. Then `tests/bench/flash.py --build-dir` pointed at a scratch folder holding the file and a `flash_args`
+   of `0x0` and its name, and `boot_check.py`. The bench scripts walk Home and one of FolloUp's screens with the keys.
+   The person sets the device up, records, tries touch, restarts it with what was saved still there, unplugs and
+   replugs USB. Then a second install, which boots to Welcome.
+4. Draft the card's text in your scratchpad for the person's yes: the summary, the links, the tags, the install notes
    and the test's results on each board. Ask them for a photo of the firmware on a reTerminal Sticky, and take its
    EXIF out.
-4. Hand the person the form's steps: **Existing firmware**, the card "Followup", the version, the three files at `0x0`,
-   `0x8000` and `0x10000`, the submitter "ALXV Labs", the text. Ask what the form really shows, since its fields are
-   from Seeed's guide and not seen (§9), and put the answer in APP_ARCHITECTURE §9.
-5. Once Seeed publishes it: the person installs it from the Playground's card on a Sticky, and the result goes in §9.
+5. Hand the person the form's steps: **Existing firmware**, the card "Followup", **Upload firmware**, the version, the
+   merged file, the notes, the channel, the author "ALXV Labs", the text. Its tick that this exact package runs on a
+   physical device is theirs, once the test passed. Ask what the form shows that §9 does not say, and put it there.
+6. Once Seeed publishes it: the person installs it from the Playground's card on a Sticky, and the result goes in §9.
 
 ## Checks
 
@@ -118,7 +123,7 @@ an agent prepares everything the form is given (APP_ARCHITECTURE §9).
 - [ ] (script) `verify.py run` passes, its `dist` check included
 - [ ] `dist/sticky.toml` says `chip = "esp32s3"` and `image.esp32s3.addresses` match `build/flasher_args.json`
 - [ ] For a Sticky Playground version: `app_version` in `dist/manifest.json` is higher than every version the entry
-      holds, and the device test passed on both boards from `dist/sticky/`'s own files
+      holds, and the device test passed on both boards from the file `--merged` wrote, its SHA-256 the manifest's
 - [ ] The commit carries `dist/` whole — `sticky.toml`, `manifest.json`, `README.md` and `sticky/` — with `README.md`
 
 ## Traps
@@ -150,8 +155,8 @@ an agent prepares everything the form is given (APP_ARCHITECTURE §9).
   reset pinhole.
 - **esptool-js's rows start at `0x1000`** → the original ESP32's bootloader address → `0x0` for `bootloader.bin` on
   the ESP32-S3, and each other row set to its own address; a bootloader at `0x1000` leaves the device silent.
-- **The form does not list Followup under Existing firmware** → the page is not yet seen, and the entry came from the
-  archived registry → stop and have the person ask Seeed; never submit it as a new firmware, which would make a
+- **The form does not list Followup under Existing firmware** → the entry came from the archived registry, and the
+  page may not hold it yet → stop and have the person ask Seeed; never submit it as a new firmware, which would make a
   second entry (APP_ARCHITECTURE §9).
 - **A phone photo comes out sideways once its EXIF is stripped** → the rotation lived in the EXIF → apply it to the
   pixels, then strip, and check no `Exif` or `GPS` is left (APP_ARCHITECTURE §9).

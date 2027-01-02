@@ -7,7 +7,7 @@ from the browser with Espressif's [esptool-js](https://espressif.github.io/espto
 FolloUp is a voice-first capture companion on always-on e-paper: hold OK to record an Idea, a To-do or a Note, or
 say "Hey Sticky" to record a Note hands-free. Gemini transcribes and summarizes your recordings, your microSD card
 keeps them, and the follow-ups that matter stay in view as Stickies. Home opens Follow-ups, Summaries, Vibe check,
-Notes and To-dos.
+Notes and To-dos. It speaks English and Simplified Chinese.
 
 - **Chrome or Edge** on a desktop computer: esptool-js talks to the reTerminal Sticky over Web Serial, which Safari
   and Firefox lack.
@@ -15,8 +15,10 @@ Notes and To-dos.
   `/dev/cu.wchusbserial…` on a Mac. If no port appears, install WCH's CH34x driver; a charge-only USB-C cable
   shows no port either.
 - **An update erases nothing.** The three files leave the reTerminal Sticky's NVS at `0x9000` as it is — the reason
-  the firmware is three files, not one merged image.
-  A full erase wipes NVS: the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding against the network, which sets the clock at the next join, the Wi-Fi network is forgotten until it is joined again on the Wi-Fi screen, the access point gets a new password, shown in Settings, the next time it is turned on, the Gemini key is forgotten until it is entered again, Mic and Wake word turn back on in Settings, the reminder to archive older recordings shows again once 25 can be archived, the reminder to scan a card not seen before shows once more, and Welcome opens at the next boot as at a first run.
+  the firmware is three files here.
+  A full erase wipes NVS: the language goes back to English until it is chosen again, the time zone goes back to Eastern Time until it is saved again on Time, a time set by hand stops holding against the network, which sets the clock at the next join, the Wi-Fi network is forgotten until it is joined again on the Wi-Fi screen, the access point gets a new password, shown in Settings, the next time it is turned on, the Gemini key is forgotten until it is entered again, Mic and Wake word turn back on in Settings, the reminder to archive older recordings shows again once 25 can be archived, the reminder to scan a card not seen before shows once more, and Welcome opens at the next boot as at a first run.
+- **Seeed's Sticky Playground installs the same firmware as one file** written from `0x0`, which takes in
+  NVS, so an install from there resets what a full erase of NVS does. The recordings on the microSD card stay.
 - The version and each file's SHA-256: [manifest.json](manifest.json).
 
 ## Flash with esptool-js
@@ -43,13 +45,13 @@ reTerminal Sticky that does not boot after Program, then Program again.
 
 The addresses are the build's own (`flasher_args.json`).
 
-reTerminal Sticky, version 1.0.0 (b0f815a), ESP-IDF v6.1.1:
+reTerminal Sticky, version 1.0.0 (8a5513a), ESP-IDF v6.1.1:
 
 | Flash Address | File | Download | Size |
 | --- | --- | --- | --- |
 | `0x0` | [sticky/bootloader.bin](sticky/bootloader.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/bootloader.bin) | 22,096 B |
 | `0x8000` | [sticky/partition-table.bin](sticky/partition-table.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/partition-table.bin) | 3,072 B |
-| `0x10000` | [sticky/folloup.bin](sticky/folloup.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/folloup.bin) | 2,415,776 B |
+| `0x10000` | [sticky/folloup.bin](sticky/folloup.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/folloup.bin) | 5,781,088 B |
 
 ## ESP Launchpad
 

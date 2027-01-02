@@ -128,7 +128,9 @@ UP and DOWN move the ring, OK presses what it is on, and holding the AI button r
 
 The easiest way: open FolloUp in Seeed Studio's
 [Sticky Playground](https://www.seeedstudio.com/sticky/playground/firmware/), plug your reTerminal Sticky into your
-computer with a USB-C cable, and flash it from the page in Chrome or Edge. Nothing to install or build.
+computer with a USB-C cable, and flash it from the page in Chrome or Edge. Nothing to install or build. Each install from
+there asks for your Wi-Fi, Gemini key and language again; your recordings stay on the microSD card. To update and keep
+those settings, use the files below.
 
 Or flash it yourself, with no tools to install either: Espressif's [esptool-js](https://espressif.github.io/esptool-js/) flashes FolloUp to the
 reTerminal Sticky from the browser with the files in `dist/` — each release's shipping build. The reset pinhole that starts the device after a flash
@@ -137,7 +139,7 @@ is on its bottom edge ([where it is](docs/images/sticky_appearance.png)). How it
 
 [//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)
 
-Version 1.0.0 (b0f815a), in Chrome or Edge on a desktop computer. Checksums:
+Version 1.0.0 (8a5513a), in Chrome or Edge on a desktop computer. Checksums:
 [dist/manifest.json](dist/manifest.json).
 
 Open [esptool-js](https://espressif.github.io/esptool-js/), click **Connect** and pick "USB Single Serial". Add these three files at
@@ -152,7 +154,7 @@ at **`0x10000`**, never `0x1000`. When the log stops at "Hard resetting via RTS 
 | --- | --- | --- | --- |
 | `0x0` | [dist/sticky/bootloader.bin](dist/sticky/bootloader.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/bootloader.bin) | 22,096 B |
 | `0x8000` | [dist/sticky/partition-table.bin](dist/sticky/partition-table.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/partition-table.bin) | 3,072 B |
-| `0x10000` | [dist/sticky/folloup.bin](dist/sticky/folloup.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/folloup.bin) | 2,415,776 B |
+| `0x10000` | [dist/sticky/folloup.bin](dist/sticky/folloup.bin) | [raw](https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/folloup.bin) | 5,781,088 B |
 
 [//]: # (launchpad-dist: end)
 

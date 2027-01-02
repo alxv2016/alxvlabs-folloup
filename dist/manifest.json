@@ -4,8 +4,8 @@
   "board": "sticky",
   "title": "reTerminal Sticky",
   "app_name": "FolloUp",
-  "version": "b0f815a",
-  "commit": "b0f815a1c2bd539fb18318e37eb19238ab1f86cc",
+  "version": "8a5513a",
+  "commit": "8a5513a92cd48778531a95d9a0a35bba71ecf416",
   "app_version": "1.0.0",
   "idf": "v6.1.1",
   "chip": "esp32s3",
@@ -38,9 +38,15 @@
       "name": "folloup.bin",
       "role": "app",
       "offset": "0x10000",
-      "size": 2415776,
-      "sha256": "2585e101aedc2f425caee5b9e3bee51a74c49ad48ce68e6c660d5ee283a0b145",
+      "size": 5781088,
+      "sha256": "852cbe3c1d2125bfa3ef1adc8313a33a6fa93f0bb3bfce79b66089826ac7a049",
       "url": "https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky/folloup.bin"
     }
-  ]
+  ],
+  "merged": {
+    "name": "folloup-1.0.0-reterminal-sticky.bin",
+    "offset": "0x0",
+    "size": 5846624,
+    "sha256": "347b5c07ff876f22c052686379008b06ebbfa89d23ea01f42a18877d28148362"
+  }
 }

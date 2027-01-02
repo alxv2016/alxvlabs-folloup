@@ -55,7 +55,7 @@ Sticky's access point serves, or read from the environment by a bench tool. None
   release whose configuration holds a Wi-Fi name or password (APP_ARCHITECTURE §8).
 - **An NVS image flashed with the firmware ships its contents** to every board flashed with it; a release holds no NVS
   image, and the three parts are written around NVS so the person's saved secrets survive an update (APP_ARCHITECTURE
-  §8).
+  §8). The merged file for Seeed's form holds `0xFF` where NVS lies, so an install from there forgets them (§9 there).
 - **The Gemini key is the person's own**, typed on the setup page; FolloUp never ships a key of its own for a service.
 
 Sources: ESP-IDF Programming Guide, "Project Configuration", "NVS Partition Generator Utility".

@@ -1,9 +1,9 @@
 # ESP Launchpad's minimal flasher for FolloUp on the reTerminal Sticky, written by
 # .agents/skills/launchpad-dist/scripts/make_dist.py — never edited by hand.
 #   https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://raw.githubusercontent.com/alxv2016/alxvlabs-folloup/main/dist/sticky.toml
-# Version 1.0.0 (b0f815a), commit b0f815a1c2bd, ESP-IDF v6.1.1, chip esp32s3.
+# Version 1.0.0 (8a5513a), commit 8a5513a92cd4, ESP-IDF v6.1.1, chip esp32s3.
 #
-# Three parts at the offsets build/flasher_args.json gives, never one merged image. Launchpad's one-click flasher
+# Three parts at the offsets build/flasher_args.json gives. Launchpad's one-click flasher
 # erases the whole flash before it writes, so this link is a fresh install: the reTerminal Sticky's NVS at 0x9000 is wiped.
 # Writing the same three parts by hand on Launchpad's DIY page erases nothing, and NVS stays (dist/README.md;
 # APP_ARCHITECTURE §8).
