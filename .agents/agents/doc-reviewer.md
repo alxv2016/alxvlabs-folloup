@@ -14,7 +14,7 @@ about the firmware on the reTerminal Sticky. You report; you never fix.
 
 ## Scope
 
-The Markdown in `docs/` — APP_ARCHITECTURE, STICKY_HARDWARE_SPECS, STICKY_EPAPER_WAVEFORMS, FOLLOUP_UI_PORT —
+The Markdown in `docs/` — APP_ARCHITECTURE, STICKY_HARDWARE_SPECS, STICKY_EPAPER_WAVEFORMS, FOLLOUP_APP —
 `DESIGN.md`, the rules kept in the kit that docs cite (`.agents/HARNESS.md`, `.agents/AGENT_HARNESS.md`, skills'
 `references/`), and README.md's Documentation section, checked for two things:
 

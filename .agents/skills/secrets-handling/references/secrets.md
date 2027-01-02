@@ -11,7 +11,7 @@ one.
 **Where it lives.** In the `secrets-handling` skill, beside the steps and the check that apply it —
 [its SKILL.md](../SKILL.md). **FolloUp's inventory** — which secrets it holds, where each is stored and how much of each
 may be shown — is kept in its docs. What NVS keeps is APP_ARCHITECTURE §8, and the Wi-Fi screen is
-FOLLOUP_UI_PORT §16. The password field's mask, reveal and wipe are in `components/widgets/src/text_input.cpp`. A doc
+FOLLOUP_APP §16. The password field's mask, reveal and wipe are in `components/widgets/src/text_input.cpp`. A doc
 wins over this reference, and this reference over the skill's page.
 
 **What it does not cover.** The agent's own safety — never reading a credential file or a `.env`, never committing a
@@ -104,7 +104,7 @@ field's mask allows while it is typed (§4).
 - **Why:** the Wi-Fi password and the Gemini key are told apart by the network's name and by whether Gemini answers,
   never by sight; every character shown lands in every photo of the glass and every frame `screenshot.py` takes.
 - **FolloUp's state marks are the status bar's**: the Wi-Fi glyph, which says connected, not connected or phone setup,
-  and the Gemini star, shown while Gemini is ready (FOLLOUP_UI_PORT §5, §15). The network's name is not a secret and is
+  and the Gemini star, shown while Gemini is ready (FOLLOUP_APP §5, §15). The network's name is not a secret and is
   shown.
 - **The glass keeps its last image with no power.** A revealed password left on screen stays on the Sticky through
   sleep and power-off until the next refresh covers it. A screen that reveals a secret masks it again before it
@@ -133,7 +133,7 @@ replaces it.
   every frame the bench takes.
 - **The Wi-Fi password is typed on the keyboard step** — a secured network chosen opens the kit's keyboard with
   `widgets::MakePasswordInput` in its slot, titled with the network's name; Connect joins at once and Cancel discards
-  the typed text (FOLLOUP_UI_PORT §16).
+  the typed text (FOLLOUP_APP §16).
 - **The mask**: the field draws `•` for every character but the last, which stays in the clear for
   `motion.password-reveal` (1500 ms) or until the next press; the eye reveals the whole while it is pressed
   (`components/widgets/src/text_input.cpp`). That is the only clear text a secret ever has on the glass.
@@ -146,7 +146,7 @@ replaces it.
   would refuse a good key, and did here on 2026-12-22. A wrong key comes back from Google's check as "key not
   accepted" (400, 401 or 403). Log a stored key's length, never its characters.
 - **A Wi-Fi password has no shape to check** beyond WPA's 8 to 63 characters; whether the keyboard's Connect takes an
-  empty or short password is an open item for the ported Wi-Fi service (FOLLOUP_UI_PORT §7).
+  empty or short password is an open item for the Wi-Fi service (FOLLOUP_APP §7).
 
 ---
 
@@ -221,7 +221,7 @@ switch.**
 - **One word takes a secret, behind its switch**: `gemini key <key>` stores the Gemini key, and `gemini forget`
   erases it, only with `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` (`default n`, on in `sdkconfig.bench`). Its answers name the
   outcome, never the key, and `tests/bench/gemini_key.py` sends it from the person's own file, the environment or a
-  prompt that does not echo (§9; FOLLOUP_UI_PORT §19, Gemini). The console's line takes 159 characters, room for the
+  prompt that does not echo (§9; FOLLOUP_APP §19, Gemini). The console's line takes 159 characters, room for the
   word and a 128-character key; a longer line is dropped whole, never cut, so a cut key is never stored.
 - **Why:** a shipped image that takes a secret over its serial line hands it to anyone with a USB-C cable.
 - **The console names only an unknown line's first word in its warning** (`console: unknown command "…"`), and
@@ -347,7 +347,7 @@ setup page — are kept by the Wi-Fi driver and the service that owns them in NV
 forgotten.** The access point's own password is the board's, not the person's: made once on the board, and shown
 only as §3's exception.
 
-- **The access point opens on the person's action** — Settings' Access point toggle (FOLLOUP_UI_PORT §15) — and the
+- **The access point opens on the person's action** — Settings' Access point toggle (FOLLOUP_APP §15) — and the
   status bar says phone setup while it is on, so a Sticky in use never takes new credentials from a stranger unseen.
   It is WPA2 with a password per board, never one constant compiled into every image (`[P]` 2026-12-24, "yes password
   like byte 90"): twelve characters from the chip's random numbers, made with the radio running so they are true
@@ -364,7 +364,7 @@ only as §3's exception.
   decision with a reason.
 - **Forgetting a network erases its credentials** — `esp_wifi_restore()` for the driver's stored configuration — and a
   factory reset erases every secret FolloUp stored. On the Sticky, Forget on the network details page erases the
-  service's keys `wifi/ssid` and `wifi/password` first (`ForgetSavedNetwork`, FOLLOUP_UI_PORT §16). An erase that
+  service's keys `wifi/ssid` and `wifi/password` first (`ForgetSavedNetwork`, FOLLOUP_APP §16). An erase that
   fails says "Couldn’t forget", never "Forgot". The setup page's forget erases the same keys on the service's worker
   (`ForgetNetwork`, §6), and its answer's state still lists a network whose erase failed. The driver keeps no copy
   (`WIFI_STORAGE_RAM`). The page shows the network's name and never the password, not even by its state.

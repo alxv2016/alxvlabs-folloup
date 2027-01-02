@@ -1,11 +1,11 @@
-// Host test of the Gemini service's transcription (components/gemini_service/gemini_service.cpp, Transcribe), slice 5
-// part 2 of the port, on the computer with no board and no network: NVS and the HTTP client are stand-ins, and each of
+// Host test of the Gemini service's transcription (components/gemini_service/gemini_service.cpp, Transcribe),
+// on the computer with no board and no network: NVS and the HTTP client are stand-ins, and each of
 // Google's three answers — the upload's start, the upload finalized, generateContent — is scripted. It checks the
 // old's requests: the start with the key in `x-goog-api-key`, the clip's WAV size and type; the clip streamed to the
 // address Google named, a 44-byte PCM header then every sample, with no key; the request naming the uploaded file with
 // the old's prompt and temperature 0. It checks the transcript, trimmed and its parts joined; each step's failure with
 // its own error and the last step's status, Google's RESOURCE_EXHAUSTED kept as the code; no request with no key or an
-// empty clip; the key's copy wiped on every path; and that no line logged holds the key (FOLLOUP_UI_PORT §19). Part 3's
+// empty clip; the key's copy wiped on every path; and that no line logged holds the key (FOLLOUP_APP §19). Then
 // GenerateText and CountTokens, which the summaries ask: each one request of the old's model with the prompt as its one
 // part, the key in its header, temperature 0 for the generation alone; the words and the count read back, Google's
 // errors kept, an empty prompt and no key asking nothing, and no line logged holding the prompt's or the answer's words.
@@ -491,7 +491,7 @@ void TestGenerateFailures()
 // The prompt the summaries' requests carry, with words no line logged may hold.
 const std::string kPrompt = "Summarize the notes.\n\nTranscript:\nMeet Priya at the harbour.";
 
-// Part 3's two requests: each its own, of the old's model, the prompt its one part and the key in its header.
+// Summarize's two requests: each its own, of the old's model, the prompt its one part and the key in its header.
 void TestTextRequests()
 {
     s_script = {};

@@ -5,10 +5,10 @@
 // and full, to build/host/sticky/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the card's box and its foot, the
 // walk (the words, Close, Previous, Next — Close alone with none, the words and Close with one), Next and Previous wrapping, the counter from two,
 // the words as 13 whole lines of `title` and three pages for a long note, the lane's place, focus back on the footer's Sticky tile, and the page
-// behind out of the walk (FOLLOUP_UI_PORT §8). The foot's glyphs are checked too: Close is the one 30 x 30 cross
+// behind out of the walk (FOLLOUP_APP §8). The foot's glyphs are checked too: Close is the one 30 x 30 cross
 // that the text field's clear draws as well, and Previous and Next are the 19 x 32 chevrons (TestFootGlyphs).
 // The live Sticky is read once, as the card opens, and never while it is up (TestLiveReadOnce).
-// Every state is drawn from the live model (FOLLOUP_UI_PORT §6, step 3b): the card's recordings, the clock, the gauge,
+// Every state is drawn from the live model (FOLLOUP_APP §6): the card's recordings, the clock, the gauge,
 // Wi-Fi and Gemini are set in the world (tests/host/stand_ins/world.h), the live model boots over them, and the card
 // shows Follow-ups' open rows as the ported logic lists them — never a mock's variant.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -486,7 +486,7 @@ void TestLiveReadOnce()
     Settle();
 }
 
-// The card's whole words for the follow-up shown (FOLLOUP_UI_PORT §19, Whole words): the card's file, which the index
+// The card's whole words for the follow-up shown (FOLLOUP_APP §19, Whole words): the card's file, which the index
 // holds only the start of, and the index's snippet when the file cannot be read; an audio-only one reads nothing.
 void FiveWithWholeWords()
 {
@@ -565,7 +565,7 @@ const lv_image_dsc_t *GlyphOf(lv_obj_t *button)
 }
 
 // The foot's three glyphs share one weight: Close draws the one 30 x 30 cross and the chevrons are 19 x 32;
-// the text field's clear draws the same cross (FOLLOUP_UI_PORT §8).
+// the text field's clear draws the same cross (FOLLOUP_APP §8).
 void TestFootGlyphs()
 {
     Open(FiveFollowups, 1);

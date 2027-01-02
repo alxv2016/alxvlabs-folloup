@@ -1,8 +1,8 @@
 // Host test of power-off (components/folloup/power_off.cpp) on LVGL's real objects, the real widgets, the real router and the kit's Dialog and
 // actions sheet, on the computer with no board: the chord opens "Shut down device?" with the earlier firmware's words, Cancel and Ok, the ring on
 // Cancel; Cancel leaves nothing behind; Ok puts the power mark into the bar's status and leaves once its frame is on the glass, once; and the chord
-// does nothing while the card is being written, a dialog or the keyboard is open, and opens over an actions sheet (FOLLOUP_UI_PORT §19).
-// The device's side is the live model's over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the
+// does nothing while the card is being written, a dialog or the keyboard is open, and opens over an actions sheet (FOLLOUP_APP §19).
+// The device's side is the live model's over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6): the
 // card's writing, the bar it draws, and the leaving — the panel put to sleep, then a board whose rail does not fall here, which falls
 // through to power_off::Failed as on a board where it did not.
 // host-sources: @tests/host/stand_ins/live.sources

@@ -1,4 +1,4 @@
-// Host test of the summary service (components/summary_service/summary_service.cpp), slice 5 part 3 of the port, on the
+// Host test of the summary service (components/summary_service/summary_service.cpp), on the
 // computer with no board and no network: the card is a mkdtemp folder, the archive's listing and Gemini are stand-ins
 // the test scripts, and the worker task is held until the test runs it. Gemini's token count is 50 for each `j` in a
 // prompt — the old's words have none — so a case reaches the budgets by the j's it writes. It checks the old's guard
@@ -8,7 +8,7 @@
 // metadata, saved to the card as the old's files; each failure with its code, the summary before it kept; the oldest
 // entries dropped to fit, the chunked path's parts, chunks and rollup, and a rollup that never fits; CountSources; the
 // chosen language asked for, and a Chinese transcript cut between characters; the handler told with no lock held; and that no line logged holds a transcript's or a summary's words
-// (FOLLOUP_UI_PORT §19).
+// (FOLLOUP_APP §19).
 // host-sources: components/summary_service/summary_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh summary_service
 
@@ -547,7 +547,7 @@ void TestCountSources()
     Check(ss::CountSources({}, ss::SummaryKind::kNotes, Now()) == 0, "an empty card: none");
 }
 
-// The sources' words are the card's, read whole for each transcribed recording in the window (FOLLOUP_UI_PORT §19,
+// The sources' words are the card's, read whole for each transcribed recording in the window (FOLLOUP_APP §19,
 // Whole words); one whose file does not read is left out and counted as missing, its snippet never sent, and an
 // audio-only recording is read nowhere.
 void TestWholeWords()

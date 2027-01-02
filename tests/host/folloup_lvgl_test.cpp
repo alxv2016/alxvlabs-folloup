@@ -5,7 +5,7 @@
 // With the services' headers folloup.cpp installs the live model, auto-sleep's board side (live_sleep) and the bench's
 // `mic` word too; the live model runs over the world's stand-ins (tests/host/stand_ins/world.h), and each screen's wait
 // is a request the person starts: Transcribe on Vibe check and Details, a recording saved as a note or a to-do with
-// Gemini ready for Notes and To-dos, Save with Wi-Fi joined for Time (FOLLOUP_UI_PORT §6, step 3b). The microphone, the
+// Gemini ready for Notes and To-dos, Save with Wi-Fi joined for Time (FOLLOUP_APP §6). The microphone, the
 // IMU, the chip's light sleep and the display's touch and tick calls live_sleep and mic_bench reach are stood in below.
 // host-sources: @tests/host/stand_ins/live.sources
 // host-sources: components/folloup/folloup.cpp components/folloup/live_sleep.cpp components/folloup/mic_bench.cpp
@@ -80,7 +80,7 @@ namespace recording_archive_service {
 recording_service::RecordedClipPtr LoadClip(const std::string &) { return nullptr; }
 }  // namespace recording_archive_service
 uint32_t esp_rom_crc32_le(uint32_t crc, const uint8_t *, uint32_t) { return crc; }  // the bench's `mic dump` is not run here
-// The wake word's listener, which live_voice reaches: a fake that never listens (FOLLOUP_UI_PORT §20).
+// The wake word's listener, which live_voice reaches: a fake that never listens (FOLLOUP_APP §20).
 // TestHandOver holds the microphone for s_held_polls of MicHeld's polls, as a listener finishing its block would.
 namespace {
 int s_held_polls = 0;
@@ -311,7 +311,7 @@ void OpenTime()
 }
 
 // The first run, as the shell starts it and with no step registered by hand: after `Install()` and `Seal()`, SetRoot with the flag unset makes Home's first entry, which leaves Welcome on top
-// of Home at depth 2 before any refresh (FOLLOUP_UI_PORT §18). Deleting `OnHomeEntered(welcome::OpenAtFirstEntry)` from `Install()` fails it. Welcome is left, the flag set, as the other tests expect.
+// of Home at depth 2 before any refresh (FOLLOUP_APP §18). Deleting `OnHomeEntered(welcome::OpenAtFirstEntry)` from `Install()` fails it. Welcome is left, the flag set, as the other tests expect.
 void TestFirstRunWiring()
 {
     Check(!folloup::Welcome().seen, "NVS holds no onboarded flag: the live model reads the first run");
@@ -383,7 +383,7 @@ void TestInstall()
         all = std::strcmp(app_hooks::ConsoleWord(i), kWords[i]) == 0;
     }
     Check(all, "the console words are the stress walk's `route`, auto-sleep's `sleep`, the live model's clock, welcome, gemini and wifi, and the bench's mic (" + std::to_string(words) + ")");
-    // live_voice's Install registers its step and reads nothing: Mic and Wake word come from NVS at `kBoardUp` (FOLLOUP_UI_PORT §20).
+    // live_voice's Install registers its step and reads nothing: Mic and Wake word come from NVS at `kBoardUp` (FOLLOUP_APP §20).
     Check(world::voice_reads == 0, "Install() reads no voice setting: it only registers");
     app_hooks::Seal();
     // Seal() is the shell's: a second Install() after it is logged and ignored, so the table does not grow.
@@ -427,7 +427,7 @@ void TestInstall()
 }
 
 // While a format runs `route` is dropped as a press is, and answers busy: nothing leaves Settings or covers it until the outcome ("This should not be
-// possible during a SD format", the person, 2026-12-28; FOLLOUP_UI_PORT §19, Settings' storage and Format SD). From Home, after TestInstall.
+// possible during a SD format", the person, 2026-12-28; FOLLOUP_APP §19, Settings' storage and Format SD). From Home, after TestInstall.
 void TestRouteWhileFormatting()
 {
     std::printf("`route` leaves Settings on top while a format runs\n");

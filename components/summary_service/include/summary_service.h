@@ -1,5 +1,5 @@
-// The summary service: the earlier firmware's summary_service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5
-// part 3). Two summaries, of the notes (Notes and Ideas) and of the to-dos, each Gemini's words about the transcripts
+// The summary service: the earlier firmware's summary_service, ported with its names kept (FOLLOUP_APP §19,
+// Summarize). Two summaries, of the notes (Notes and Ideas) and of the to-dos, each Gemini's words about the transcripts
 // of the last three days. RequestSummary starts one on a task of its own, and the outcome is told to the handler. Each
 // summary is kept on the card in `summaries/` and read back at Init.
 //

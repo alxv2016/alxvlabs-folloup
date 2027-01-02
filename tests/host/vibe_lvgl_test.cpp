@@ -4,8 +4,8 @@
 // panel — each drawn as the glass draws it, partial and full, to build/host/vibe/*.pgm for the gate-2 sheet beside the approved draft, and what must hold of them:
 // the card's box and its one inset all round, the words' nine whole lines of `title` and the 20 px over the foot, the pages they page into and the last page's
 // scroll, the walk and the ring, each action and the outcome toast it tells, the audio-only foot's order, the empty panel and the card's absence, the approved toast
-// strings' lines and the Toast's life (FOLLOUP_UI_PORT §10).
-// Every state is drawn from the live model (FOLLOUP_UI_PORT §6, step 3b): the test sets the card's recordings, the clock, the gauge, Wi-Fi and Gemini in the
+// strings' lines and the Toast's life (FOLLOUP_APP §10).
+// Every state is drawn from the live model (FOLLOUP_APP §6): the test sets the card's recordings, the clock, the gauge, Wi-Fi and Gemini in the
 // world (tests/host/stand_ins/world.h), boots the live model over them, and the screen draws what the ported logic makes of it; a press goes through the screen to
 // the card's stand-in, and a transcription ends through the transcription service's.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -871,7 +871,7 @@ void DeleteElsewhere()
     Relist();
 }
 
-// The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): a session begins as the screen opens; Delete names the idea it asked about even after a listing
+// The live deck (FOLLOUP_APP §19, Vibe check's deck): a session begins as the screen opens; Delete names the idea it asked about even after a listing
 // rebuilt the deck's strings under the dialog; a deck that changes is drawn on top, and left stale under an overlay until it closes.
 void TestLiveDeck()
 {
@@ -1067,7 +1067,7 @@ void FailTranscribeByKeys(const std::string &what, bool press_in_wait)
 }
 
 // The error toast over the Transcribe the focus came back to: when it goes, by its 5 s or by a press, the ring is back on Transcribe if the buttons were the input, and
-// after a finger none shows (FOLLOUP_UI_PORT §5; DESIGN → Components → The kit → Toast).
+// after a finger none shows (FOLLOUP_APP §5; DESIGN → Components → The kit → Toast).
 void TestTranscribeRingBack()
 {
     for (const bool press_in_wait : {false, true}) {
@@ -1314,9 +1314,9 @@ void TestNoTranscribe()
     Check(widgets::DisabledReason(P().transcribe) == nullptr, "and no reason is linked");
 }
 
-// --- Another owner's transcription (FOLLOUP_UI_PORT §10) -----------------------------------------------------------
+// --- Another owner's transcription (FOLLOUP_APP §10) -----------------------------------------------------------
 
-// The line's words are Details' (FOLLOUP_UI_PORT §5), broken before "it’s done." on Vibe check.
+// The line's words are Details' (FOLLOUP_APP §5), broken before "it’s done." on Vibe check.
 constexpr const char *kBusyLine = "Another recording is being transcribed. Try again when\nit\xE2\x80\x99s done.";
 constexpr const char *kNoteId = "20261129-083000-2a01";
 

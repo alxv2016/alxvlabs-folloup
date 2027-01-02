@@ -22,7 +22,7 @@ namespace {
 
 constexpr const char *kTag = "web_portal";
 constexpr uint32_t kTaskStack = 3072;  // a packet's buffers, and nothing else: logged at stop, not yet measured
-// Under LVGL's task (4) and the keys' (5), as the Wi-Fi service's worker (FOLLOUP_UI_PORT §19, The setup page's server).
+// Under LVGL's task (4) and the keys' (5), as the Wi-Fi service's worker (FOLLOUP_APP §19, The setup page's server).
 constexpr UBaseType_t kTaskPriority = 3;
 constexpr int kReceiveTimeoutMs = 400;
 constexpr int kErrorBackoffMs = 100;  // after a socket error that is not the timeout

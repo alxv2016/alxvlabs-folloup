@@ -1,5 +1,5 @@
 // Host test of auto-sleep's rules (components/folloup/sleep_rules.h), on the computer with no board and no LVGL
-// (FOLLOUP_UI_PORT §19, Auto-sleep). The classifier: the first sample only sets the base; a change of 60 mg summed or
+// (FOLLOUP_APP §19, Auto-sleep). The classifier: the first sample only sets the base; a change of 60 mg summed or
 // 25 mg on one axis is motion, once; under 20 mg and 8 mg for 2 s is settled, once; a sample between the two ends a
 // stillness but keeps settled. The clock: the panel sleeps 3 min after the board settled and was left untouched, the chip
 // at 30; a press, a touch or motion starts it again and wakes a sleeping panel; anything holding sleep off, or USB, keeps

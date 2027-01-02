@@ -1,6 +1,6 @@
-// The recording service, ported from the earlier firmware's with its names and logic kept (FOLLOUP_UI_PORT §19): a
-// recorded clip, 16-bit mono PCM in chunks held in PSRAM, which the archive saves to the card and loads back (slice 1),
-// and the capture that fills one from the microphone (slice 3, capture.cpp): Arm takes the microphone, Start begins
+// The recording service, ported from the earlier firmware's with its names and logic kept (FOLLOUP_APP §19, The recording): a
+// recorded clip, 16-bit mono PCM in chunks held in PSRAM, which the archive saves to the card and loads back,
+// and the capture that fills one from the microphone (capture.cpp): Arm takes the microphone, Start begins
 // the clip, Finish or the 10 s cap ends it, and an event tells each change.
 
 #pragma once

@@ -1,10 +1,10 @@
 // The device's clock and zone as FolloUp uses them: the zone NVS keeps is applied, the RTC read at boot sets the
 // system clock, and a date and time the person saves on Time or the setup page is written to both. Ported from the
-// earlier firmware's timezone_service with its names kept, slice 2 of the port (FOLLOUP_UI_PORT §19). The RTC holds
+// earlier firmware's timezone_service with its names kept (FOLLOUP_APP §19, The clock). The RTC holds
 // local wall time, as the old's did, and the system clock is that wall time in the applied zone, so a zone change
-// moves no clock on the glass. The network's time (slice 4) is asked once at each Wi-Fi join and at Time's Sync, on
+// moves no clock on the glass. The network's time (FOLLOUP_APP §19, The clock from the network) is asked once at each Wi-Fi join and at Time's Sync, on
 // a task of its own for one sync's length, and the RTC follows its answer. A time set by hand overrides the network
-// until Sync: NVS keeps the override, and a join asks nothing while it holds (FOLLOUP_UI_PORT §19, The time set by
+// until Sync: NVS keeps the override, and a join asks nothing while it holds (FOLLOUP_APP §19, The time set by
 // hand).
 //
 // Threads: Init() once at boot, before anything is saved; the rest from any task but an interrupt. A call that touches
@@ -84,7 +84,7 @@ bool SetZone(int index);
 // The old's SyncNow, one sync at a time: SNTP asks pool.ntp.org (cn.pool.ntp.org in China's zone) and waits up to 15 s.
 // The answer sets the system clock and then the RTC, from source kNtp; SNTP stops after it, so nothing moves the clock
 // unasked. A sync is "succeeded" only when the network answered, not when the clock already reads past 2020 as the
-// old's did (FOLLOUP_UI_PORT §5).
+// old's did (FOLLOUP_APP §5).
 
 // A sync's end, on its own task with a small stack: `succeeded` when the network answered and the clock follows it,
 // `asked` when Time's Sync asked for it (RequestSync) rather than a join. A time set by hand while it ran wins: the

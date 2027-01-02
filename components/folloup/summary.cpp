@@ -31,7 +31,7 @@ constexpr int32_t kSegmentY = kTitleY + dt::kTypographyHeadline.line_px + dt::kS
 constexpr int32_t kViewY = kSegmentY + dt::kSpacingTarget + dt::kSpacingLg;
 constexpr int32_t kViewLines = 9;
 constexpr int32_t kButtonY = kGlassH - dt::kSpacingFooter - dt::kSpacingTarget;
-// The view stands `md` over Summarize, as the approved draft has it (FOLLOUP_UI_PORT §9): it is the nine lines and `sm` round them, and the 28 px the lines leave
+// The view stands `md` over Summarize, as the approved draft has it (FOLLOUP_APP §9): it is the nine lines and `sm` round them, and the 28 px the lines leave
 // stay inside it, blank, under the last line, with the view's ring reaching to its foot. A page is still nine whole lines.
 constexpr int32_t kViewH = kButtonY - dt::kSpacingMd - kViewY;
 constexpr int32_t kLinesH = kViewLines * dt::kTypographyCaptionLoose.line_px + 2 * dt::kSpacingSm;
@@ -100,7 +100,7 @@ const char *ReasonOf(const SummaryData &data, SummaryKind kind)
 }
 
 // With no summary showing and a cause the request cannot be made for, Summarize is disabled and the view's line is its reason (DESIGN → States → Disabled).
-// With a summary showing the view has no line for a reason, so Summarize stays enabled and a press shows the cause as an error toast (FOLLOUP_UI_PORT §9, §5).
+// With a summary showing the view has no line for a reason, so Summarize stays enabled and a press shows the cause as an error toast (FOLLOUP_APP §9, §5).
 bool Blocked(const SummaryData &data, SummaryKind kind)
 {
     return TextOf(data, kind).text == nullptr && CauseOf(data, kind) != nullptr;
@@ -129,7 +129,7 @@ void ShowKind(const SummaryData &data)
     }
 }
 
-// Summarize is disabled while a summary is being made, and while the view's line says there is a cause (FOLLOUP_UI_PORT §9, §5). Disabled, it is never
+// Summarize is disabled while a summary is being made, and while the view's line says there is a cause (FOLLOUP_APP §9, §5). Disabled, it is never
 // focused: the ring moves to the segment's chosen half, and returns to Summarize only when a request ends, if it was on Summarize when the press started and
 // the person has not moved it since. A button disabled for a cause, or by a request that ended into one, gets no ring back.
 void ShowButton(const SummaryData &data)
@@ -174,7 +174,7 @@ void Tell(const SummaryRequest &request)
 }
 
 // News once: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first time any screen is built or open after it, and a screen
-// built again after that shows nothing and sounds nothing (FOLLOUP_UI_PORT §9). The model keeps `told`, so it outlives the screen.
+// built again after that shows nothing and sounds nothing (FOLLOUP_APP §9). The model keeps `told`, so it outlives the screen.
 void TellNews(const SummaryRequest &request)
 {
     const bool outcome = request.phase == SummaryPhase::kSucceeded || request.phase == SummaryPhase::kFailed;
@@ -220,7 +220,7 @@ void OnSegment(lv_event_t *)
 }
 
 // An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the summary is still being made: the wait shows again and is Summarize's linked reason again, so a busy
-// Summarize always has its reason on screen (FOLLOUP_UI_PORT §9 and §10, as Vibe check's).
+// Summarize always has its reason on screen (FOLLOUP_APP §9 and §10, as Vibe check's).
 void OnToastGone()
 {
     if (s.root != nullptr && Busy(Summary())) {

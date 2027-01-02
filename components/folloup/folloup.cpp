@@ -11,7 +11,7 @@
 #include "home.h"
 #include "network_details.h"
 // The live model is installed wherever the ported services' headers are found: the device's, and on the host their
-// stand-ins (tests/host/stubs/services), which folloup_lvgl_test builds this file over (FOLLOUP_UI_PORT §19).
+// stand-ins (tests/host/stubs/services), which folloup_lvgl_test builds this file over (FOLLOUP_APP §19).
 #if __has_include("recording_archive_service.h")
 #include "index_bench.h"
 #include "live_model.h"
@@ -45,7 +45,7 @@ constexpr const char *kTag = "folloup";
 
 // Follow-ups, Summary, Vibe check, Notes and To-dos are routes, `followups`, `summary`, `vibe-check`, `notes` and `todos`, which Home's five rows open once they are registered;
 // `details` takes a recording's id, and the Open action of Follow-ups, Notes and To-dos pushes it; `settings`, `settings.wifi` and `settings.time` are the footer's Settings, Wi-Fi and Time tiles'; `settings.wifi.network` is the page the Wi-Fi list opens on the network in use; `welcome` is Settings' Setup guide's
-// and the first run's (FOLLOUP_UI_PORT §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
+// and the first run's (FOLLOUP_APP §2). A kBoardUp step, before anything is drawn: the routes are reachable by the time Home is (APP_ARCHITECTURE §3).
 constexpr router::Route kRoutes[] = {{"followups", router::NoParam<followups::Make>},
                                      {"summary", router::NoParam<summary::Make>},
                                      {"vibe-check", router::NoParam<vibe::Make>},
@@ -81,7 +81,7 @@ size_t s_route_count = 0;
 
 // On LVGL's task, as a key's press would run it: a screen is built on LVGL's 8 KB stack, never the console's 4 KB.
 // While a format, an Archive or a Scan files runs it is dropped, `busy`: nothing leaves Settings until the outcome
-// (FOLLOUP_UI_PORT §19).
+// (FOLLOUP_APP §19).
 void RunRoutes(void *)
 {
     for (size_t i = 0; i < s_route_count; ++i) {
@@ -157,22 +157,22 @@ void Install()
     app_hooks::OnConsoleWord("route", ConsoleRoute);
     app_hooks::OnHomeBuilt(home::Build);
     app_hooks::OnHomeEntered(home::Enter);
-    // The first run shows Welcome instead of Home: Home's first entry is inside the shell's SetRoot, before the first refresh (FOLLOUP_UI_PORT §18).
+    // The first run shows Welcome instead of Home: Home's first entry is inside the shell's SetRoot, before the first refresh (FOLLOUP_APP §18).
     app_hooks::OnHomeEntered(welcome::OpenAtFirstEntry);
     record::Install();
     power_off::Install();
     auto_sleep::Install();
     lock_screen::Install();
-    hands_free::Install();  // "Hey Sticky" starts a recording (FOLLOUP_UI_PORT §20)
+    hands_free::Install();  // "Hey Sticky" starts a recording (FOLLOUP_APP §20)
     archive_news::Install();  // "Archive older recordings in Settings." (APP_ARCHITECTURE §12)
 #ifdef FOLLOUP_LIVE_MODEL
     live_model::Install();
-    live_sleep::Install();  // slice 6: auto-sleep's board side (FOLLOUP_UI_PORT §19)
-    live_voice::Install();  // Mic and Wake word kept, the listener (FOLLOUP_UI_PORT §20)
-    mic_bench::Install();   // slice 3: the bench word `mic`, on the device with the live model (FOLLOUP_UI_PORT §19)
-    wake_bench::Install();  // the bench word `wake`, the wake word's trial (FOLLOUP_UI_PORT §20)
+    live_sleep::Install();  // auto-sleep's board side (FOLLOUP_APP §19)
+    live_voice::Install();  // Mic and Wake word kept, the listener (FOLLOUP_APP §20)
+    mic_bench::Install();   // the bench word `mic`, on the device with the live model (FOLLOUP_APP §19)
+    wake_bench::Install();  // the bench word `wake`, the wake word's trial (FOLLOUP_APP §20)
 #ifdef CONFIG_FOLLOUP_BENCH_PAGE_WORD
-    page_bench::Install();  // the bench build's word `page`, the setup page's time writes (FOLLOUP_UI_PORT §19)
+    page_bench::Install();  // the bench build's word `page`, the setup page's time writes (FOLLOUP_APP §19)
 #endif
 #ifdef CONFIG_FOLLOUP_BENCH_INDEX_WORD
     index_bench::Install();  // the bench build's word `index`, the archive's checks and moves (APP_ARCHITECTURE §12)

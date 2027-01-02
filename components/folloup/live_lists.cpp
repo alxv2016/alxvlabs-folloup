@@ -134,7 +134,7 @@ void List::Build(bool card, const std::vector<archive::RecordingEntry> &entries,
         day->items.push_back(std::move(item));
     }
     // The newest day first: "YYYY-MM-DD" sorts as the date does. The undated last: a recording has no date only when
-    // the clock was never set, so it is most likely older than any dated one (FOLLOUP_UI_PORT §19).
+    // the clock was never set, so it is most likely older than any dated one (FOLLOUP_APP §19).
     std::stable_sort(days_.begin(), days_.end(), [](const Day &a, const Day &b) {
         if (a.key.empty() != b.key.empty()) {
             return b.key.empty();
@@ -362,7 +362,7 @@ StickyTag StickyTagOf(RecordTag kind)
 }
 
 // A row with no transcript says the approved "No transcript", where the old said "Audio only follow-up item."
-// (FOLLOUP_UI_PORT §19, the Sticky's follow-ups).
+// (FOLLOUP_APP §19, the Sticky's follow-ups).
 StickyWords StickyWordsOf(FollowupBody body)
 {
     switch (body) {
@@ -518,7 +518,7 @@ int IdeaDeck::IndexOfShown() const
 
 // The old's `LoadIdeas`: the deck read again, the idea on show kept while it is there, and none on show in an empty
 // deck. The deck's own view keeps Wi-Fi and Gemini off and no transcription running: the model's `Ideas()` lays the
-// live link and request over it (FOLLOUP_UI_PORT §19, Transcribe).
+// live link and request over it (FOLLOUP_APP §19, Transcribe).
 void IdeaDeck::Link(const FollowupsData &ideas, Random random)
 {
     items_.clear();

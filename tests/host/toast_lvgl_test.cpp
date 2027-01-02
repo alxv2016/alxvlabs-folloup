@@ -3,13 +3,13 @@
 // full, to build/host/toast/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the box `md` in from the glass's sides, its foot
 // `lg` above the lowest controls, 64 high on a line, 96 on two and 128 on three, never cut with dots, the 32 px mark centred on the words' first line, no stop of its own,
 // a new one replacing the one showing, the same news again drawing nothing and sounding again, an outcome leaving on the next button or touch and a wait
-// staying, a tap on the card pressing nothing under it (TestTapOnCard), a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_UI_PORT §9).
+// staying, a tap on the card pressing nothing under it (TestTapOnCard), a screen's change taking it, and a toast of a screen that is going replaced and not kept (FOLLOUP_APP §9).
 // An outcome left alone leaves by itself after `motion.toast-dwell`, as a press takes it down, and a wait does not
 // (TestDwell); never while OK's key is down, whose press comes at its release (TestDwellOkHeld), the first toast of all included
 // (TestFirstToastUnderOk); held, an outcome is unseen until it goes, a wait never is, and released, its 5 s run from
 // the frame that shows it. A sound asked to wait comes late and once (TestSoundWait), and not at all once the toast has
 // gone or another has been told (TestSoundWait, TestSoundWaitDropped).
-// Home is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini (FOLLOUP_UI_PORT §6, step 3b).
+// Home is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini (FOLLOUP_APP §6).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh toast_lvgl
 
@@ -817,7 +817,7 @@ void TestDwellScreenAndHold(int foot)
     Check(s_gone_calls == 0, "and nothing is told");
 
     // Held, the glass not live: an outcome that lands is unseen, and goes unseen no more when a press takes it down, or when its screen is deleted with it;
-    // a wait on the held glass is never unseen, so a waking press acts (FOLLOUP_UI_PORT §19).
+    // a wait on the held glass is never unseen, so a waking press acts (FOLLOUP_APP §19).
     widgets::HoldToastDwell(true);
     Tell(widgets::ToastKind::kDone, kDwellNews, foot);
     Check(widgets::ToastUnseen(), "held, an outcome that lands is unseen");

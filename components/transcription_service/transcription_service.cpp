@@ -1,5 +1,5 @@
 // The transcription service (transcription_service.h): the earlier firmware's, ported with its names, states and
-// messages kept (FOLLOUP_UI_PORT §19, slice 5 part 2). What changed from the old's, and why: the handler is told with
+// messages kept (FOLLOUP_APP §19, Transcribe). What changed from the old's, and why: the handler is told with
 // no lock held, as gemini_service's is, so a handler may read the snapshot; the worker's stack room never used is
 // logged at each end, as gemini_auth's is; and the key never passes through here — gemini_service::Transcribe copies
 // it for its own requests (SECRETS §5).
@@ -22,7 +22,7 @@ namespace {
 
 constexpr const char *kTag = "transcribe";
 // The old's 8192 bytes: one TLS session at a time, three requests in turn, and the answer's JSON parsed. The room
-// never used is logged at each end (FOLLOUP_UI_PORT §19).
+// never used is logged at each end (FOLLOUP_APP §19).
 constexpr uint32_t kWorkerStackBytes = 8192;
 constexpr UBaseType_t kWorkerPriority = 2;  // the old's kPriorityGemini: under LVGL's task and the input watcher
 

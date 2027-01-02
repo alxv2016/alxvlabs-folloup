@@ -1,6 +1,6 @@
 // Power-off: OK pressed while UP is held opens "Shut down device?" over the screen on top, and its Ok turns the Sticky off — the
 // earlier firmware's chord, dialog and shutdown (`app_shell.cpp`'s chord and `ShutdownTask`, `power_service::RequestShutdown`), kept
-// (FOLLOUP_UI_PORT §19). The chord reaches it through `lvgl_display::SetUpOkChordHandler`, registered at `app_hooks::Phase::kReady`.
+// (FOLLOUP_APP §19). The chord reaches it through `lvgl_display::SetUpOkChordHandler`, registered at `app_hooks::Phase::kReady`.
 
 #pragma once
 
@@ -23,7 +23,7 @@ void SetLeaving(const Leaving *leaving);
 void OnChord();
 
 // What the deferred call runs, and what a test calls: opens the dialog over the screen or overlay on top, unless the card is
-// being written, a dialog or the keyboard is open, or Ok was already chosen (FOLLOUP_UI_PORT §19). Under the lock.
+// being written, a dialog or the keyboard is open, or Ok was already chosen (FOLLOUP_APP §19). Under the lock.
 void Open();
 
 // The leaving fell through — the board still runs after deep sleep: the keys come back and the power mark goes, as the earlier

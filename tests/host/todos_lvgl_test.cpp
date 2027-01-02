@@ -1,12 +1,12 @@
 // Host test of To-dos (components/folloup/todos.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast, on the computer with no
-// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the card's recordings, the clock, the gauge, Wi-Fi and
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6): the card's recordings, the clock, the gauge, Wi-Fi and
 // Gemini are set in the world, the live model lists them, and every state the approved mock draws is what the ported logic makes of them — the first page with the ring on a to-do,
 // a done to-do, a pinned to-do, an audio-only to-do, the second page with its continued day, the actions sheet on a to-do that is open and on one that is done, Delete asking first,
 // the done toast, the wait toast of a to-do saved with Gemini ready, the empty state — each drawn as the glass draws it, partial and full, to build/host/todos/*.pgm for the gate-2
 // sheet beside the approved mock, and what must hold of them: nine to-dos over three days, the rows with their 24 px box (done ticked, in place, never greyed), the pin only on a
 // follow-up, the walk, the four actions and what each writes to the card (Follow up and Remove follow-up set and clear the pin, Mark complete and Mark incomplete set and clear the
 // done flag, each keeps the kind and the place; Delete asks first and opens on Cancel), each outcome's toast with its sound, each refusal (the card refusing the write, or taken
-// out), the transcription's wait and outcomes, the list read again under the screen, the empty and no-card words and the slashed mic (FOLLOUP_UI_PORT §12).
+// out), the transcription's wait and outcomes, the list read again under the screen, the empty and no-card words and the slashed mic (FOLLOUP_APP §12).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh todos_lvgl
 
@@ -733,7 +733,7 @@ void TestRefusals()
         Check(same, std::string(row.frame) + ": the card is as it was");
         SaveFrame(row.frame);
     }
-    // No refusal's sentence runs past the 60 characters a toast holds (notes_todos_strings1's section 6; FOLLOUP_UI_PORT §12).
+    // No refusal's sentence runs past the 60 characters a toast holds (notes_todos_strings1's section 6; FOLLOUP_APP §12).
     for (const Row &row : rows) {
         int chars = 0;
         for (const char *c = row.words; *c != '\0'; ++c) {
@@ -769,7 +769,7 @@ void TestGoneWhileOpen()
 }
 
 // The transcription of a to-do saved with Gemini ready: the wait toast and the row saying Transcribing…, then each outcome once, a failure as "Saved, no transcript"
-// (FOLLOUP_UI_PORT §14). The approved frames of a transcription are the list's own request's (TestTranscribing).
+// (FOLLOUP_APP §14). The approved frames of a transcription are the list's own request's (TestTranscribing).
 void TestSaveTranscribing()
 {
     const int ok0 = s_success, bad0 = s_error;
@@ -805,7 +805,7 @@ void TestSaveTranscribing()
 }
 
 // Row `index`'s transcription asked for as a person does: Open on its sheet, Transcribe on its Details, then Back. Opened from To-dos, the request is To-dos' own
-// (FOLLOUP_UI_PORT §13).
+// (FOLLOUP_APP §13).
 void TranscribeFromDetails(int index)
 {
     Choose(index, 0);
@@ -911,7 +911,7 @@ void TestEmpty()
 }
 
 // The extremes' audio-only to-do, a follow-up now, opened from Follow-ups and transcribed from its Details: Details' own request
-// (FOLLOUP_UI_PORT §13), not To-dos'.
+// (FOLLOUP_APP §13), not To-dos'.
 void TranscribeFromFollowups()
 {
     Home();
@@ -944,7 +944,7 @@ void TranscribeFromFollowups()
 }
 
 // The extremes. The audio-only to-do is being transcribed under a request that is not To-dos', as the approved draw has it: made a follow-up, its transcription asked for from
-// Follow-ups' Details (Details' own request, FOLLOUP_UI_PORT §13), and the follow-up removed again, as a person can. Its row says Transcribing… in every list, and To-dos,
+// Follow-ups' Details (Details' own request, FOLLOUP_APP §13), and the follow-up removed again, as a person can. Its row says Transcribing… in every list, and To-dos,
 // not the owner, shows no wait.
 void TestExtremes()
 {
@@ -980,7 +980,7 @@ void TestExtremes()
     Check(TextOf(BodyOf(RowOf(1))) == "No transcript", "its end: the to-do says No transcript");
 }
 
-// A to-do has one done state (FOLLOUP_UI_PORT §5), so its words are struck in To-dos and in Follow-ups alike, ticked in either. A state line
+// A to-do has one done state (FOLLOUP_APP §5), so its words are struck in To-dos and in Follow-ups alike, ticked in either. A state line
 // ("No transcript", "Transcribing…") is never struck, and a transcript that lands on a done to-do is.
 void TestStrike()
 {
@@ -1119,7 +1119,7 @@ void SaveStates()
     Settle();
 }
 
-// --- The list read again under the screen (FOLLOUP_UI_PORT §19, the lists) ---
+// --- The list read again under the screen (FOLLOUP_APP §19, the lists) ---
 
 // The card listed again by the status task while To-dos shows it. A row added above keeps the focus on its recording; changed under the actions sheet, nothing is drawn while
 // the sheet stands, and Cancel draws the new list at once; the focused recording gone, the focus lands on the row in its place. A write with the card gone says so.

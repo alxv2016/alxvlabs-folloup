@@ -1,5 +1,5 @@
 // The buttons' rules that need no hardware: when a held UP or DOWN steps again, when a held OK is a hold, which presses
-// nothing — it begins a recording and its release ends it (FOLLOUP_UI_PORT §14) — and when an OK is a second one, pressed before
+// nothing — it begins a recording and its release ends it (FOLLOUP_APP §14) — and when an OK is a second one, pressed before
 // the last OK's frame was drawn, and dropped; when two OKs are a double press, which locks and unlocks; and which
 // presses a hold on input drops, and which one control it lets through. Pure and constexpr, as glass_rules.h
 // is, so tests/host checks them on the computer with no board (DESIGN → Focus and input; DESIGN → Motion → Press;
@@ -146,7 +146,7 @@ struct OkGate {
     constexpr bool Admits(int64_t since_us) const { return !awaiting && since_us >= open_us; }
 };
 
-// OK pressed twice (FOLLOUP_UI_PORT §19, slice 8): the earlier firmware's double click of POWER_OK, whose `button_service` window was
+// OK pressed twice (FOLLOUP_APP §19, The lock screen): the earlier firmware's double click of POWER_OK, whose `button_service` window was
 // `kShortPressMs`, 180 ms. A second press that begins within that long of the first's release, and is itself let go inside it, is a
 // double press; a press with none after it for that long is a single one. As the earlier firmware's `iot_button` told them, a single
 // press acts only once the window has run out — the first OK of a pair presses nothing — so while a double press means something (`live`,
@@ -342,7 +342,7 @@ struct InputHold {
     }
 };
 
-// The power chord: OK pressed while UP is held, in the order the watcher saw them (FOLLOUP_UI_PORT §19). The keypad read
+// The power chord: OK pressed while UP is held, in the order the watcher saw them (FOLLOUP_APP §19). The keypad read
 // gives it every press and release, before anything else sees them. The OK it took is spent: that press neither presses
 // nor holds, and its release does nothing, so the dialog the chord opens is not answered by the chord's own OK. UP alone, OK
 // alone, and OK pressed first with UP after are no chord.

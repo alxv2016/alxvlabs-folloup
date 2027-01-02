@@ -31,7 +31,7 @@ namespace {
 lv_timer_t *s_cap = nullptr;  // the clip's cap, kMaxRecordingMs after the hold began
 uint32_t s_began_ms = 0;      // LVGL's tick when the hold began
 
-// A hands-free recording, which "Hey Sticky" began (FOLLOUP_UI_PORT §20): its pause is read every kPauseStepMs on LVGL's task, and a press that the
+// A hands-free recording, which "Hey Sticky" began (FOLLOUP_APP §20): its pause is read every kPauseStepMs on LVGL's task, and a press that the
 // press gate swallowed (StopOnPress, on the input task) ends it at the next reading.
 constexpr uint32_t kPauseStepMs = 100;
 std::atomic<bool> s_hands_free{false};
@@ -41,7 +41,7 @@ record_rules::Pause s_pause;
 constexpr const char *kTag = "folloup_record";
 
 // A hands-free recording's save sheet saves the clip as a Note by itself (DESIGN → Exceptions → The hands-free save sheet saves as Note;
-// FOLLOUP_UI_PORT §20). Its clock is read every kSaveStepMs on LVGL's task, and counts `motion.save-dwell` from `s_save_since`: the end of the
+// FOLLOUP_APP §20). Its clock is read every kSaveStepMs on LVGL's task, and counts `motion.save-dwell` from `s_save_since`: the end of the
 // sheet's frame on the glass, then each press or touch the gate saw (SheetPress, on the input task or the console's), or the end of
 // the frame that press draws. A frame ends once its refresh-ready has come and lvgl_display::RefreshBusy() is false: the
 // refresh-ready comes with the drive done, but under a V1.0's scan preset the scans of a small change go on after it. Frames are told
@@ -71,7 +71,7 @@ std::atomic<bool> s_self_closing{false};    // the sheet closes itself: the gate
 // Where the news stands over the screen on top: at the footer's tiles, as every toast over a screen with the global footer does (kFooterToastLowest). Over Summary, Details or Vibe check
 // its foot stands on the foot of the screen's foot buttons, so the toast covers them whole and no corner shows round it (DESIGN → Exceptions → A recording's news covers a screen's foot buttons).
 // Over Time and Wi-Fi it is `kFootButtonToastLowest`, the foot of Save and of Scan and Connect. Summarize and Details' Back end where the footer begins and are never hidden, so their foot plus `spacing.lg` is the lowest top; Vibe check's is its own (vibe.h).
-// Over Welcome it is `kFooterToastLowest` too: Welcome has no footer of tiles, and that foot, y 720, stands above Back and Next, which the toast never covers (FOLLOUP_UI_PORT §18).
+// Over Welcome it is `kFooterToastLowest` too: Welcome has no footer of tiles, and that foot, y 720, stands above Back and Next, which the toast never covers (FOLLOUP_APP §18).
 constexpr int32_t kButtonToastLowest = kGlassH - design_tokens::kSpacingFooter + design_tokens::kSpacingLg;
 
 int32_t LowestTop()
@@ -99,8 +99,8 @@ constexpr uint32_t kStopSoundWaitMs = AfterSoundMs(design_tokens::kSoundRecordin
 // The saved recording stands in its deck: the list on top applies it, the focus staying on the recording it was on (a new row stands above it). `kind` is the deck that took a
 // row, or kNone when only a row's words changed. Vibe check is drawn too, before the news is told: a save's request
 // holds its Transcribe back, and the ring that moves off Transcribe then is taken by the toast that follows, never left
-// showing over it (FOLLOUP_UI_PORT §10). `hold_news`: the caller tells its own toast next, and the list's outcome not
-// yet told follows it (FOLLOUP_UI_PORT §11).
+// showing over it (FOLLOUP_APP §10). `hold_news`: the caller tells its own toast next, and the list's outcome not
+// yet told follows it (FOLLOUP_APP §11).
 enum class Took : uint8_t { kNone, kNotes, kTodos };
 void RefreshLists(Took took, bool hold_news = false)
 {
@@ -120,7 +120,7 @@ void TellRequest()
 {
     // A list on top that shows a transcription's outcome keeps it: the save's news waits. A save to that list is its next
     // news, told when the outcome goes (TellAfterToast); a save to the other list is told there when it is next shown
-    // (FOLLOUP_UI_PORT §11).
+    // (FOLLOUP_APP §11).
     if (notes::OutcomeStanding() || todos::OutcomeStanding()) {
         return;
     }
@@ -410,7 +410,7 @@ bool StartClip()
     if (NothingResponds()) {
         // Nothing responds while a format, an Archive or a Scan files runs, and nothing sounds: an OK down before its
         // start and held past it, or a phrase heard as it began, would cover Settings with the recording and its sheet
-        // (FOLLOUP_UI_PORT §19, Settings' storage and Format SD).
+        // (FOLLOUP_APP §19, Settings' storage and Format SD).
         return false;
     }
     if (Record().phase == RecordPhase::kChoosing && !widgets::SelectSheetOpen()) {
@@ -424,7 +424,7 @@ bool StartClip()
         }
         return false;
     case RecordStart::kMicOff:
-        Tell(widgets::ToastKind::kError, tr::kRecordMicOff);  // the toast sounds sound.error (FOLLOUP_UI_PORT §20)
+        Tell(widgets::ToastKind::kError, tr::kRecordMicOff);  // the toast sounds sound.error (FOLLOUP_APP §20)
         return false;
     case RecordStart::kFailed:
         Tell(widgets::ToastKind::kError, tr::kRecordFailed);
@@ -434,7 +434,7 @@ bool StartClip()
     }
     s_began_ms = lv_tick_get();
     if (!widgets::ToastWaiting()) {
-        widgets::ClearToast();  // the hold is a press: an outcome standing goes; a wait stays, since it is a disabled control's reason (FOLLOUP_UI_PORT §5)
+        widgets::ClearToast();  // the hold is a press: an outcome standing goes; a wait stays, since it is a disabled control's reason (FOLLOUP_APP §5)
     }
     SetRecordingMic(true);
     // The start sound plays once the recorder has started, never before it. The capture drops its first
@@ -519,7 +519,7 @@ void End()
     SetRecordingMic(false);
     const RecordStop stop = StopRecording(static_cast<int32_t>(lv_tick_elaps(s_began_ms)));
     if (hands_free && stop == RecordStop::kTooShort) {
-        // Nobody held anything, so "Hold AI longer" would be wrong: a press that ended it at once throws it away (FOLLOUP_UI_PORT §20).
+        // Nobody held anything, so "Hold AI longer" would be wrong: a press that ended it at once throws it away (FOLLOUP_APP §20).
         lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
         Tell(widgets::ToastKind::kInfo, tr::kRecordDiscarded, kStopSoundWaitMs);
         return;
@@ -530,10 +530,10 @@ void End()
             DiscardAndTell(kStopSoundWaitMs);
         } else {
             // A hold is the buttons, though no key reached LVGL: the sheet opens ringed on Note, so the next key moves
-            // (FOLLOUP_UI_PORT §19, Record's hold and save).
+            // (FOLLOUP_APP §19, Record's hold and save).
             router::Ring(lv_group_get_focused(lvgl_display::Group()));
             if (hands_free) {
-                StartSaveDwell();  // a hands-free clip is a Note unless the person says otherwise; a held one's sheet waits (FOLLOUP_UI_PORT §20)
+                StartSaveDwell();  // a hands-free clip is a Note unless the person says otherwise; a held one's sheet waits (FOLLOUP_APP §20)
             }
         }
     } else if (stop != RecordStop::kNotRecording) {  // a recording that fails closes on sound.error, which the toast sounds
@@ -562,7 +562,7 @@ void Apply()
 bool LandSave(bool succeeded)
 {
     const RecordTag tag = Record().tag;
-    // The list's rows before the write lands: the live lists take the row only with their next listing (FOLLOUP_UI_PORT
+    // The list's rows before the write lands: the live lists take the row only with their next listing (FOLLOUP_APP
     // §19), and the focus steps down only past a row that is there.
     const bool todo = tag == RecordTag::kTask;
     const int rows_before = TotalRows(todo ? Todos().list : Notes().list);

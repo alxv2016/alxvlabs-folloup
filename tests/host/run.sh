@@ -235,7 +235,7 @@ for test in "${tests[@]}"; do
             continue
         fi
         flags=lvgl dir="$dir_lvgl" tail=" $lvgl_objects"
-        # A screen test drawn from the live model sees the services' headers too, with LVGL linked (FOLLOUP_UI_PORT §6).
+        # A screen test drawn from the live model sees the services' headers too, with LVGL linked (FOLLOUP_APP §6).
         if [[ " $sources " == *" components/folloup/live_model.cpp "* ]]; then
             flags=services dir="$dir_services"
         fi

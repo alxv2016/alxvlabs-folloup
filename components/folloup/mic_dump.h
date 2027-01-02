@@ -1,5 +1,5 @@
 // The microphone bench words' pure parts: how a capture's PCM is framed for the serial console, and the one line that
-// says what a capture heard (FOLLOUP_UI_PORT §19, slice 3). A walk plays speech at the board from the Mac, records it,
+// says what a capture heard (FOLLOUP_APP §19, The microphone). A walk plays speech at the board from the Mac, records it,
 // dumps it and reads it back, so the frame is exact: a header with the sample count and rate, the samples as
 // little-endian int16 in base64 lines of 76 characters, and a trailer with the CRC-32 of the raw bytes. Pure, so
 // tests/host checks it on the computer; mic_bench.cpp prints it.

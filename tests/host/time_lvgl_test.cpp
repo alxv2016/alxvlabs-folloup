@@ -7,8 +7,8 @@
 // reason, news that lands under a covering screen, the rollers following the network's time only on a Sync pressed,
 // never a join's, and leaving an edited or an open roller, the zone field and the rollers following the setup page's
 // writes live with each part's edit kept, the clock never set, the footer's tile and the model's
-// writes (FOLLOUP_UI_PORT §17). Every state is drawn
-// from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the
+// writes (FOLLOUP_APP §17). Every state is drawn
+// from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_APP §6): the
 // clock, the zone, the gauge and Wi-Fi are set in the world, the person's Save and Sync, a refused clock write and the network's
 // answer go through the live clock, and Wi-Fi is turned off and on by Settings' own toggle.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -1445,7 +1445,7 @@ std::string HeldClock()
 
 // The setup page sets the clock, then the zone, with Time open and nothing edited: the bar, the six rollers and the
 // zone's field follow it in place, with no ring moved and no toast, and each write sounds success; Save then writes
-// nothing the screen does not show (the person, 2026-12-27: "Follow, keep my edits"; FOLLOUP_UI_PORT §17).
+// nothing the screen does not show (the person, 2026-12-27: "Follow, keep my edits"; FOLLOUP_APP §17).
 void FollowPage()
 {
     Open(Rest());

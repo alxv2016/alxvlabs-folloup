@@ -1,15 +1,15 @@
 // Host test of auto-sleep (components/folloup/auto_sleep.cpp) on LVGL's real objects, the real widgets and the real router, on the computer
 // with no board; the accelerometer, USB, the card and the chip's sleep are stand-ins, and the poll is called by the test as the task calls
-// it (FOLLOUP_UI_PORT §19, Auto-sleep). It checks: 3 min settled and untouched puts the sleep mark in the bar's status and, once that frame
+// it (FOLLOUP_APP §19, Auto-sleep). It checks: 3 min settled and untouched puts the sleep mark in the bar's status and, once that frame
 // is on the glass, the panel to sleep with the glass held; a key, a touch or motion wakes it, the glass released for its full refresh, and
 // OK's waking press is swallowed while UP's and a touch's are not; a press awake starts the count again; an overlay, a recording, the card's
 // write and USB hold it off; USB wakes a sleeping panel; 30 min from the same start the chip sleeps and every press is swallowed until its
 // wake is told; a refused sleep wakes; a wake before the frame was whole leaves the panel awake; without the accelerometer the board
 // counts as settled; and `sleep now` lets USB be until the wake. The lock screen holds nothing off (a locked Sticky sleeps on the same 3 min,
 // keeping the lock screen with the sleep mark in its row), a touch on it while awake is no activity and a touch while it sleeps wakes it
-// (FOLLOUP_UI_PORT §19, slice 8). A toast's outcome still to leave by itself holds the sleep off, and one that lands
+// (FOLLOUP_APP §19, The lock screen). A toast's outcome still to leave by itself holds the sleep off, and one that lands
 // while the panel sleeps keeps its 5 s for the wake, whatever press wakes it: that press only wakes (TestWakingPressKeepsToast). The live model runs over the world's stand-ins
-// (FOLLOUP_UI_PORT §6, step 3b): a recording is OK held through Record's hook and the live recorder, the card's write
+// (FOLLOUP_APP §6): a recording is OK held through Record's hook and the live recorder, the card's write
 // and USB are the world's, and the panel's sleep, the held glass and the press gate are the world's display calls.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh auto_sleep
@@ -441,7 +441,7 @@ void TestBench()
 }
 
 // A format holds sleep off from its yes, before the card is asked as after: the panel's sleep waits for its frame in AfterNextFrame's one slot, which
-// would take the format's ask of the card, so the card would never be asked ("Close it", the person, 2026-12-28; FOLLOUP_UI_PORT §19). Neither the
+// would take the format's ask of the card, so the card would never be asked ("Close it", the person, 2026-12-28; FOLLOUP_APP §19). Neither the
 // bench's `sleep now` nor the count sleeps it; once the format ends, the count runs again.
 void TestFormatHoldsSleep()
 {
@@ -560,7 +560,7 @@ void TestToast()
 }
 
 // A toast that lands on the held glass is unseen, so whatever press wakes the panel — UP, DOWN, a touch or OK — only wakes it: the toast keeps its whole 5 s
-// from the wake, and the next press takes it down as any press does. With no toast held, a waking UP acts as before (FOLLOUP_UI_PORT §19, Sleep and a
+// from the wake, and the next press takes it down as any press does. With no toast held, a waking UP acts as before (FOLLOUP_APP §19, Sleep and a
 // toast's 5 s).
 void TestWakingPressKeepsToast()
 {
@@ -601,7 +601,7 @@ void TestWakingPressKeepsToast()
     Run(kPollUs);
     Check(!Asleep(), "and wakes it");
 
-    // A wait on the held glass is no outcome left unseen: a wait changes nothing, so a waking UP acts (FOLLOUP_UI_PORT §19).
+    // A wait on the held glass is no outcome left unseen: a wait changes nothing, so a waking UP acts (FOLLOUP_APP §19).
     SleepThePanel();
     widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kWait, "Transcribing\xE2\x80\xA6", kH - 100);
     Check(Asleep() && widgets::ToastWaiting() && !widgets::ToastUnseen(), "asleep, a wait lands: it is not unseen");
@@ -613,7 +613,7 @@ void TestWakingPressKeepsToast()
 }
 
 // The held toast's 5 s start once the wake's frame is on the glass, not as the wake begins: the wake's full refresh keeps LVGL's task for about 1.6 s
-// on a V1.0, and the toast stands its whole 5 s after it ("Keep it for 5 s", FOLLOUP_UI_PORT §19).
+// on a V1.0, and the toast stands its whole 5 s after it ("Keep it for 5 s", FOLLOUP_APP §19).
 void TestWakeFrameStartsDwell()
 {
     constexpr int64_t kDwellUs = static_cast<int64_t>(design_tokens::kMotionToastDwellDelayMs) * 1000;
@@ -649,7 +649,7 @@ void TestGateBeforeWake()
     Check(!widgets::ToastShowing(), "then leaves by itself");
 }
 
-// A hands-free recording (FOLLOUP_UI_PORT §20): the press gate swallows any press or touch, and it ends the recording at Record's next reading; a touch's
+// A hands-free recording (FOLLOUP_APP §20): the press gate swallows any press or touch, and it ends the recording at Record's next reading; a touch's
 // move is no press; once it ended, a press is a press again.
 void TestHandsFreePress()
 {

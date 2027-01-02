@@ -1,5 +1,5 @@
 // The archive of recordings on the card, ported from the earlier firmware's recording_archive_service with its logic
-// kept (FOLLOUP_UI_PORT §19). Every SD operation is a handler run by storage_service::RunWithMountedFilesystem, which
+// kept (FOLLOUP_APP §19). Every SD operation is a handler run by storage_service::RunWithMountedFilesystem, which
 // holds the shared bus and retries once after a remount; so each handler starts from a clean result, and a retry never
 // counts or lists twice.
 
@@ -686,7 +686,7 @@ void NotifyHandler()
 }
 
 // One recording in the counts. Follow-ups lists a completed follow-up in
-// its place, and Home's badge counts every row it lists (FOLLOUP_UI_PORT §5): the old counted `follow_up` alone, and
+// its place, and Home's badge counts every row it lists (FOLLOUP_APP §5): the old counted `follow_up` alone, and
 // its complete cleared that flag.
 void CountRecording(const ArchiveMetadata &metadata, Snapshot *snapshot)
 {

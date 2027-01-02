@@ -1,6 +1,6 @@
 ---
 name: wake-word
-description: FolloUp's wake word on the reTerminal Sticky, "Hey Sticky", carried in the skill (references/wake-word.md, cited as WAKE_WORD §n, adapted from Byte 90's wake-word skill for a board with a buzzer and no speaker) — a microWakeWord streaming model, int8, run with TensorFlow Lite Micro and ESP-NN on the PDM microphone's 16 kHz audio through microWakeWord's micro frontend, quantized as it was trained, its arena in PSRAM; the trigger's window, cutoff, warm-up and refractory count, host-tested; components/wake_word's listener on a task of its own holding microphone_service's one claim (Enable, the 200 ms settle dropped, 320-sample reads, Disable before TakeHeard), so the recording that follows finds the microphone free; LVGL's task as the trigger's owner, listening only while the Sticky is awake, nothing else holds the microphone, no overlay or lock screen, a card is in, no recording or its sheet stands (a save or transcription under way refuses a phrase with the error sound) and Settings' Mic and Wake word are on, and hearing the phrase starting Record exactly as a hold of OK does, ended by 1.5 s of pause after speech, 4 s with no speech, a press or the 10 s cap (FOLLOUP_UI_PORT §20); the open-source model in components/wake_word/model/ (hey_sticky.tflite, hey_sticky.json, wake_model.cpp), built into every image; the bench word `wake listen <s> [measure]`; and the stress walk that tunes and judges every model and cutoff — tests/bench/wake_walk.py with macOS's voices, A a loud room of two voices talking over each other, B the Sticky's own buzzer sounds, C both, D the phrase in every natural voice, false wakes and hits per cutoff from 0.85 to 0.97; what listening costs on a V1.0; why no echo canceller, noise suppression or barge-in is built; with scripts/checks.sh, which keeps any model out of the skill. Use when the person says "wake word", "Hey Sticky", "hands-free", "listen for", "always listening", "hotword", "microWakeWord", "keyword spotting", "cutoff", "false wake", "false trigger", "stress test the wake word", "wake walk", "train a wake word", or when changing components/wake_word, the `wake` bench word, tests/bench/wake_walk.py, the wake word's host tests, the model or its manifest, or the trigger on LVGL's task.
+description: FolloUp's wake word on the reTerminal Sticky, "Hey Sticky", carried in the skill (references/wake-word.md, cited as WAKE_WORD §n, adapted from Byte 90's wake-word skill for a board with a buzzer and no speaker) — a microWakeWord streaming model, int8, run with TensorFlow Lite Micro and ESP-NN on the PDM microphone's 16 kHz audio through microWakeWord's micro frontend, quantized as it was trained, its arena in PSRAM; the trigger's window, cutoff, warm-up and refractory count, host-tested; components/wake_word's listener on a task of its own holding microphone_service's one claim (Enable, the 200 ms settle dropped, 320-sample reads, Disable before TakeHeard), so the recording that follows finds the microphone free; LVGL's task as the trigger's owner, listening only while the Sticky is awake, nothing else holds the microphone, no overlay or lock screen, a card is in, no recording or its sheet stands (a save or transcription under way refuses a phrase with the error sound) and Settings' Mic and Wake word are on, and hearing the phrase starting Record exactly as a hold of OK does, ended by 1.5 s of pause after speech, 4 s with no speech, a press or the 10 s cap (FOLLOUP_APP §20); the open-source model in components/wake_word/model/ (hey_sticky.tflite, hey_sticky.json, wake_model.cpp), built into every image; the bench word `wake listen <s> [measure]`; and the stress walk that tunes and judges every model and cutoff — tests/bench/wake_walk.py with macOS's voices, A a loud room of two voices talking over each other, B the Sticky's own buzzer sounds, C both, D the phrase in every natural voice, false wakes and hits per cutoff from 0.85 to 0.97; what listening costs on a V1.0; why no echo canceller, noise suppression or barge-in is built; with scripts/checks.sh, which keeps any model out of the skill. Use when the person says "wake word", "Hey Sticky", "hands-free", "listen for", "always listening", "hotword", "microWakeWord", "keyword spotting", "cutoff", "false wake", "false trigger", "stress test the wake word", "wake walk", "train a wake word", or when changing components/wake_word, the `wake` bench word, tests/bench/wake_walk.py, the wake word's host tests, the model or its manifest, or the trigger on LVGL's task.
 metadata:
   scope: project
 ---
@@ -10,7 +10,7 @@ metadata:
 How "Hey Sticky" is built, wired and stress-tested on the reTerminal Sticky. The rules and their reasons are kept in
 this skill at [references/wake-word.md](references/wake-word.md), cited `WAKE_WORD §n`; this page condenses them in
 one-line rules and holds the steps. What hearing the phrase does on FolloUp — Settings' Voice section, the hands-free
-recording, when the Sticky listens — is [FOLLOUP_UI_PORT §20](../../../docs/FOLLOUP_UI_PORT.md)'s. The microphone and
+recording, when the Sticky listens — is [FOLLOUP_APP §20](../../../docs/FOLLOUP_APP.md)'s. The microphone and
 `microphone_service`'s one claim are [STICKY_HARDWARE_SPECS §4.2](../../../docs/STICKY_HARDWARE_SPECS.md#42-devices)'s.
 Where memory goes is [APP_ARCHITECTURE §11](../../../docs/APP_ARCHITECTURE.md#11-memory-placement)'s. Those win over
 the reference, and the reference over this page; the code wins over all of them — fix the skill if they disagree.
@@ -32,7 +32,7 @@ phrase starts, its screens and words, the [`ux-designer`](../ux-designer/SKILL.m
   report, choosing a cutoff.
 - Asking whether to add an echo canceller, noise suppression or barge-in.
 - Reviewing a diff to any of the above.
-- Not the recording itself, Record's screens or Settings' rows — `ux-designer`, `ui-designer`, FOLLOUP_UI_PORT §20.
+- Not the recording itself, Record's screens or Settings' rows — `ux-designer`, `ui-designer`, FOLLOUP_APP §20.
   Not the microphone's driver or pins — `sticky-hardware`.
 
 ## Mental model
@@ -72,7 +72,7 @@ sequenceDiagram
 | The front end or the model's loading | A model that loads but never hears | WAKE_WORD §9 |
 | The trigger | The window, the warm-up, the refractory count | WAKE_WORD §10 |
 | The listener and its hand-over | When it stops, the claim, the retry | WAKE_WORD §2, §2.1 |
-| The trigger on LVGL's task | When it listens; the phrase as a hold of OK | WAKE_WORD §2.2; FOLLOUP_UI_PORT §20 |
+| The trigger on LVGL's task | When it listens; the phrase as a hold of OK | WAKE_WORD §2.2; FOLLOUP_APP §20 |
 | The bench word | `wake listen`, `wake hold`, a new line a walk reads | WAKE_WORD §2.3, §11 |
 | What listening costs | Core 1, PSRAM, internal RAM, a refresh's time | WAKE_WORD §3 |
 | An echo canceller, noise suppression or barge-in | The buzzer setting it off | WAKE_WORD §4–§6 |
@@ -103,7 +103,7 @@ sequenceDiagram
     (WAKE_WORD §11.5).
 12. **Listen only while nothing else wants the microphone**, decided on LVGL's task: awake, no other claim, no overlay
     or lock screen, a card in, no recording or its sheet, Mic and Wake word on; a save or a transcription under way
-    keeps it listening, and a phrase heard then gets the error sound (WAKE_WORD §2.2; FOLLOUP_UI_PORT §20).
+    keeps it listening, and a phrase heard then gets the error sound (WAKE_WORD §2.2; FOLLOUP_APP §20).
 13. **Let the claim go before reporting the phrase** — `Disable()`, then `TakeHeard()` (WAKE_WORD §2.1).
 14. **Start the recording on `TakeHeard()` exactly as a hold of OK does** — Record's `BeginHandsFree`, the hold's own
     start, on LVGL's task, no pre-roll (WAKE_WORD §2.2, §6).
@@ -142,7 +142,7 @@ sequenceDiagram
 ### Change the detector, the listener or the trigger
 
 1. Read WAKE_WORD's section for the change — §9 for the front end or the loading, §10 for the trigger, §2 for the
-   listener and the hand-over, §2.2 and FOLLOUP_UI_PORT §20 for the trigger on LVGL's task.
+   listener and the hand-over, §2.2 and FOLLOUP_APP §20 for the trigger on LVGL's task.
 2. Write the host test that fails without the change: `tests/host/wake_logic_test.cpp` for the quantizing and the
    trigger, `wake_listener_test.cpp` for the listener's claim, hand-over and retries (its task's loop run inline),
    `wake_detector_test.cpp` for the detector over fakes of TFLM and the frontend, `wake_bench_test.cpp` for the bench
@@ -246,16 +246,16 @@ Open items — known gaps, not rules:
   word takes are unmeasured** (WAKE_WORD §2, §3).
 - **`[?]` Settings' Voice rows, which flip Mic and Wake word, are built and tested on the host, not yet walked on the
   glass**; the trigger on LVGL's task, the kept settings and the hands-free recording's end are built and walked
-  (FOLLOUP_UI_PORT §15, §20).
+  (FOLLOUP_APP §15, §20).
 - **`[?]` The pause's values wait on a person's voice, and the cutoff on other people's**: run E's 9 of 9 is synthetic
-  voices, and the person alone has found the cutoff consistent, on a V2.0 (FOLLOUP_UI_PORT §20, WAKE_WORD §11.5).
+  voices, and the person alone has found the cutoff consistent, on a V2.0 (FOLLOUP_APP §20, WAKE_WORD §11.5).
 
 ## Sources
 
 | Topic | Where |
 | --- | --- |
 | How it works, the listener and hand-over, costs, AEC, NS, barge-in, the model, building each part, the stress walk | [WAKE_WORD](references/wake-word.md) — §1–§11 |
-| What hearing the phrase does on FolloUp; Settings' Voice section; the hands-free recording | [FOLLOUP_UI_PORT §20](../../../docs/FOLLOUP_UI_PORT.md) |
+| What hearing the phrase does on FolloUp; Settings' Voice section; the hands-free recording | [FOLLOUP_APP §20](../../../docs/FOLLOUP_APP.md) |
 | The microphone, `microphone_service`'s claim, `kMicLevelSettleMs` | [STICKY_HARDWARE_SPECS §4.2](../../../docs/STICKY_HARDWARE_SPECS.md#42-devices) |
 | Where a stack or an arena goes | [APP_ARCHITECTURE §11](../../../docs/APP_ARCHITECTURE.md#11-memory-placement) |
 | The component | [`components/wake_word`](../../../components/wake_word/) |

@@ -1637,7 +1637,7 @@ serves, reached and used by the keys and by touch.
   A screen may set the card's title and words in other roles, with its own gap between them. It may open the carousel on a card other than the
   first. It may give a card an illustration, standing on the card's inner foot at its left or centred, with labels in `caption`
   over it, each at a place the screen gives. Welcome does all three: its title is `label` and its words `caption`, `spacing.pair-md`
-  apart, over the six illustrations of Components → Icons → Art (FOLLOUP_UI_PORT §18). A card's words and its picture's first ink stand
+  apart, over the six illustrations of Components → Icons → Art (FOLLOUP_APP §18). A card's words and its picture's first ink stand
   `spacing.pair-lg` or more apart. The screen writes each label's line breaks, and a label that overruns the card is caught by the screen's test.
   The illustration and its labels are decorative, no control and no stop; their names are for a tool and are never drawn.
 - **Dialog** — a decision the person must make now, with one action button and Cancel, Cancel at the left and the action last at
@@ -1658,7 +1658,7 @@ serves, reached and used by the keys and by touch.
   same canvas (DESIGN → Exceptions). The connected network and the one being joined are the chosen inversion, with their words,
   glyphs and lit bars white and the unlit bars the dark dither. They differ by the check and the words. A failed join is no row
   state: the row goes back to rest and the screen says why (the Wi-Fi screen's toast). Rows are `spacing.md` apart in a list view, no box.
-- **Network line** — a Wi-Fi network as one line, `spacing.target` 64 high, `rounded.lg`, in a list view of five a page, `spacing.md` apart (FOLLOUP_UI_PORT §16). It is the Wi-Fi
+- **Network line** — a Wi-Fi network as one line, `spacing.target` 64 high, `rounded.lg`, in a list view of five a page, `spacing.md` apart (FOLLOUP_APP §16). It is the Wi-Fi
   screen's row; the two-line network row above is drawn by no screen.
   - **Its name** is `label`, `spacing.md` in from the row's left edge. It takes the room the marks leave less `spacing.md`: 356 px, 19 characters, on an open network; 328 px, 18, on a secured one;
     320 px, 17, on the one in use and open; 292 px, 16, on the one in use and secured.
@@ -1672,7 +1672,7 @@ serves, reached and used by the keys and by touch.
   - **A secured network chosen opens the keyboard**; an open one and the one in use are chosen with no keyboard. A join is no row state: the kit's Toast says how it went.
   - **The one in use, chosen by OK or a tap, also opens Network details** (below).
 - **Network details** (`settings.wifi.network`) — the network in use, a routed screen over Wi-Fi: the status bar, the title "Network details" in `headline`, five facts in detail rows (a name in `caption`
-  over its value, never focused), Back and Forget, and the global footer (FOLLOUP_UI_PORT §16).
+  over its value, never focused), Back and Forget, and the global footer (FOLLOUP_APP §16).
   - **The facts** are Network, Status, Signal, IP address and Subnet mask, in that order. Signal says its bars in words: Strong, Fair, Weak, Very weak. A long name wraps in its row.
   - **When the network drops** the page stays and Signal, IP address and Subnet mask go, in one partial with no sound; Network and Status ("Not connected", "Wi-Fi is off") stay.
   - **Back and Forget** stand where Wi-Fi's Scan and Connect do: Back the outline button, Forget the action button. Back is the first stop, and the page opens with no ring.
@@ -1742,7 +1742,7 @@ serves, reached and used by the keys and by touch.
   eaten. OK on a row chooses it and closes, the field reporting one change. Cancel or the chosen row closes
   with nothing changed. Focus goes back to the field. It appears and closes on a partial refresh. One field moves it on:
   on Welcome's first card, a language the Sticky saved puts the focus on Next (`[P]` 2027-01-01,
-  [FOLLOUP_UI_PORT §18](docs/FOLLOUP_UI_PORT.md#18-how-welcome-is-built)).
+  [FOLLOUP_APP §18](docs/FOLLOUP_APP.md#18-how-welcome-is-built)).
   - **The save sheet** is the same sheet as an actions sheet with no field and no foot (Exceptions → The save sheet has no Cancel). "Save recording as" opens over the screen on top when a recording ends, on Note,
     with Note, To-do, Idea and Discard. It is `spacing.stroke.strong`, `spacing.md`, the title in `label`, `spacing.md`, four rows `spacing.md` apart, and `spacing.edge` to the glass: 400 px, its top edge at y 400, its rows at y 472, 552, 632 and 712.
     The rows stand `spacing.edge` in from the sides. A row chooses and closes it: Note, To-do and Idea save the recording as that kind, and Discard throws it away with no question. Only a row closes it, or, for a recording "Hey Sticky" started,
@@ -1780,7 +1780,7 @@ serves, reached and used by the keys and by touch.
     Sticky (a note) and Home (a house) — the global footer's five, each one meaning; the microphone slashed, for when recording cannot
     happen; the Gemini star, beside the greeting and in the status bar; the banner's task-start icon.
   - **Vibe check's:** the bin (30 × 34) and the empty-state bulb (38 × 56 of ink in a 64 px art box), cut from the earlier firmware's art; its foot's other three are glyphs the kit already has.
-  - **The Wi-Fi network line's:** BYTE-90's signal in three strengths, its padlock and its check (`make_marks.py`, FOLLOUP_UI_PORT §16), cut at their own 28 px art box, `ROW_ART`. It is not a
+  - **The Wi-Fi network line's:** BYTE-90's signal in three strengths, its padlock and its check (`make_marks.py`, FOLLOUP_APP §16), cut at their own 28 px art box, `ROW_ART`. It is not a
     spacing token, as `LOCK_SMALL` (31) and `SD_CARD` (40) are not. The signal is 28 × 21 and the padlock 20 × 26 by the kit's rule
     (ink at 16 of 255). The check is 28 × 20: BYTE-90's check scaled to the signal's width at about half coverage (112 of 255).
     The signal stands about as high as the 20 px capitals of `label` beside it, and the padlock a little over it.
@@ -1788,7 +1788,7 @@ serves, reached and used by the keys and by touch.
     so none is under the 2 px floor (the person, 2026-12-21, "A is good", wifi_marks_mock1 option A). The three signals share one canvas size,
     so the unlit bars register under the lit ones.
   - **Settings':** the SD card, cut from the earlier firmware's 40 px art at a 40 px art box with the half threshold (112 of 255), 26 × 34 of ink (`glyph_sd_card`). It stands centred in the
-    `spacing.icon` 44 px box beside the storage bar, with the words "SD card" under the bar (FOLLOUP_UI_PORT §15).
+    `spacing.icon` 44 px box beside the storage bar, with the words "SD card" under the bar (FOLLOUP_APP §15).
   - **A follow-up's:** the record line's transcript, audio-only and pin glyphs (28 × 27, 26 × 18 and 21 × 28), cut from the earlier firmware's art at
     a 32 px art box so they stand whole on the 32 px line. The Sticky's Previous and Next are the earlier firmware's chevrons at a 38 px art box and half coverage (19 × 32).
     Close is BYTE-90's cross, `glyph_close`, cut from its ink box to 30 × 30 at the same weight (sticky_close_mock1, option C).
@@ -1866,7 +1866,7 @@ serves, reached and used by the keys and by touch.
     the toast's (Exceptions → The toast covers what is under it). A press on it that now does a different job takes the toast down: Format SD's,
     once a card is in, asks to format, Archive recordings', once it can, asks to archive, and Scan files', once it can, starts the scan.
   - **An outcome is told once** — a screen built again after Home shows it quietly, with no toast and no sound; a wait shows whenever the screen is built while it
-    lasts (FOLLOUP_UI_PORT §9).
+    lasts (FOLLOUP_APP §9).
   - **The status line is the band, the toast the card.** The status line stays as it is — the flat band under the title, `spacing.list-row-height`, drawn by no
     FolloUp screen, only the kit page's `kit.status`; a screen that gets news uses one or the other, never both. Summary and the screens ported after it use the toast.
   - **Cost:** showing or hiding it is one partial refresh of its box, an outcome's leaving by itself among them: it counts toward the twenty like any
@@ -2159,7 +2159,7 @@ serves, reached and used by the keys and by touch.
 - **Text size** — nothing under `caption`; a larger text setting that steps every role up one is open.
 - **No time limits** — no control or entry times out but a hands-free recording's save sheet (below). A recording has limits: a clip stops at 10 s, held or not
   (`recording_service::kMaxRecordingMs`; Focus and input). A hands-free recording also ends after 1.5 s of pause once speech
-  is heard, or after 4 s with no speech (`record_rules.h`'s `kPauseMs` and `kLeadInMs`; FOLLOUP_UI_PORT §20). Three things leave on a timer:
+  is heard, or after 4 s with no speech (`record_rules.h`'s `kPauseMs` and `kLeadInMs`; FOLLOUP_APP §20). Three things leave on a timer:
   - a password's last typed character, which is feedback and loses nothing when it hides (Exceptions → A password's last character);
   - a toast's outcome, 5 s after it shows, a declared exception (Exceptions → The toast's outcome leaves by itself);
   - a hands-free recording's save sheet, which chooses for the person. 5 s after it shows, or after the last press or touch, it saves the clip
@@ -2409,7 +2409,7 @@ The footer's five `nav-tile`s stand `spacing.sm` apart, so each focused ring tou
   edge, with no outline). The face is not the part that identifies a tile, as a track's edge is not one ([CONTRAST §2](.agents/skills/design-system/references/contrast.md#2-contrast-pairs)): the black glyph does,
   18.4 : 1 on the face, the ring when focused, 21 : 1, and five tiles at fixed places in a row. A tile's extent reads at arm's length on a V1.0 and a V2.0, with no moiré,
   and the count badge's pill, 48 by 32 even for one digit with a 3 px first step, reads as a pill at 235 ppi
-  (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §3).
+  (the person, 2026-12-07, "Both look right"; FOLLOUP_APP §3).
 - **Where it stops:** the global footer's five tiles, and nowhere else.
 
 ### The chrome on a greyscale refresh
@@ -2708,7 +2708,7 @@ Welcome's six cards set their words in `caption`, 26 px on a 32 px line, where t
   at y 330, and card 6 leaves 5 px. In `caption` card 3 clears the ink by 24 px, `spacing.pair-lg`, card 6 by 33 and card 2 by 53, each from the row under the words' last line. The person chose it over smaller art: "Tighter lines, 32 px" (2026-12-07).
   Card 3's picture stands 5 px below the card's inner foot (y 624, in the card's 20 px inset, its edge clear at 639) to keep the 24 under its words, which end 5 px
   lower with the deeper "p" and "q" (Typography → Face); the person chose "Lower picture 5 px" (2026-12-25).
-- **Where it stops:** Welcome's cards, through `CarouselOptions`. The words read right on a V1.0 and a V2.0 (the person, 2026-12-07, "Both look right"; FOLLOUP_UI_PORT §18).
+- **Where it stops:** Welcome's cards, through `CarouselOptions`. The words read right on a V1.0 and a V2.0 (the person, 2026-12-07, "Both look right"; FOLLOUP_APP §18).
 
 ### A setup page write sounds on the Sticky
 
@@ -2722,7 +2722,7 @@ A setup page write sounds on the Sticky with its words on the page.
   recording is open: no cue, and a key's toast is dropped as when Settings is covered.
 - **Why:** the person asked for it (2026-12-27, "There should be a sound cue on device with any change in the web portal", then "Success + error"): the
   person at the phone hears that the Sticky took the change without looking up. The words stand on the page they are reading.
-- **Where it stops:** the setup page's writes (FOLLOUP_UI_PORT §19, The setup page's cue). An outcome of the glass's own keeps its words on the glass.
+- **Where it stops:** the setup page's writes (FOLLOUP_APP §19, The setup page's cue). An outcome of the glass's own keeps its words on the glass.
 
 ### Settings' third boxed button
 
@@ -2732,7 +2732,7 @@ Settings holds four boxed buttons: Scan files, Archive recordings, Format SD and
   column wide, under the SD card's status, Scan files first, `spacing.md` above and below it. By touch, with the page at its end, all four show at once.
 - **Why:** the person's choices of 2026-12-30: "B: full-width button" for Archive recordings, over a chip under the status, and "Scan files should be
   full width like the other buttons". Each reads as one of the storage's actions, and its box is as large as its neighbours'.
-- **Where it stops:** Settings' Scan files and Archive recordings alone (FOLLOUP_UI_PORT §15). The one black button stays Format SD.
+- **Where it stops:** Settings' Scan files and Archive recordings alone (FOLLOUP_APP §15). The one black button stays Format SD.
 
 ## Open items
 

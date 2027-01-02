@@ -1,5 +1,5 @@
 // Home: the status bar, the date, the greeting, the tracker or the banner, five rows and the global footer — the old firmware's
-// Home on the kit's components and tokens (FOLLOUP_UI_PORT §3).
+// Home on the kit's components and tokens (FOLLOUP_APP §3).
 
 #pragma once
 

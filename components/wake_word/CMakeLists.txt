@@ -2,7 +2,7 @@
 # (espressif/esp-tflite-micro, ESP-NN's kernels) on features from microWakeWord's micro frontend
 # (esphome/esp-micro-speech-features), and its listener, which runs it on the Sticky's PDM microphone through
 # microphone_service on a task of its own. wake_logic.h is its pure part, host-tested in tests/host/wake_logic_test.cpp.
-# A shared component that names no feature: folloup decides when it listens (FOLLOUP_UI_PORT §20).
+# A shared component that names no feature: folloup decides when it listens (FOLLOUP_APP §20).
 #
 # model/ holds "Hey Sticky", open source and built into every image: its .tflite, embedded, its manifest and the
 # source that hands it out (WAKE_WORD §7.4).

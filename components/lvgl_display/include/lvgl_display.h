@@ -56,7 +56,7 @@ void SetTemperatureSource(bool (*read)(float *celsius));
 // Runs `run` once, on LVGL's task under the lock, when the next refresh LVGL runs has ended and the SSD1677's scans it
 // set going have too: the frame whole on the glass. With no refresh in 3 s, as when nothing was invalidated, the
 // screen is drawn again, and `run` follows that frame. For work that takes the shared SPI bus for long — Format SD,
-// only once its wait is on the glass, Record's save once "Saving…" is (FOLLOUP_UI_PORT §19), and Archive's moves,
+// only once its wait is on the glass, Record's save once "Saving…" is (FOLLOUP_APP §19), and Archive's moves,
 // once their wait is (APP_ARCHITECTURE §12). Call it under the
 // lock, after invalidating what must be shown; a second call before the first ran replaces it, so its callers keep
 // out of each other's way.
@@ -67,13 +67,13 @@ void AfterNextFrame(void (*run)());
 // frame is whole on the glass once its refresh-ready has come and this is false. Always false under the V1.0's default
 // preset and on a V2.0, whose partial returns with its drive done.
 // For a caller with its own wait for a frame, as AfterNextFrame's one slot is taken by auto-sleep, Format SD, Record's
-// save and power-off: the hands-free save sheet's clock (FOLLOUP_UI_PORT §20). Safe from any task.
+// save and power-off: the hands-free save sheet's clock (FOLLOUP_APP §20). Safe from any task.
 bool RefreshBusy();
 
 // Puts the controller into deep sleep: the frame on the glass stays. The next refresh wakes it with a reset.
 esp_err_t SleepPanel();
 // While held, no frame reaches the glass and the panel is left alone: LVGL draws on, and the glass keeps the frame it
-// shows — for a panel asleep that a frame would wake (auto-sleep's, FOLLOUP_UI_PORT §19). Releasing draws the whole
+// shows — for a panel asleep that a frame would wake (auto-sleep's, FOLLOUP_APP §19). Releasing draws the whole
 // screen as it is then, as one full refresh. On LVGL's task, under the lock.
 void HoldGlass(bool held);
 
@@ -137,15 +137,15 @@ void SetKeyObserver(void (*seen)(uint32_t key));
 
 // A hold of OK, which presses nothing (key_rules.h's OkHold): `began` runs once when OK has been down kOkHoldUs, `ended` once when it comes up, a hold that ended
 // before the read saw it begin telling both, in that order. On LVGL's task, under the lock, from the keypad's read — a handler that builds or deletes objects defers
-// it (lv_async_call). Holding OK records (FOLLOUP_UI_PORT §14); it never goes back. nullptr for either stops it.
+// it (lv_async_call). Holding OK records (FOLLOUP_APP §14); it never goes back. nullptr for either stops it.
 void SetOkHoldHandlers(void (*began)(), void (*ended)());
 
 // The power chord — OK pressed while UP is held (key_rules.h's UpOkChord): `chord` runs once at that OK's press, on LVGL's
 // task, under the lock, from the keypad's read, so a handler that builds objects defers it (lv_async_call). That OK presses
-// and holds nothing, and the held UP steps no more. Power-off's (FOLLOUP_UI_PORT §19). nullptr stops it.
+// and holds nothing, and the held UP steps no more. Power-off's (FOLLOUP_APP §19). nullptr stops it.
 void SetUpOkChordHandler(void (*chord)());
 
-// OK pressed twice (key_rules.h's OkDoublePress, the earlier firmware's double click of POWER_OK: FOLLOUP_UI_PORT §19, slice 8): `pressed` runs once, when the second OK of the
+// OK pressed twice (key_rules.h's OkDoublePress, the earlier firmware's double click of POWER_OK: FOLLOUP_APP §19, The lock screen): `pressed` runs once, when the second OK of the
 // pair comes up, on LVGL's task, under the lock, from the keypad's read — a handler that builds or deletes objects defers it (lv_async_call). Neither OK presses anything.
 // `live` is asked at each OK's press, on the input task (to decide whether that press's tick waits, OkPairTick), and at each OK's release, on LVGL's task: it must be safe from
 // either, and quick. While it answers true every OK waits 180 ms for a second before it presses (the first OK of a pair presses nothing, as the earlier firmware's did) and the
@@ -166,7 +166,7 @@ void SetTouchReadHook(void (*hook)(lv_indev_t *indev, lv_indev_data_t *data));
 
 // While held, the buttons and the touch panel press nothing: a press that begins meanwhile is dropped, with its tick and
 // everything up to its release, and a press already down when the hold began still ends (key_rules.h `PressDrop`). For
-// a wait no press may cut through: Format SD's and Archive's (FOLLOUP_UI_PORT §19). Safe from any task. One flag with
+// a wait no press may cut through: Format SD's and Archive's (FOLLOUP_APP §19). Safe from any task. One flag with
 // one holder: a second holder's release would release the first's too.
 //
 // `through`, with `held`, names the one control the hold lets through (key_rules.h's HeldControl), as Scan files lets
@@ -184,7 +184,7 @@ void HoldInput(bool held, const HeldControl *through = nullptr);
 void DropStalePresses();
 
 // Every press as it begins — a button's or a touch's — and every move of a touch, for auto-sleep's countdown and its wake
-// (FOLLOUP_UI_PORT §19). `seen` runs on the input task, or a bench press's, before the press's tick, so it must be safe
+// (FOLLOUP_APP §19). `seen` runs on the input task, or a bench press's, before the press's tick, so it must be safe
 // from any task and quick. Returning true swallows a press that begins: it ticks, and neither it nor its release reaches
 // LVGL; a move's answer is ignored. Not run for a press HoldInput drops. nullptr stops it.
 enum class Press : uint8_t { kUp, kDown, kOk, kTouch, kTouchMove };
@@ -192,7 +192,7 @@ void SetPressGate(bool (*seen)(Press press));
 
 // Whether a key or a finger is down now, as the watcher last read the pins and the touch panel, or a bench press holds a
 // key: true for a press the gate swallowed or HoldInput dropped too, which LVGL never sees. For what must not act under a
-// key or a finger, such as the hands-free save sheet's clock (FOLLOUP_UI_PORT §20). Safe from any task.
+// key or a finger, such as the hands-free save sheet's clock (FOLLOUP_APP §20). Safe from any task.
 bool InputDown();
 
 // Stops LVGL's tick — its 2 ms periodic esp_timer — and its timers (true), or starts them again (false), for a chip light

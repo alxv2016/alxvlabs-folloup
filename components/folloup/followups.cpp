@@ -37,7 +37,7 @@ Parts s;
 bool s_entered = false;
 int s_top = -1;  // the first recording of the page the list showed when it was taken down (RecordingsPage::top)
 
-// Delete was answered. The recording goes only if the model took it; if it did not, the screen is as it was and an error toast says why, as Notes' and To-dos' do (AnswerWrite; FOLLOUP_UI_PORT §5):
+// Delete was answered. The recording goes only if the model took it; if it did not, the screen is as it was and an error toast says why, as Notes' and To-dos' do (AnswerWrite; FOLLOUP_APP §5):
 // refused for no reason the logic knows, the Delete's own words; the card gone, the sentence the other screens say for it.
 void OnDeleted(bool accepted, void *)
 {
@@ -89,7 +89,7 @@ void OnPicked(int index, void *)
         return;
     }
     if (index == 0) {
-        // Open: the recording's details, the route `details` with the recording's id (FOLLOUP_UI_PORT §13). A build that registered no such route, a host test of this
+        // Open: the recording's details, the route `details` with the recording's id (FOLLOUP_APP §13). A build that registered no such route, a host test of this
         // screen alone, ticks and opens nothing. It names no list: Follow-ups has no request, so Details keeps its own.
         if (router::FindRoute("details") != nullptr) {
             OpenDetailsFrom(DetailsFrom::kNone);
@@ -161,7 +161,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.bar = widgets::MakeStatusBar(root);
 
-    // The title `md` under the bar, in the port's side margin.
+    // The title `md` under the bar, in the screens' side margin.
     MakeTitle(root, tr::kHomeFollowups);
 
     // The timeline, or in its place the empty state: both in the window under the title.

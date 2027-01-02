@@ -1,4 +1,4 @@
-// Host test of the microphone service (components/microphone_service/microphone_service.cpp), slice 3 of the port, on
+// Host test of the microphone service (components/microphone_service/microphone_service.cpp), on
 // the computer with no board: the PDM driver is a stand-in (tests/host/stubs/services/pdm_mic.h) that serves a signal the
 // test gives. It checks that the service builds the driver's Config from board_config.h's pins (GPIO19 clock, GPIO20
 // data, GPIO38 PDM_EN, active high), 16 kHz and PDM_EN's 20 ms lead; that a failed driver init is an error and leaves
@@ -6,7 +6,7 @@
 // refused, also one that arrives while the first is still starting, and a failed Enable or a Disable lets it go; the
 // level percent (the mean of the absolute values against full scale, clamped at 100); that a read leaves its level and
 // a failed one leaves the last; and that DiscardMs reads and drops exactly its milliseconds of samples, leaves the
-// level alone, and ends on a read that fails or hands back nothing (FOLLOUP_UI_PORT §19; STICKY_HARDWARE_SPECS §4.2).
+// level alone, and ends on a read that fails or hands back nothing (FOLLOUP_APP §19; STICKY_HARDWARE_SPECS §4.2).
 // host-sources: components/microphone_service/microphone_service.cpp
 // Build and run: bash tests/host/run.sh microphone_service
 
@@ -196,7 +196,7 @@ void TestDiscardMs()
 
 }  // namespace
 
-// The swing about the block's mean leaves the capture's slow offset out, which the level counts as sound (FOLLOUP_UI_PORT §20): a silent block on an
+// The swing about the block's mean leaves the capture's slow offset out, which the level counts as sound (FOLLOUP_APP §20): a silent block on an
 // offset of 1600 swings 0 though its level reads 4 %; speech of ±800 on it swings 800; the larger side of the mean wins.
 void TestSwing()
 {

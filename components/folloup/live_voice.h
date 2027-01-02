@@ -1,4 +1,4 @@
-// The live voice (FOLLOUP_UI_PORT §20): Settings' Mic and Wake word kept in NVS, the wake word's listener and the
+// The live voice (FOLLOUP_APP §20): Settings' Mic and Wake word kept in NVS, the wake word's listener and the
 // microphone's swing behind the model's LiveVoice, on the device only.
 
 #pragma once

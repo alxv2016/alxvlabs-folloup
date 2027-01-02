@@ -1,5 +1,5 @@
 // Record's rules that need no LVGL: how long a clip may run and how a hold's length becomes the clip's, the length a list shows. Pure and constexpr, so
-// tests/host checks them on the computer with no board (FOLLOUP_UI_PORT §14).
+// tests/host checks them on the computer with no board (FOLLOUP_APP §14).
 
 #pragma once
 
@@ -7,7 +7,7 @@
 
 namespace folloup::record_rules {
 
-// A clip stops at 10 s, held or not: `kMaxRecordingMs` in the old firmware's `recording_service.cpp`, outside this repo; FOLLOUP_UI_PORT §5 gives every duration that bound.
+// A clip stops at 10 s, held or not: `kMaxRecordingMs` in the old firmware's `recording_service.cpp`, outside this repo; FOLLOUP_APP §5 gives every duration that bound.
 inline constexpr int32_t kMaxRecordingMs = 10000;
 inline constexpr int kMaxSeconds = static_cast<int>(kMaxRecordingMs / 1000);
 
@@ -18,7 +18,7 @@ constexpr int ClipSeconds(int32_t held_ms)
     return whole < 1 ? 1 : whole > kMaxSeconds ? kMaxSeconds : whole;
 }
 
-// A hands-free recording's end, which "Hey Sticky" started and nobody holds (FOLLOUP_UI_PORT §20): it ends after kPauseMs under the speech swing once
+// A hands-free recording's end, which "Hey Sticky" started and nobody holds (FOLLOUP_APP §20): it ends after kPauseMs under the speech swing once
 // speech was heard, or after kLeadInMs with no speech at all — the clip's own check then says "No speech heard". The swing is the microphone's last
 // block's about its own mean, in raw samples (microphone_service::LastInputSwing): never the level in percent, whose mean of |sample| is mostly the
 // capture's offset — on a V1.0 a quiet room and a voice at a hand's width both read about 4 %, and run E heard no speech by it. The first kIgnoreMs are

@@ -1,4 +1,4 @@
-// The setup page's bench word (FOLLOUP_UI_PORT §19, The setup page's writes on the bench): the page's time writes made
+// The setup page's bench word (FOLLOUP_APP §19, The setup page's writes on the bench): the page's time writes made
 // from inside the Sticky, through web_portal's own route work (web_portal::BenchTimeWrite) — the limit, the parse,
 // DecideTime, the save on portal_save, and the outcome told to the live model, which lands it on LVGL's task and sounds
 // its cue — with only the HTTP hop skipped. The access point need not be up: the route's work reads none of it.

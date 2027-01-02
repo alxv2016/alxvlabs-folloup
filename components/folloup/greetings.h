@@ -1,4 +1,4 @@
-// Home's greetings: a fixed list, written to fit two lines of `headline` beside the star (FOLLOUP_UI_PORT §3). Home picks one at random
+// Home's greetings: a fixed list, written to fit two lines of `headline` beside the star (FOLLOUP_APP §3). Home picks one at random
 // each time it is built or returned to and skips any that measure more than two lines (greeting_rules.h), so a font that changes never
 // pushes the rows into the footer. The words are the ux-content-writer's, approved with the Home strings; each language's are in
 // components/language/strings.json.

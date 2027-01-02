@@ -175,7 +175,7 @@ void TestChosen()
     Check(SoundOf(Word::kRecordingStart).notes[0].hz == SoundOf(Word::kRecordingStop).notes[2].hz &&
               SoundOf(Word::kRecordingStart).notes[2].hz == SoundOf(Word::kRecordingStop).notes[0].hz,
           "and the stop is the start's pair turned round");
-    // The person's B, 2026-12-24 (FOLLOUP_UI_PORT §19, slice 8): the earlier firmware's lock and unlock two octaves up, 45 ms notes round a 15 ms rest.
+    // The person's B, 2026-12-24 (FOLLOUP_APP §19, The lock screen): the earlier firmware's lock and unlock two octaves up, 45 ms notes round a 15 ms rest.
     const Sound &lock = SoundOf(Word::kLock);
     const Sound &unlock = SoundOf(Word::kUnlock);
     Check(LengthMs(lock) == 105 && LengthMs(unlock) == 105 && lock.count == 3 && unlock.count == 3, "lock and unlock are 105 ms, a pair round a rest");

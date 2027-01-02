@@ -1,12 +1,12 @@
 // Host test of Notes (components/folloup/notes.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast, on the computer with no
-// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the card's recordings, the clock, the gauge,
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6): the card's recordings, the clock, the gauge,
 // Wi-Fi and Gemini are set in the world, the live model boots over them, and the screen draws what the ported logic makes of them. Every state the approved mock draws —
 // the first page with the ring on a note, a pinned note, an audio-only note, the second and last pages, the actions sheet on a note that is a follow-up and on one that is
 // not, Delete asking first, the deleted toast, the wait toast, the empty state — each drawn as the glass draws it, partial and full, to build/host/notes/*.pgm for the gate-2
 // sheet beside the approved mock, and what must hold of them: eleven notes over four days on three pages, the rows with no box and the record line at the row's inset, the
 // pin only on a follow-up, the walk, the four actions and what each writes to the card (Follow up and Remove follow-up set and clear the pin and keep the kind, Make it a
 // to-do is the one that moves a note out, Delete asks first and opens on Cancel), each outcome's toast with its sound, each refusal the card gives, the transcription a
-// save starts and its outcomes, the empty and no-card words and the slashed mic (FOLLOUP_UI_PORT §11).
+// save starts and its outcomes, the empty and no-card words and the slashed mic (FOLLOUP_APP §11).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh notes_lvgl
 
@@ -662,7 +662,7 @@ void RecordANote()
     Ring(0);
 }
 
-// Row `index`'s transcription asked for as a person does: Open on its sheet, Transcribe on its Details, then Back. Opened from Notes, the request is Notes' own (FOLLOUP_UI_PORT §13).
+// Row `index`'s transcription asked for as a person does: Open on its sheet, Transcribe on its Details, then Back. Opened from Notes, the request is Notes' own (FOLLOUP_APP §13).
 void TranscribeFromDetails(int index)
 {
     Choose(index, 0);
@@ -732,7 +732,7 @@ void TestTranscribing()
 }
 
 // The transcription of a note just recorded: the wait toast and the row saying Transcribing…; its Details opened from the list follows that request, its wait shown and Transcribe
-// disabled; each outcome once, a failure as "Saved, no transcript" (FOLLOUP_UI_PORT §14).
+// disabled; each outcome once, a failure as "Saved, no transcript" (FOLLOUP_APP §14).
 void TestSaveTranscribing()
 {
     World(TenAndASave());
@@ -834,7 +834,7 @@ void TestExtremes()
     const Box line = Coords(Line(RowOf(0))), tag = Coords(TagOf(RowOf(0))), dur = Coords(Child(Line(RowOf(0)), 3)), pin = Coords(PinOf(RowOf(0)));
     Check(dur.x2 < pin.x1 && pin.x2 < tag.x1 && tag.x2 <= line.x2, "the widest line fits: the length, the pin and the tag clear each other (" + N(pin.x1 - dur.x2) + " px to the pin)");
     // The audio-only note transcribing under a request that is not Notes', as the approved draw has it: made a follow-up, its transcription asked for from Follow-ups' Details
-    // (Details' own request, FOLLOUP_UI_PORT §13), and the follow-up removed again, as a person can.
+    // (Details' own request, FOLLOUP_APP §13), and the follow-up removed again, as a person can.
     Choose(2, 1);  // Follow up
     Check(Pinned(2) && world::listing[2].metadata.follow_up, "Follow up makes the note a follow-up on the card");
     router::PopToRoot();
@@ -950,7 +950,7 @@ void SaveStates()
     Settle();
 }
 
-// --- The list read again (FOLLOUP_UI_PORT §19, the lists) ---
+// --- The list read again (FOLLOUP_APP §19, the lists) ---
 
 // The card changed by another task while Notes stands: the list read again keeps the focus on its recording; changed under the actions sheet, nothing is drawn while the
 // sheet stands, and Cancel draws the new list at once; the focused recording gone, the focus lands on the row in its place. A write with the card gone says so.
@@ -1003,7 +1003,7 @@ std::unique_ptr<router::Screen> MakeDetails(const char *param)
     return folloup::details::Make(param);
 }
 
-// Open refused by the router (FOLLOUP_UI_PORT §13): Notes' claim on the next Details goes with the refusal, so a later
+// Open refused by the router (FOLLOUP_APP §13): Notes' claim on the next Details goes with the refusal, so a later
 // push that names no list — another screen's — opens Details with its own request, never Notes'.
 void TestRefusedOpen()
 {
@@ -1031,7 +1031,7 @@ void TestRefusedOpen()
 
 // A change of language from the setup page while Details covers Notes builds both again (router::Rebuild): the way back is
 // still a return, so a transcription that runs shows its wait on Notes, and one that ended under Details is told there,
-// once, and never on the covered list (FOLLOUP_UI_PORT §11).
+// once, and never on the covered list (FOLLOUP_APP §11).
 void TestRebuiltUnderDetails()
 {
     World(Eleven());

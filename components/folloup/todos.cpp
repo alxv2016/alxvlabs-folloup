@@ -58,7 +58,7 @@ void TogglePin()
 }
 
 // Mark complete makes the to-do done and Mark incomplete opens it again; the box and the line through its words follow in place, as Follow-ups' do, and nothing else moves. A refusal for the card gone says that nothing changed:
-// the pattern's own "Couldn’t mark complete: no SD card. …" runs to 61 characters and "mark incomplete" to 63, past the 60 a toast holds (notes_todos_strings1's section 6; FOLLOUP_UI_PORT §12).
+// the pattern's own "Couldn’t mark complete: no SD card. …" runs to 61 characters and "mark incomplete" to 63, past the 60 a toast holds (notes_todos_strings1's section 6; FOLLOUP_APP §12).
 void ToggleDone()
 {
     const FollowupItem *item = ActingItem(s, Todos().list, s.acting_checked ? tr::kFollowupIncompleteFailed : tr::kFollowupCompleteFailed);

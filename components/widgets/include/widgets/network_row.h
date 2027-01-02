@@ -10,7 +10,7 @@
 namespace widgets {
 
 // A network in range is at rest; the one in use is connected (a check before "Connected"); the one being joined shows
-// "Connecting…" and no check. A failed join is no row state: the row goes back to rest, and the screen says why (the Wi-Fi screen as the kit's Toast, FOLLOUP_UI_PORT §16).
+// "Connecting…" and no check. A failed join is no row state: the row goes back to rest, and the screen says why (the Wi-Fi screen as the kit's Toast, FOLLOUP_APP §16).
 enum class NetworkState : uint8_t { kRest, kConnected, kConnecting };
 
 // A row `spacing.list-row-height` high, full width, `rounded.lg`, in the focus group with its ring outside it: the name in
@@ -24,7 +24,7 @@ lv_obj_t *MakeNetworkRow(lv_obj_t *parent, const char *name, bool locked, int si
 // A network's facts changed: its lock, its signal or its state. The row keeps its place and its focus.
 void SetNetworkRow(lv_obj_t *row, bool locked, int signal, NetworkState state);
 
-// --- The network line: the Wi-Fi screen's one-line row (FOLLOUP_UI_PORT §16) -------------------------------------------------------------
+// --- The network line: the Wi-Fi screen's one-line row (FOLLOUP_APP §16) -------------------------------------------------------------
 //
 // A network as one line `spacing.target` high: its name in `label`, and at the right end its marks with no word
 // beside them — the check of the network in use, the padlock of a secured one and the signal. Each is cut at the

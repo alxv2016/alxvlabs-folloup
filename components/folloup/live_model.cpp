@@ -1,6 +1,6 @@
-// The live model (FOLLOUP_UI_PORT §19): slice 1, the card and the archive behind Home's counts, tracker and banners,
+// The live model (FOLLOUP_APP §19): the card and the archive behind Home's counts, tracker and banners,
 // the battery in the status bar, Follow-ups', Notes' and To-dos' lists and writes, the Sticky's follow-ups, Vibe
-// check's deck, and Settings' SD card status and Format SD; slice 2, the clock in the status bar, Home's date line and
+// check's deck, and Settings' SD card status and Format SD; the clock in the status bar, Home's date line and
 // Time's Save. Ported from the earlier firmware's dashboard coordinator, which mapped the archive's snapshot onto Home
 // the same way.
 
@@ -77,7 +77,7 @@ constexpr uint32_t kCardPollMs = 2000;
 // It mounts a card, checks it and runs home::Apply, and lists the recordings and runs a list screen's Apply, which lay
 // out and draw Home and the timeline: 8192 bytes, 5064 of them never used after a listing it drew Follow-ups for
 // and after one it drew Notes for, on a V1.0; the mark after a card comes or goes is still to read on the board
-// (FOLLOUP_UI_PORT §19).
+// (FOLLOUP_APP §19).
 constexpr uint32_t kStatusStackBytes = 8192;
 constexpr UBaseType_t kStatusPriority = 2;  // under LVGL's task and the input watcher
 
@@ -101,13 +101,13 @@ language::Language s_clock_language = language::Language::kEnglish;
 std::atomic<bool> s_unread_logged = false;
 // Whether the archive's counts are the mounted card's: false from a boot or a card coming or going until its index is
 // taken up, which tells OnArchiveChanged. The archive keeps its last good counts through a failed check, so a card
-// swapped for one that fails would otherwise show the old card's counts (FOLLOUP_UI_PORT §19). Last writer wins across
+// swapped for one that fails would otherwise show the old card's counts (FOLLOUP_APP §19). Last writer wins across
 // the tasks that check or save; it marks the counts, and guards nothing.
 std::atomic<bool> s_archive_read = false;
 
 // A mounted card that failed its check, with no index of it known, leaves Home with no counts and no banner, which the
-// glass cannot tell from an empty archive: the log says so, once until it is read (FOLLOUP_UI_PORT §19, the known
-// gaps).
+// glass cannot tell from an empty archive: the log says so, once until it is read (FOLLOUP_APP §19, The
+// lists' listings).
 void WarnIfUnread(bool mounted, bool available)
 {
     if (!mounted || available) {
@@ -119,7 +119,7 @@ void WarnIfUnread(bool mounted, bool available)
     }
 }
 
-// The old's mapping, in live_rules.h so the host tests it (FOLLOUP_UI_PORT §19).
+// The old's mapping, in live_rules.h so the host tests it (FOLLOUP_APP §19).
 void FillHome()
 {
     const storage_service::Snapshot card = storage_service::GetSnapshot();
@@ -136,7 +136,7 @@ void FillHome()
 }
 
 // Whether the bar's bolt shows: USB plugged in, read on GPIO9's VIN sense (STICKY_HARDWARE_SPECS §5.4) — the person's
-// call over the earlier firmware's STAT, which went high once the battery was full (FOLLOUP_UI_PORT §19).
+// call over the earlier firmware's STAT, which went high once the battery was full (FOLLOUP_APP §19).
 bool OnUsb()
 {
     return board::UsbPresent();
@@ -176,8 +176,8 @@ void ShowOnHome()
     lvgl_display::Unlock();
 }
 
-// --- The lists (slice 1) --------------------------------------------------------------------------------------------
-// Follow-ups', Notes' and To-dos' lists and Vibe check's ideas from the card (FOLLOUP_UI_PORT §19, rule 3): the status
+// --- The lists ------------------------------------------------------------------------------------------------------
+// Follow-ups', Notes' and To-dos' lists and Vibe check's ideas from the card (FOLLOUP_APP §19, The services' rules): the status
 // task lists the card once off LVGL's task and builds the four lists aside, then swaps in each that draws differently
 // under the display's lock and redraws its screen. A write a screen asks for runs on LVGL's task, changes the lists
 // the screens read in place, and answers at once.
@@ -213,7 +213,7 @@ std::atomic<bool> s_storage_due = false;
 // So is what Archive could move, for the threshold toast (CountArchive).
 std::atomic<bool> s_archivable_due = true;
 // The recording whose transcription runs, under the display's lock: its rows say "Transcribing…" in every list, and
-// a listing marks it again (FOLLOUP_UI_PORT §19, slice 5). Empty while none runs.
+// a listing marks it again (FOLLOUP_APP §19, Transcribe). Empty while none runs.
 std::string s_transcribing_id;
 
 void MarkListsDue()
@@ -292,8 +292,8 @@ bool Today(live_rules::CivilDay *today)
 
 // Lists the card once and builds each list into its buffer `buffers[list]`, the headers for `today` (null while the
 // clock is not set), the recording `transcribing` marked; false, and the lists unchanged, when a mounted card did not
-// list. `sources` takes how many notes and to-dos would feed each summary, -1 with no card (FOLLOUP_UI_PORT §19, slice 5
-// part 3).
+// list. `sources` takes how many notes and to-dos would feed each summary, -1 with no card (FOLLOUP_APP §19,
+// Summarize).
 bool ListCard(const int buffers[kLists], const live_rules::CivilDay *today, const std::string &transcribing,
               int sources[2])
 {
@@ -433,7 +433,7 @@ IdeaWrite Refused()
 
 // Mark complete and Mark incomplete from the screen showing `list`, Follow-ups or To-dos, on LVGL's task. A to-do that
 // is a follow-up has one done state, so its box changes in both lists and Home's tracker counts it from either; the
-// other screen shows its own when next on top (FOLLOUP_UI_PORT §5). The row keeps its place in both. A mark on a
+// other screen shows its own when next on top (FOLLOUP_APP §5). The row keeps its place in both. A mark on a
 // follow-up the old firmware completed, which the card holds with no `follow_up`, sets that too (archive::SetDone), so
 // the lists are listed again for its pin.
 IdeaWrite SetDoneFrom(int list, const char *recording_id, bool done)
@@ -560,7 +560,7 @@ IdeaWrite DeleteTodoLive(const char *recording_id)
     return DeleteFrom(kTodosList, recording_id);
 }
 
-// A recording's whole words from the card, trimmed, for the screen that shows them whole (FOLLOUP_UI_PORT §19, Whole
+// A recording's whole words from the card, trimmed, for the screen that shows them whole (FOLLOUP_APP §19, Whole
 // words): one file read, nullptr when the card cannot give them or they are only blanks. Every caller holds the
 // display's lock — LVGL's task, or the status task redrawing Vibe check — so one string serves them; good until the next.
 std::string s_whole;
@@ -578,7 +578,7 @@ const char *ReadWholeLive(const char *recording_id)
 constexpr LiveWords kLiveWords = {ReadWholeLive};
 
 // The Sticky, built as it opens, on LVGL's task with the lock held, from Follow-ups' list as it stands: no listing of
-// the card there (FOLLOUP_UI_PORT §19, rule 3), and every write already shown in it. The old listed the card at each
+// the card there (FOLLOUP_APP §19, The services' rules), and every write already shown in it. The old listed the card at each
 // opening. A follow-up just added from Notes or To-dos joins it at the next listing, as it joins Follow-ups' list. The
 // follow-up on show reads its whole words from the card the first time it is shown (Whole words).
 live_lists::StickyList s_sticky;
@@ -649,7 +649,7 @@ constexpr LiveFollowups kLiveFollowups = {ReadFollowups, WriteFollowupCompleted,
 constexpr LiveNotes kLiveNotes = {ReadNotes, WriteNoteFollowUp, DeleteNoteLive, WriteNoteToTodo};
 constexpr LiveTodos kLiveTodos = {ReadTodos, WriteTodoFollowUp, WriteTodoCompleted, DeleteTodoLive};
 
-// --- The clock (slice 2) --------------------------------------------------------------------------------------------
+// --- The clock ------------------------------------------------------------------------------------------------------
 
 // What changed when the clock was read again: the bar's words, Home's date line.
 struct ClockChange {
@@ -715,7 +715,7 @@ void ShowStatus(const ClockChange &change)
     if (change.date) {
         home::Apply(Home(), Status());
     }
-    lock_screen::Apply();  // the lock screen's figures and date, when it stands: the same one partial refresh (FOLLOUP_UI_PORT §19, slice 8)
+    lock_screen::Apply();  // the lock screen's figures and date, when it stands: the same one partial refresh (FOLLOUP_APP §19, The lock screen)
 }
 
 // Time's rollers, the 12-hour way, from the clock now (model.h, LiveClock).
@@ -775,7 +775,7 @@ bool AskNetworkTime()
 
 // A sync's end, on LVGL's task under the display's lock: Time's news when Sync asked for it, and on success every bar
 // and Home's date line follow the clock, as the minute's tick and `tnet` do; Time's rollers only when Sync asked
-// (FOLLOUP_UI_PORT §17).
+// (FOLLOUP_APP §17).
 constexpr uintptr_t kSyncSucceeded = 1;
 constexpr uintptr_t kSyncAsked = 2;
 
@@ -805,7 +805,7 @@ void OnNetworkTime(bool succeeded, bool asked)
     lvgl_display::Unlock();
 }
 
-// --- The setup page's writes (FOLLOUP_UI_PORT §19, The setup page's cue) -------------------------------------------
+// --- The setup page's writes (FOLLOUP_APP §19, The setup page's cue) -------------------------------------------
 // Each write the page makes is heard on the Sticky as it lands: sound.success once its outcome has happened,
 // sound.error when it failed, with its words on the page and no new toast on the glass (DESIGN → Exceptions). A
 // write's outcome comes from web_portal on the server's task (in a bench build, `page`'s on the console's task too)
@@ -851,7 +851,7 @@ constexpr uintptr_t kPageClockSet = 1u << 10;
 
 // On LVGL's task under the display's lock. A time write that moved the zone or set the clock lands first, as Time's
 // Save does: every bar and Home's date line follow, the rows' times when the zone moved (WriteTimeZone), and an open
-// Time's zone field unless the person picked a zone, its rollers unless they hold an edit (FOLLOUP_UI_PORT §17).
+// Time's zone field unless the person picked a zone, its rollers unless they hold an edit (FOLLOUP_APP §17).
 // Then the cue.
 void LandPageWrite(void *outcome)
 {
@@ -901,8 +901,8 @@ void OnPageWrite(const web_portal::WriteOutcome &outcome)
 constexpr LiveClock kLiveClock = {ReadTimeClock, WriteTimeClock, ReadTimeZone, WriteTimeZone, AskNetworkTime};
 static_assert(kTimeZoneCount == timezone_service::kZoneCount, "Time lists the service's zones, one for one");
 
-// --- Settings' storage and Format SD (slice 1) ----------------------------------------------------------------------
-// Settings' SD card status and Format SD on the card (FOLLOUP_UI_PORT §19): the status task reads the card's free space
+// --- Settings' storage and Format SD --------------------------------------------------------------------------------
+// Settings' SD card status and Format SD on the card (FOLLOUP_APP §19): the status task reads the card's free space
 // off LVGL's task, as the old's Settings read it, and keeps it for Settings() to return; Format SD asks the card's
 // worker, whose outcome the status task ends the request with, as the old's app_shell did.
 
@@ -979,7 +979,7 @@ void ReadSettingsStorage(SettingsData *data)
 // standing that long. From the yes to the outcome every press is dropped (HoldInput), so nothing acts behind the wait,
 // and nothing locks, leaves Settings or covers it (folloup::Formatting). Once the card is asked, the Sticky waits for
 // its outcome however long it takes: it cannot tell a slow card from a stuck one ("Wait for the card", the person,
-// 2026-12-28). Only a format whose card was never asked by its bound is given up as failed (FOLLOUP_UI_PORT §19).
+// 2026-12-28). Only a format whose card was never asked by its bound is given up as failed (FOLLOUP_APP §19).
 constexpr int64_t kFormatHoldLeastUs = 120LL * 1000 * 1000;  // the bound: three times the wait's estimate, at least this
 std::atomic<bool> s_format_due = false;  // confirmed, not yet asked of the card; changed under the display's lock
 std::atomic<bool> s_format_holds_input = false;  // changed under the display's lock
@@ -1059,7 +1059,7 @@ bool StartFormatLive()
 // On the status task: a format whose card was never asked by its bound — the wait's frame never whole — is given up as
 // failed, the card never asked after: nothing was erased, so the failure's toast and sound are true, Format SD is
 // enabled and presses act again, and the person can try again or move on ("It should fail and give up", the person,
-// 2026-12-28; FOLLOUP_UI_PORT §19). A format whose card was asked is never given up: AskCardToFormat clears the ask
+// 2026-12-28; FOLLOUP_APP §19). A format whose card was asked is never given up: AskCardToFormat clears the ask
 // under the same lock, so the card's outcome alone ends it ("Wait for the card", the person, 2026-12-28). This lock
 // waits only behind a frame already waiting on the bus. True when Settings was drawn.
 bool GiveUpFormat()
@@ -1618,7 +1618,7 @@ void ReadSummaries()
     (void)summary_service::RefreshCachedSummaries();
 }
 
-// A card put in or taken out after boot: mounted and checked, or dropped, and Home redrawn (FOLLOUP_UI_PORT §19, the
+// A card put in or taken out after boot: mounted and checked, or dropped, and Home redrawn (FOLLOUP_APP §19, the
 // person's yes of 2026-12-21). A check's event redraws Home itself; a removal changes no count, so it is drawn here.
 // A check that fails draws it here too: the counts of the card's copy in the flash, or no banner and no counts, as
 // live_rules has it.
@@ -1698,7 +1698,7 @@ void StatusTask(void *)
         vTaskDelay(pdMS_TO_TICKS(kCardPollMs));
         if (ReconcileCard()) {
             // Bytes of this task's stack never used, after its deepest work: a mount, a check and Home's redraw. A card
-            // comes or goes rarely, so this is logged at info each time, to size the stack from (FOLLOUP_UI_PORT §19).
+            // comes or goes rarely, so this is logged at info each time, to size the stack from (FOLLOUP_APP §19).
             ESP_LOGI(kTag, "live_status: %u bytes of stack never used",
                      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
         }
@@ -1745,7 +1745,7 @@ void ListAtBoot();
 
 // kBoardUp, after the core's devices::Init and before the panel: the card is mounted first and stays mounted
 // (STICKY_HARDWARE_SPECS §7); the card is checked here, on the main task, so Home's first frame has its counts with no
-// second refresh (no NVS cache, FOLLOUP_UI_PORT §19).
+// second refresh (no NVS cache, FOLLOUP_APP §19).
 void StartCard()
 {
     if (const esp_err_t err = storage_service::Init(); err != ESP_OK) {
@@ -1812,7 +1812,7 @@ void ListAtBoot()
              Front(kIdeasList).Rows(), static_cast<long long>((esp_timer_get_time() - listed) / 1000));
 }
 
-// --- Recording (slice 3) --------------------------------------------------------------------------------------------
+// --- Recording ------------------------------------------------------------------------------------------------------
 
 namespace session = recording_session_service;
 
@@ -1831,7 +1831,7 @@ session::Context RecordContext(bool transcription_running)
 {
     session::Context context;
     context.transcription_in_flight = transcription_running;  // Record refuses a hold over an overlay itself, the lock screen's too — and the session, as the earlier firmware's did
-    context.lock_screen_active = lock_screen::Locked();      // `kLockScreenActive`: "Unlock to record", which the earlier firmware never drew (FOLLOUP_UI_PORT §19, slice 8)
+    context.lock_screen_active = lock_screen::Locked();      // `kLockScreenActive`: "Unlock to record", which the earlier firmware never drew (FOLLOUP_APP §19, The lock screen)
     return context;
 }
 
@@ -1843,7 +1843,7 @@ int TagIndex(RecordTag tag)
 }
 
 // The hold began, on LVGL's task: the old's press and its long press at once, since Record has the hold only once OK
-// has been down kOkHoldUs (FOLLOUP_UI_PORT §14). A refused press is a blocked reason the session names; a recorder
+// has been down kOkHoldUs (FOLLOUP_APP §14). A refused press is a blocked reason the session names; a recorder
 // that cannot start, or a start that fails after the arm, is kFailed, and the arm is undone.
 RecordStart StartRecordingLive(bool transcription_running)
 {
@@ -1941,10 +1941,10 @@ const char *SavedRecordingId()
 constexpr LiveRecord kLiveRecord = {RecordCard,          StartRecordingLive, StopRecordingLive,
                                     DiscardRecordingLive, SaveRecordingLive,  SavedRecordingId};
 
-// --- Transcription (slice 5) ----------------------------------------------------------------------------------------
+// --- Transcription --------------------------------------------------------------------------------------------------
 // Vibe check's and Details' Transcribe, and the save that starts one, through the ported session; the outcome comes
 // back on the transcription's task and lands on LVGL's, where the session writes the transcript to the card and the
-// model's request lands through its owner's Finish* (FOLLOUP_UI_PORT §19, slice 5).
+// model's request lands through its owner's Finish* (FOLLOUP_APP §19, Transcribe).
 
 // Marks `id` in every list the screens read, or clears the mark with "": a bit for each list that changed.
 unsigned MarkTranscribing(const char *id)
@@ -2011,7 +2011,7 @@ constexpr LiveTranscribe kLiveTranscribe = {TranscribeLink, BeginTranscribe, Tra
 
 // The model's request lands on its owner, and the screen that tells it is drawn: Record's after a save (the toast on
 // whatever screen is on top), Vibe check's, Notes' or To-dos', or Details' own. Details on top follows either way, and
-// so does Vibe check, whose Transcribe waits on any owner's request (FOLLOUP_UI_PORT §10).
+// so does Vibe check, whose Transcribe waits on any owner's request (FOLLOUP_APP §10).
 void LandOnScreens(bool succeeded, TranscribeFailure failure)
 {
     const TranscribeRequest *saved = RecordTranscription();
@@ -2068,7 +2068,7 @@ void LandTranscription(void *raw)
     }
     changed |= MarkTranscribing("");
     // A listing begun before is listed again, and the write's own event costs none — but a transcript saved is listed
-    // again, from the archive's index, so the summaries' sources count it (FOLLOUP_UI_PORT §19, slice 5 part 3).
+    // again, from the archive's index, so the summaries' sources count it (FOLLOUP_APP §19, Summarize).
     Wrote(events, snap.transcript_saved);
     const TranscribeFailure failure =
         event->snapshot.last_error_code == "RESOURCE_EXHAUSTED" ? TranscribeFailure::kLimit : TranscribeFailure::kGeneric;
@@ -2131,7 +2131,7 @@ void StartRecorder()
     }
 }
 
-// --- Welcome's first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1) --------------------------------------------------
+// --- Welcome's first-run flag (FOLLOUP_APP §19, Welcome's first-run flag and the charger) ---------------------------
 // The earlier firmware's flag under its own names, in plain NVS by the person's decision (APP_ARCHITECTURE §8): a u8
 // set to 1 once Welcome was finished or skipped at the first run. It lives outside the card, so a format keeps it.
 constexpr const char *kOnboardingNvsNamespace = "app_state";
@@ -2186,7 +2186,7 @@ void StartWelcome()
     SetLiveWelcome(&kLiveWelcome);
 }
 
-// --- Power-off (slice 6) ------------------------------------------------------------------------------------------------
+// --- Power-off ----------------------------------------------------------------------------------------------------------
 //
 // Ok on "Shut down device?" leaves as the earlier firmware's ShutdownTask and RequestShutdown did: the RTC's interrupts
 // cleared, so they cannot turn the board on again, then the latch released on battery; on USB, which feeds the rail
@@ -2281,7 +2281,7 @@ void ConsoleWelcome(const char *arg)
 }
 
 // kBoardUp, after the core's devices::Init and before the card: the RTC sets the clock, so a recording saved from here
-// on has its date, and Home's first frame has its date line and the bar its clock (FOLLOUP_UI_PORT §19, slice 2).
+// on has its date, and Home's first frame has its date line and the bar its clock (FOLLOUP_APP §19, The clock).
 void StartClock()
 {
     timezone_service::Init();  // logs whether the RTC had a time
@@ -2297,13 +2297,13 @@ void ShowWifi(widgets::WifiState state)
     s_status.wifi = state;
     if (home::Footer() != nullptr) {
         widgets::SetStatusBars(Status());
-        time_page::Apply(Time(), Status());  // Time's Sync follows the joined network, in the frame that draws the glyph (FOLLOUP_UI_PORT §17)
+        time_page::Apply(Time(), Status());  // Time's Sync follows the joined network, in the frame that draws the glyph (FOLLOUP_APP §17)
     }
     live_summary::LinkChanged();
 }
 
-// kReady, once the screens are up: the station joins the saved network, or waits with none (FOLLOUP_UI_PORT §19,
-// slice 4).
+// kReady, once the screens are up: the station joins the saved network, or waits with none (FOLLOUP_APP §19,
+// Wi-Fi's saved network).
 void StartWifi()
 {
     live_wifi::Start(ShowWifi, PageJoinCue);
@@ -2329,7 +2329,7 @@ void ShowGemini(bool star)
 // Whether its toast sounded is kept for the setup page's key cue (KeyToastSounded): Settings marks the news told as
 // it shows the toast, and live_gemini marks a dropped one only after this returns. Returns whether Settings, on top, holds
 // it untold — behind a toast standing on it, the lock screen's news, the unlock sound or a press still at work ("Show it
-// after", the person, 2026-12-28; FOLLOUP_UI_PORT §19, What holds the key's news): live_gemini then keeps a saved or a
+// after", the person, 2026-12-28; FOLLOUP_APP §19, What holds the key's news): live_gemini then keeps a saved or a
 // deleted for Settings to tell once that has gone, and the page's cue sounds now, since no toast did.
 bool KeyNewsRaised()
 {
@@ -2340,13 +2340,13 @@ bool KeyNewsRaised()
 }
 
 // kReady, after the recorder: the summaries kept on the card, and Summarize through the ported summary_service
-// (FOLLOUP_UI_PORT §19, slice 5 part 3).
+// (FOLLOUP_APP §19, Summarize).
 void StartSummary()
 {
     live_summary::Start(MarkListsDue);
 }
 
-// kReady, before Wi-Fi starts: the stored key is loaded, and the first join checks it (FOLLOUP_UI_PORT §19, slice 5).
+// kReady, before Wi-Fi starts: the stored key is loaded, and the first join checks it (FOLLOUP_APP §19, Gemini).
 void StartGemini()
 {
     live_gemini::Start(ShowGemini, KeyNewsRaised);

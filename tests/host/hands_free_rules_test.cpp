@@ -1,4 +1,4 @@
-// Host test of hands-free recording's rules, on the computer with no board and no LVGL (FOLLOUP_UI_PORT §20). When the
+// Host test of hands-free recording's rules, on the computer with no board and no LVGL (FOLLOUP_APP §20). When the
 // wake word listens (components/folloup/hands_free_rules.h): only with Mic and Wake word on, the panel awake, no
 // overlay, no lock, no recording or its sheet, a card in and no format running; any one of those lost stops it, and a save or a
 // transcription under way does not (the phrase is refused then with the error sound). How a recording that

@@ -393,7 +393,7 @@ void Tick()
 }
 
 // Whether this listener holds the microphone: StartListening to StopListening. The channel and PDM_EN are
-// microphone_service's, the one owner (STICKY_HARDWARE_SPECS §4.2; FOLLOUP_UI_PORT §19), and its Enable is the claim:
+// microphone_service's, the one owner (STICKY_HARDWARE_SPECS §4.2; FOLLOUP_APP §19), and its Enable is the claim:
 // a listener refused it (a capture or another listener holds the microphone) answers ESP_ERR_INVALID_STATE, and only a
 // listener that was granted it disables, so a StopListening never cuts a capture.
 std::atomic<bool> s_listening{false};

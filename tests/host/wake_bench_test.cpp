@@ -1,4 +1,4 @@
-// The wake word's bench word `wake` on the host (components/folloup/wake_bench.cpp; FOLLOUP_UI_PORT §20), compiled as
+// The wake word's bench word `wake` on the host (components/folloup/wake_bench.cpp; FOLLOUP_APP §20), compiled as
 // it is, through app_hooks' real console words, with the detector, the listener and the microphone faked and the
 // trial's task run inline: the FreeRTOS stub hands the test the task's function. It checks the usage line, the
 // listener held and let go before the trial builds the shared detector, each refusal's line (the listener keeping the

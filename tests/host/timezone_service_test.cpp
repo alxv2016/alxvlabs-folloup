@@ -1,4 +1,4 @@
-// Host test of the time service (components/timezone_service/timezone_service.cpp), slice 2 of the port, on the
+// Host test of the time service (components/timezone_service/timezone_service.cpp), on the
 // computer with no board: the RTC (devices::ReadClock, devices::SetClock) and the system clock's write (settimeofday,
 // turned into host_settimeofday by tests/host/stubs/services/sys/time.h) are stand-ins the test sets. It checks that a
 // never-set or pre-2020 RTC leaves the clock unset; that a set one sets the system clock to its time, read as UTC, from
@@ -7,7 +7,7 @@
 // the RTC refuses, writes nothing to the system clock. The zone (NVS stand-ins here): the kept one is applied at boot
 // before the RTC is read, the old's default when none is kept or its name is unknown; the floor is the local date, so
 // 2020-01-01 saves east of UTC; a zone change is kept by name and moves the system clock so the wall clock stays,
-// writing no RTC; the same zone, one out of range or NVS refusing changes nothing (FOLLOUP_UI_PORT §19, The clock).
+// writing no RTC; the same zone, one out of range or NVS refusing changes nothing (FOLLOUP_APP §19, The clock).
 // The network's time (SNTP stand-ins here, the sync's task held and run by the test): a join starts one sync and Sync
 // joins it, Sync is refused with no network, an answer writes the RTC from source `ntp`, SNTP is stopped after each
 // sync answered or not, China asks cn.pool.ntp.org, and a task that cannot start leaves nothing running. The override
@@ -545,7 +545,7 @@ void TestOverrideRace()
 
 // The phone's clock, the setup page's Sync time: the clock set, its seconds kept, and network time left on. It ends an
 // override, a join after it asks the network, and a Sync waiting when it lands still takes the network's answer as its
-// own (FOLLOUP_UI_PORT §19, The time set by hand).
+// own (FOLLOUP_APP §19, The time set by hand).
 void TestPhoneTime()
 {
     Check(tz::SetManualDateTime(At(2027, 3, 3, 8, 0)) && tz::IsOverridden(), "a time set by hand: the override on");

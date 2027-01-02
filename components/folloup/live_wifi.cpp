@@ -1,4 +1,4 @@
-// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): the Wi-Fi screen's WifiData, Settings' Wi-Fi toggle and the access
+// The live Wi-Fi (FOLLOUP_APP §19, Wi-Fi): the Wi-Fi screen's WifiData, Settings' Wi-Fi toggle and the access
 // point's name and address, from wifi_service. Ported from the earlier firmware's Wi-Fi page coordinator: the scan's
 // networks, then the one joined when the scan missed it; a join told as it starts and as it lands; a Disconnect that
 // keeps the saved network. The setup page's own join is followed to its outcome too, for its sound (NotePageJoin).
@@ -76,7 +76,7 @@ bool s_settings_due = false;  // the access point changed under Settings: drawn 
 bool s_ap_asked_pending = false;
 bool s_ap_asked = false;
 // The start the person asked failed, and the toggle is back Off: Settings tells it with its words and sound in the
-// same pass that draws the toggle (FOLLOUP_UI_PORT §19, The access point).
+// same pass that draws the toggle (FOLLOUP_APP §19, The access point).
 bool s_ap_failed_due = false;
 ConnectRequest s_connect = {ConnectPhase::kIdle, ConnectFailure::kGeneric, nullptr, 0, false};
 char s_connect_ssid[kNameBytes] = "";
@@ -86,7 +86,7 @@ char s_disconnect_ssid[kNameBytes] = "";
 WifiData s_view;
 
 // The setup page's own join, while its outcome is owed: the service's count it began with. Its outcome waits for
-// LVGL's next pass, which tells it to `s_page_join_cue` (FOLLOUP_UI_PORT §19, The setup page's cue).
+// LVGL's next pass, which tells it to `s_page_join_cue` (FOLLOUP_APP §19, The setup page's cue).
 bool s_page_join = false;
 uint32_t s_page_join_generation = 0;
 enum class PageJoinDue : uint8_t { kNone, kJoined, kFailed };
@@ -268,7 +268,7 @@ void TakeScan(wifi_service::State state, const wifi_service::ScanSnapshot &snaps
 
 // The setup page follows the access point as the service holds it, with no lock: served once it is up in the driver
 // with the radio on, stopped when the toggle, the radio's off or a failed start ends it. A half that failed is retried
-// by the page's own timer (FOLLOUP_UI_PORT §19, The setup page's server).
+// by the page's own timer (FOLLOUP_APP §19, The setup page's server).
 void FollowSetupPage(const wifi_service::UiState &ui)
 {
     if (ui.wifi_enabled && ui.access_point_up) {
@@ -287,7 +287,7 @@ void OnEvent(const wifi_service::Event &event, void *)
     }
     const wifi_service::UiState &ui = event.ui_state;
     // Before the lock, as the old's app_shell told them: a join asks the network for the time and Google to check the
-    // Gemini key (FOLLOUP_UI_PORT §19).
+    // Gemini key (FOLLOUP_APP §19).
     timezone_service::SetNetworkConnected(ui.connected);
     gemini_service::SetNetworkState(ui.connected);
     FollowSetupPage(ui);
@@ -388,7 +388,7 @@ bool Scan()
         return false;
     }
     // The service ends a join in flight for the scan, with no failure and no event of its end: the page's join, if it
-    // was the one, ends silent here (FOLLOUP_UI_PORT §19, The setup page's cue). One that already landed or failed,
+    // was the one, ends silent here (FOLLOUP_APP §19, The setup page's cue). One that already landed or failed,
     // its event still on the way, is kept: a join's begin clears the failure, so one noted now is its own.
     const wifi_service::UiState ui = wifi_service::GetUiState();
     if (!ui.joining && !ui.connected && ui.failure.empty()) {

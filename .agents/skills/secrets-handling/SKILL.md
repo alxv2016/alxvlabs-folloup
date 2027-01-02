@@ -12,7 +12,7 @@ are kept in this skill at [references/secrets.md](references/secrets.md) (cited 
 in one-line rules and holds the steps: the review of a change near a secret, the scan, and the procedure after a leak.
 **FolloUp's inventory** — what NVS keeps ([APP_ARCHITECTURE §8](../../../docs/APP_ARCHITECTURE.md#8-browser-flashing)),
 the password field and its wipe (`components/widgets/src/text_input.cpp` and `internal/text_input_state.h`), the
-Wi-Fi screen ([FOLLOUP_UI_PORT §16](../../../docs/FOLLOUP_UI_PORT.md#16-how-wi-fi-is-built)) — lives in its docs; a
+Wi-Fi screen ([FOLLOUP_APP §16](../../../docs/FOLLOUP_APP.md#16-how-wi-fi-is-built)) — lives in its docs; a
 doc wins over the reference, and the reference over this page.
 
 **The secrets.** The Wi-Fi password, typed on the kit's keyboard or the setup page; the Gemini API key, typed on the
@@ -171,7 +171,7 @@ not compile exits 2.
 | The rules, their reasons and the ESP-IDF guidance | [references/secrets.md](references/secrets.md) |
 | What NVS keeps, the release's three parts, what a release refuses | [APP_ARCHITECTURE §8](../../../docs/APP_ARCHITECTURE.md#8-browser-flashing) |
 | The password field, its mask, reveal and wipe | [SECRETS §5](references/secrets.md#5-working-copies); `components/widgets/src/text_input.cpp` |
-| The Wi-Fi screen and its keyboard step | [FOLLOUP_UI_PORT §16](../../../docs/FOLLOUP_UI_PORT.md#16-how-wi-fi-is-built) |
+| The Wi-Fi screen and its keyboard step | [FOLLOUP_APP §16](../../../docs/FOLLOUP_APP.md#16-how-wi-fi-is-built) |
 | The CH343P's download path | [STICKY_HARDWARE_SPECS §1.1](../../../docs/STICKY_HARDWARE_SPECS.md#11-pins-and-boot) |
 | NVS, NVS encryption, the NVS partition generator | ESP-IDF Programming Guide, "Non-Volatile Storage Library", "NVS Encryption", "NVS Partition Generator Utility" |
 | Flash encryption, secure boot, eFuses | ESP-IDF Programming Guide, "Flash Encryption", "Secure Boot v2", "eFuse Manager", "Security Features Enablement Workflows" |

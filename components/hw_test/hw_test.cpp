@@ -1048,7 +1048,7 @@ esp_err_t CountRootEntries(const char *mount_point, void *context)
 
 // The card has one owner: once storage_service is up, every read goes through it, which mounts under its own lock
 // if it must; devices::ProbeCard, which mounts and unmounts /sdcard itself, runs only in a build with no service
-// (FOLLOUP_UI_PORT §19). The service gives no CID name, so the readout names the card by the label's own word, and its
+// (FOLLOUP_APP §19). The service gives no CID name, so the readout names the card by the label's own word, and its
 // capacity is the FAT volume's, a little under the card's own.
 esp_err_t ReadCard(devices::Card *card)
 {
@@ -1277,7 +1277,7 @@ void CreateAbout(lv_obj_t *screen, lv_group_t *, void *)
 
 // --- The bench words: what the hardware test adds to the console ----------------------------------------------
 
-// The console is the bench_console feature's (FOLLOUP_UI_PORT §6); these words ride on it through
+// The console is the bench_console feature's (FOLLOUP_APP §6); these words ride on it through
 // app_hooks::OnConsoleWord, so a test can be started and read from a computer (tests/bench/): `bench` opens the refresh
 // benchmark and runs it, its results to the log; `anim` runs its bar without end; `pages [n]` walks the hardware test's
 // rows; `stop` ends either; `speed [n]` picks the partial refresh's tuning.
@@ -1407,7 +1407,7 @@ void OnEntry(lv_event_t *e)
 
 // The hardware test's own list, the screen with the route `hw`: one row per part of the board, the content column's width, 116 high to hold a description of two lines,
 // 16 apart with no rule between, four to a page under the title bar and above Back; the rest turn with a swipe or when the focus leaves the
-// page (DESIGN → Layout → Paging). FolloUp's own Home is the root's content; this list is marked for removal (FOLLOUP_UI_PORT §6).
+// page (DESIGN → Layout → Paging). FolloUp's own Home is the root's content; this list is in the bench build only (FOLLOUP_APP §6).
 constexpr int32_t kRowsPerPage = 4;
 
 void CreateHardwareTest(lv_obj_t *screen, lv_group_t *, void *)

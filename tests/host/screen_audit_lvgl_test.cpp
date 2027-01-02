@@ -44,7 +44,7 @@
 // cannot run, when the fixture misreads, or when the frames gate does — every view's PNG hashed and held against
 // tests/host/approved_frames.sha, the frames the person approved; a UI layer that drifts moves a pixel and stops here
 // (DESIGN → Components → The kit is the one source). The wrapper builds it alone. Every FolloUp view is drawn from the
-// live model (FOLLOUP_UI_PORT §6, step 3b) over the services' stand-ins (tests/host/stand_ins/world.h): each screen's
+// live model (FOLLOUP_APP §6) over the services' stand-ins (tests/host/stand_ins/world.h): each screen's
 // state is set up in the world — the card's recordings, the clock, the gauge, Wi-Fi, Gemini, the summaries — and the
 // live model booted over it, so the frames are what the ported logic draws.
 // host-sources: @tests/host/stand_ins/live.sources tests/host/kit_page.cpp
@@ -1622,7 +1622,7 @@ void WriteJson(const char *path, const char *judge, const std::vector<Metric> &m
     std::fclose(f);
 }
 
-// --- The world each view is drawn over (FOLLOUP_UI_PORT §6, step 3b) ----------------------------------------------------------
+// --- The world each view is drawn over (FOLLOUP_APP §6) ----------------------------------------------------------
 //
 // Each view's state is set up in the services' stand-ins and the live model booted over it again, as a boot reads a card: the
 // recordings, the clock, the gauge, Wi-Fi joined, Gemini ready, the summaries. Every view stands on the bar the approved frames
@@ -3041,7 +3041,7 @@ bool BootFolloup()
     // FolloUp as main's feature list and app_shell start it — its Install, its routes, Home the root — over the live model booted
     // on Home's world, and the kit's pages beside it. folloup.cpp's Install also installs the board's sleep and the microphone's
     // bench word, which need the board: its screens' part is stood in for here, and the live model's own Install is the world's
-    // (world::Boot). NVS holds Welcome seen, so Home's first entry leaves Home on the glass (FOLLOUP_UI_PORT §18).
+    // (world::Boot). NVS holds Welcome seen, so Home's first entry leaves Home on the glass (FOLLOUP_APP §18).
     if (InstallFolloup() != ESP_OK) {
         std::printf("screen audit: FolloUp's routes were refused\n");
         return false;

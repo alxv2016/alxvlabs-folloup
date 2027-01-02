@@ -1,5 +1,5 @@
 // Follow-ups: every recording marked a follow-up, grouped by day, newest first, with the status bar, a title and the global footer — the earlier
-// firmware's Follow-ups on the kit's timeline, over the model (FOLLOUP_UI_PORT §3, §8). A recording's actions are Open, Mark complete or
+// firmware's Follow-ups on the kit's timeline, over the model (FOLLOUP_APP §3, §8). A recording's actions are Open, Mark complete or
 // Mark incomplete, and Delete, which asks first.
 
 #pragma once

@@ -18,7 +18,7 @@ namespace dt = design_tokens;
 
 namespace {
 
-// The rows, in the old firmware's order, each the route it opens once that screen is built (FOLLOUP_UI_PORT §2).
+// The rows, in the old firmware's order, each the route it opens once that screen is built (FOLLOUP_APP §2).
 struct RowDef {
     const language::Text *title;
     const char *route;
@@ -197,7 +197,7 @@ void MakeMiddle(lv_obj_t *content, int32_t w)
 {
     s.middle = widgets::MakePlain(content);
     lv_obj_set_size(s.middle, lv_pct(100), LV_SIZE_CONTENT);
-    widgets::SpaceAbove(s.middle, dt::kSpacing2xl);  // Home's own block distance, 48 over the tracker (FOLLOUP_UI_PORT §2)
+    widgets::SpaceAbove(s.middle, dt::kSpacing2xl);  // Home's own block distance, 48 over the tracker (FOLLOUP_APP §3)
     s.tracker = widgets::MakePlain(s.middle);
     lv_obj_set_size(s.tracker, lv_pct(100), dt::kSpacingProgress + dt::kSpacingXs + ui::LineBox(ui::Type::kCaption));
     s.progress = widgets::MakeProgressBar(s.tracker, w);
@@ -225,7 +225,7 @@ void Build(lv_obj_t *root)
     // The greeting in `headline`, wrapped short of the star; one line or two.
     s.greeting_box = widgets::MakePlain(content);
     lv_obj_set_size(s.greeting_box, lv_pct(100), LV_SIZE_CONTENT);
-    widgets::SpaceAbove(s.greeting_box, dt::kSpacingXs);  // Home's own block distance, 4 under the date (FOLLOUP_UI_PORT §2)
+    widgets::SpaceAbove(s.greeting_box, dt::kSpacingXs);  // Home's own block distance, 4 under the date (FOLLOUP_APP §3)
     s.greeting = ui::NewLabel(s.greeting_box, ui::Type::kHeadline, "");
     ui::FitLineBox(s.greeting, ui::Type::kHeadline);
     s.star = widgets::MakeGlyphImage(s.greeting_box, widgets::Glyph::kStar);

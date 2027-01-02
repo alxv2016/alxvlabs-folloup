@@ -163,10 +163,10 @@ Firmware facts and Pins tables by their rows, wherever they sit.
   write has the cache off. The option also moves the `lwip`, `net80211`, `pp` and `bt` libraries' own zero-initialized
   variables there when those are linked (ESP-IDF 6.1.1, `esp_psram/Kconfig.spiram.common`); Wi-Fi links them, and
   their cost in latency is an open item (§10). Those variables, about 15 KB `[D build/folloup.map, 2026-12-24]`, are why the option is on; the model's
-  Details copy, 76 bytes, also uses it (FOLLOUP_UI_PORT §4).
+  Details copy, 76 bytes, also uses it (FOLLOUP_APP §4).
 - **The Wi-Fi radio needs internal RAM after boot** — waking it for a join makes the PHY's timer, in internal RAM, and
   an `ESP_ERR_NO_MEM` there aborts. So LVGL and the Wi-Fi driver's buffers take PSRAM first, and the DMA buffers the
-  radio needs are taken as it starts (`sdkconfig.defaults`; FOLLOUP_UI_PORT §19, Wi-Fi's memory) `[FW]` on a V1.0,
+  radio needs are taken as it starts (`sdkconfig.defaults`; FOLLOUP_APP §19, Wi-Fi's memory) `[FW]` on a V1.0,
   2026-12-22; not seen on a V2.0.
 - **The ESP32-S3 has no 32 kHz crystal** — GPIO15 and GPIO16, its `XTAL_32K` pins, drive the panel's CS and D/C; the
   PCF8563 keeps time on its own crystal `[SCH]`.
@@ -374,7 +374,7 @@ Seeed's hardware block diagram `[DOC]`.
   the absolute values, read 4 to 5 % in silence on that and six more captures of 0.5 to 10 s. The earlier firmware's
   speech check took a window's peak from zero, which the offset passes in every window `[D]`. So the recording's check
   takes each 15 ms window's peak from that window's own mean, where the offset sits (the person's decision,
-  2026-12-22; its threshold: FOLLOUP_UI_PORT §19, The recording). The offset's cause is open, and the level meter
+  2026-12-22; its threshold: FOLLOUP_APP §19, The recording). The offset's cause is open, and the level meter
   still counts it (§10).
 - **The room reads 47.7 and 57.0 RMS in two `sound band` runs** through `microphone_service`, on the same V1.0 on
   2026-12-22 `[MEAS]`. That is against the 27 above from before the port; 4 kHz read 1680 and 1332 against 2155. The
@@ -525,7 +525,8 @@ flowchart LR
 ### 5.3 Power-off
 
 - **On USB, power cannot be cut** — D2 joins `VIN_5V` to `PWR_EN` with no gate, so the rail stays up whatever the
-  latch holds; our power-off on USB restarts the chip, as Seeed's release does `[SCH]` `[FW]`.
+  latch holds; `board::PowerOff()` on USB restarts the chip, as Seeed's release does `[SCH]` `[FW]`. FolloUp does not
+  call it there: it goes to deep sleep instead (FOLLOUP_APP §19, Power-off).
 - **Deep sleep is not power-off** — the rail stays up and the board draws its sleep current `[DOC]`.
 - **On battery, releasing the latch (§5.2) is the way to cut the rail**. If the board is still running 250 ms later,
   it holds power again and falls back to deep sleep `[FW]`, so UP or DOWN wakes it where a cut rail would not `[D]`.
@@ -677,9 +678,9 @@ alone (§6.4).**
   input with its pull-up again, and the function returns once OK reads high or 2 s have passed (the earlier firmware's
   `kWakeGestureTimeoutUs`), so the input watcher sees the waking press while the sleep logic is still swallowing it
   `[D]`. A wake with GPIO4 high — a glitch — sleeps again, up to 8 times, then returns an error `[D]`.
-- **After the wake, restart the touch panel** — `lvgl_display::RestartTouch()` (§6.1), then release the glass, start the
-  tick again and let the wake's full refresh draw the screen — on a V1.0 the GT911 answered at `0x14` 330 ms after the
-  wake, and the full refresh took 1582 ms `[FW]`.
+- **After the wake, restart the touch panel** — start LVGL's tick again, then `lvgl_display::RestartTouch()` (§6.1), then
+  release the glass and let the wake's full refresh draw the screen (`live_sleep.cpp`, `auto_sleep.cpp`) — on a V1.0
+  the GT911 answered at `0x14` 330 ms after the wake, and the full refresh took 1582 ms `[FW]`.
 
 ### 6.5 Around the light sleep
 
@@ -826,8 +827,8 @@ shared bus with the card before the panel, then the rest.**
 - **The computer shows no serial port** → a charge-only USB-C cable → use a data cable `[DOC]`.
 - **No button combination enters download mode** → the board has no BOOT button → let `esptool` reset it through the
   CH343P's DTR and RTS (§1) `[SCH]`.
-- **The board stays on after shutdown on USB** → D2 feeds `PWR_EN` from `VIN_5V` → expected; it enters deep sleep, and
-  unplugging lets it power off (§5.3).
+- **The board stays on after shutdown on USB** → D2 feeds `PWR_EN` from `VIN_5V` → expected; FolloUp enters deep
+  sleep with the latch held, so it stays in deep sleep once unplugged, until a key wakes it (§5.3) `[D]`.
 - **The 3.3 V rail stays up or comes back after shutdown** → an asserted `RTC_INTn` holds the power-on node → clear the
   PCF8563's alarm and timer flags before releasing the latch (§5.3).
 - **The board dies in light sleep on battery but not on USB** → the latch pins are let go in sleep → drive them high

@@ -58,20 +58,20 @@ down at the board — never at a feature.**
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
 | `components/design_tokens` | DESIGN.md's tokens as one header ([DESIGN_BRIEF §15](../.agents/skills/design-system/references/brief.md#15-tokens-in-code)) | — |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
-| `components/storage_service` | The earlier firmware's storage service, ported with its logic kept (FOLLOUP_UI_PORT §19): the card mounted before the panel and kept mounted, every operation with the shared bus held, Format SD on a worker of its own. A shared component that names no feature | `board`, `board_config`, ESP-IDF's `esp_driver_gpio`, `esp_driver_sdspi`, `sdmmc`, `fatfs`, `esp_timer` and `log` |
-| `components/recording_archive_service` | The earlier firmware's archive of recordings on the card, ported with its logic kept (FOLLOUP_UI_PORT §19), with a copy of its index for each of eight cards in the flash's `idxcache` partition (§12). A shared component that names no feature | `storage_service`, `recording_service` (public: its clip type is in the archive's header), `espressif/cjson`, ESP-IDF's `esp_timer`, `esp_partition`, `esp_rom`, `heap`, `log` and `freertos` |
-| `components/recording_service` | The earlier firmware's recording service, ported with its names kept (FOLLOUP_UI_PORT §19): the recorded clip (slice 1) and the microphone's capture (slice 3), a task that fills a clip through `microphone_service` until Finish or the 10 s cap. A shared component that names no feature | ESP-IDF's `heap` (public: the clip's allocator); `microphone_service`, `board_config`, ESP-IDF's `log` and `freertos` |
-| `components/recording_session_service` | The earlier firmware's recording session, ported with its names kept (FOLLOUP_UI_PORT §19, slices 3 and 5): the press, long press and release over the capture, the clip's check, the tag that saves it to the archive, the transcription that follows when Gemini is ready, a recording on the card transcribed again, and the transcript written beside it. A shared component that names no feature | `recording_service`, `recording_archive_service` and `transcription_service` (public: their types are in the session's header); `storage_service`, `gemini_service`, ESP-IDF's `log` |
-| `components/microphone_service` | The earlier firmware's microphone service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): Init, Enable, Disable and ReadSamples over `pdm_mic`, the level of a read and its swing about its mean (`SwingAboutMean`, `LastInputSwing`), and the microphone's one owner — `devices`' listener, the capture and the wake word's listener all go through it, one claim at a time (STICKY_HARDWARE_SPECS §4.2; FOLLOUP_UI_PORT §20). A shared component that names no feature | `pdm_mic`, `board_config`, ESP-IDF's `log` |
-| `components/pdm_mic` | The earlier firmware's PDM microphone driver, ported with its names kept (FOLLOUP_UI_PORT §19, slice 3): the I2S PDM RX channel and `PDM_EN`'s level, set and never configured. Reached through `microphone_service` alone. A shared component that names no feature | ESP-IDF's `esp_driver_gpio` and `esp_driver_i2s` |
-| `components/wake_word` | "Hey Sticky": a microWakeWord model run with TensorFlow Lite Micro on the micro frontend's features, and its listener, a task on core 1 that takes `microphone_service`'s one claim and lets it go before it reports the phrase; the model, open source under the repo's GPL-3.0 (`LICENSE`), is `model/`'s and built into every image. A shared component that names no feature: `folloup` decides when it listens (FOLLOUP_UI_PORT §20); a feature may require it | `microphone_service`, `board_config`, `espressif/esp-tflite-micro`, `esphome/esp-micro-speech-features`, ESP-IDF's `esp_timer`, `freertos`, `heap` and `log` |
-| `components/timezone_service` | The earlier firmware's time service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 2): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time or the setup page is written to both. Each Wi-Fi join, unless a time set by hand overrides the network, and Time's Sync ask the network by SNTP on a `time_sync` task that ends with the sync (slice 4). A shared component that names no feature | `devices`, ESP-IDF's `esp_netif`, `esp_timer`, `log` and `nvs_flash` |
-| `components/wifi_service` | The earlier firmware's Wi-Fi service, its station side ported with its names kept (FOLLOUP_UI_PORT §19, slice 4): the scan, a join the person starts, the saved network in NVS and its rejoin at boot, Disconnect, the radio's toggle, and the reconnect loop for a saved network that drops; and Byte 90's access point beside the station, WPA2 with a password made per board and kept in NVS, switched on and off live from Settings' toggle (FOLLOUP_UI_PORT §19, The access point). One worker task does the radio's work in order and a second hands each change to one handler. `ReadStationMac` gives the station MAC from the eFuse (`esp_read_mac`), and answers before `Init`. A shared component that names no feature | ESP-IDF's `esp_wifi` (public: the scan's auth mode); `esp_event`, `esp_hw_support` (the MAC), `esp_netif`, `esp_timer`, `nvs_flash`, `mbedtls`, `log` |
-| `components/gemini_service` | The earlier firmware's Gemini service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. `Transcribe` is the earlier firmware's three requests for one recording: a resumable upload's start, the WAV streamed, and `generateContent` on the file. `GenerateText` and `CountTokens` are its text requests, the summaries'. A shared component that names no feature | `recording_service` (the clip it streams); ESP-IDF's `esp_http_client`, `esp_timer`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
-| `components/transcription_service` | The earlier firmware's transcription service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): one request at a time on a `transcription` task, `gemini_service::Transcribe` for the clip, and the outcome told with no lock held. A shared component that names no feature | `recording_service` (public: the clip is in its header); `gemini_service`, ESP-IDF's `log`, `freertos` |
-| `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `language` (the summary's language, §13), `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
-| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time, with the language added (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/`, `GET /api/state`, Wi-Fi's four writes, the key's save and delete, the time's zone and clock and the language's write, and a captive DNS on its address. Its tasks are the server's `httpd`, the DNS's `portal_dns` and a save's `portal_save`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A bench build adds `BenchTimeWrite`, the time's write past the HTTP hop (§10). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service` (the clock and the zone, read and set), `language` (read for the state, kept by the page's write); ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `language`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point, and told of each page write but a scan), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag, Mic and Wake word), `wake_word` ("Hey Sticky", FOLLOUP_UI_PORT §20) |
+| `components/storage_service` | The storage service, with the earlier firmware's logic kept (FOLLOUP_APP §19): the card mounted before the panel and kept mounted, every operation with the shared bus held, Format SD on a worker of its own. A shared component that names no feature | `board`, `board_config`, ESP-IDF's `esp_driver_gpio`, `esp_driver_sdspi`, `sdmmc`, `fatfs`, `esp_timer` and `log` |
+| `components/recording_archive_service` | The archive of recordings on the card, with the earlier firmware's logic kept (FOLLOUP_APP §19), and with a copy of its index for each of eight cards in the flash's `idxcache` partition (§12). A shared component that names no feature | `storage_service`, `recording_service` (public: its clip type is in the archive's header), `espressif/cjson`, ESP-IDF's `esp_timer`, `esp_partition`, `esp_rom`, `heap`, `log` and `freertos` |
+| `components/recording_service` | The recording service, with the earlier firmware's names kept (FOLLOUP_APP §19, The recording): the recorded clip and the microphone's capture, a task that fills a clip through `microphone_service` until Finish or the 10 s cap. A shared component that names no feature | ESP-IDF's `heap` (public: the clip's allocator); `microphone_service`, `board_config`, ESP-IDF's `log` and `freertos` |
+| `components/recording_session_service` | The recording session, with the earlier firmware's names kept (FOLLOUP_APP §19, The recording and Transcribe): the press, long press and release over the capture, the clip's check, the tag that saves it to the archive, the transcription that follows when Gemini is ready, a recording on the card transcribed again, and the transcript written beside it. A shared component that names no feature | `recording_service`, `recording_archive_service` and `transcription_service` (public: their types are in the session's header); `storage_service`, `gemini_service`, ESP-IDF's `log` |
+| `components/microphone_service` | The microphone service, with the earlier firmware's names kept (FOLLOUP_APP §19, The microphone): Init, Enable, Disable and ReadSamples over `pdm_mic`, the level of a read and its swing about its mean (`SwingAboutMean`, `LastInputSwing`), and the microphone's one owner — `devices`' listener, the capture and the wake word's listener all go through it, one claim at a time (STICKY_HARDWARE_SPECS §4.2; FOLLOUP_APP §20). A shared component that names no feature | `pdm_mic`, `board_config`, ESP-IDF's `log` |
+| `components/pdm_mic` | The PDM microphone driver, with the earlier firmware's names kept (FOLLOUP_APP §19, The microphone): the I2S PDM RX channel and `PDM_EN`'s level, set and never configured. Reached through `microphone_service` alone. A shared component that names no feature | ESP-IDF's `esp_driver_gpio` and `esp_driver_i2s` |
+| `components/wake_word` | "Hey Sticky": a microWakeWord model run with TensorFlow Lite Micro on the micro frontend's features, and its listener, a task on core 1 that takes `microphone_service`'s one claim and lets it go before it reports the phrase; the model, open source under the repo's GPL-3.0 (`LICENSE`), is `model/`'s and built into every image. A shared component that names no feature: `folloup` decides when it listens (FOLLOUP_APP §20); a feature may require it | `microphone_service`, `board_config`, `espressif/esp-tflite-micro`, `esphome/esp-micro-speech-features`, ESP-IDF's `esp_timer`, `freertos`, `heap` and `log` |
+| `components/timezone_service` | The time service, with the earlier firmware's names kept (FOLLOUP_APP §19, The clock): the zone NVS keeps is applied, the RTC read at boot sets the system clock, and a date and time saved on Time or the setup page is written to both. Each Wi-Fi join, unless a time set by hand overrides the network, and Time's Sync ask the network by SNTP on a `time_sync` task that ends with the sync (FOLLOUP_APP §19, The clock from the network). A shared component that names no feature | `devices`, ESP-IDF's `esp_netif`, `esp_timer`, `log` and `nvs_flash` |
+| `components/wifi_service` | The Wi-Fi service, its station side with the earlier firmware's names kept (FOLLOUP_APP §19, Wi-Fi): the scan, a join the person starts, the saved network in NVS and its rejoin at boot, Disconnect, the radio's toggle, and the reconnect loop for a saved network that drops; and Byte 90's access point beside the station, WPA2 with a password made per board and kept in NVS, switched on and off live from Settings' toggle (FOLLOUP_APP §19, The access point). One worker task does the radio's work in order and a second hands each change to one handler. `ReadStationMac` gives the station MAC from the eFuse (`esp_read_mac`), and answers before `Init`. A shared component that names no feature | ESP-IDF's `esp_wifi` (public: the scan's auth mode); `esp_event`, `esp_hw_support` (the MAC), `esp_netif`, `esp_timer`, `nvs_flash`, `mbedtls`, `log` |
+| `components/gemini_service` | The Gemini service, with the earlier firmware's names kept (FOLLOUP_APP §19, Gemini): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. `Transcribe` is the earlier firmware's three requests for one recording: a resumable upload's start, the WAV streamed, and `generateContent` on the file. `GenerateText` and `CountTokens` are its text requests, the summaries'. A shared component that names no feature | `recording_service` (the clip it streams); ESP-IDF's `esp_http_client`, `esp_timer`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
+| `components/transcription_service` | The transcription service, with the earlier firmware's names kept (FOLLOUP_APP §19, Transcribe): one request at a time on a `transcription` task, `gemini_service::Transcribe` for the clip, and the outcome told with no lock held. A shared component that names no feature | `recording_service` (public: the clip is in its header); `gemini_service`, ESP-IDF's `log`, `freertos` |
+| `components/summary_service` | The summary service, with the earlier firmware's names kept (FOLLOUP_APP §19, Summarize): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `language` (the summary's language, §13), `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
+| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time, with the language added (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/`, `GET /api/state`, Wi-Fi's four writes, the key's save and delete, the time's zone and clock and the language's write, and a captive DNS on its address. Its tasks are the server's `httpd`, the DNS's `portal_dns` and a save's `portal_save`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_APP §19, The setup page's server). A bench build adds `BenchTimeWrite`, the time's write past the HTTP hop (§10). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service` (the clock and the zone, read and set), `language` (read for the state, kept by the page's write); ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and the screens its rows and footer open, over the services' live data, on the device and in the host tests alike, through the model's `SetLive...` tables ([FOLLOUP_APP](FOLLOUP_APP.md) §4, §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `language`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point, and told of each page write but a scan), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag, Mic and Wake word), `wake_word` ("Hey Sticky", FOLLOUP_APP §20) |
 | `components/bench_console` | The feature that owns the serial console on UART0 and its own words, `key`, `sound`, `shot`, `help`, `heap [mark]` and `stacks` (§11, Measuring); every other word is one a feature adds through `OnConsoleWord`. No screen and no route | `app_hooks`, `board`, `devices`, `lvgl_display`, ESP-IDF's `esp_driver_uart`, `esp_system`, `esp_hw_support`, `heap`, `mbedtls`, `freertos`, `log` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `folloup`, FolloUp's screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
@@ -89,7 +89,7 @@ E1–E5.**
    nothing drawn.
 2. **Bring hardware up in `board`**, in the spec's order, and return the first error so the shell stops the boot. The
    board brings the shared bus and the card's rail up; a shared service may then mount the card in a feature's
-   `kBoardUp` step, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19).
+   `kBoardUp` step, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_APP §19).
 3. **Take every pin and size from `board_config.h`**, and change the spec before the header.
 4. **Start a feature's tasks and services in a `kReady` boot step**, when the board and the shell are up.
 
@@ -109,7 +109,7 @@ E1–E5.**
 2. `board::Init()` — the power latch, a test of the free PSRAM, the shared SPI bus, both I2C buses, the charger and the
    buttons. A failed test lets the latch go and aborts; ESP-IDF's own test is off (STICKY_HARDWARE_SPECS §7.1). Then
    come the `kBoardUp` steps, the core's `devices::Init()` first. FolloUp's step mounts the card
-   here, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19). It then takes the
+   here, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_APP §19). It then takes the
    archive's index from the flash and checks the card against it, one listing of its folders (§12, The check of the
    card).
 3. `board::InitDisplay()` with the SHT40's temperature for the SSD2677's waveform — `lvgl_display` reads it again
@@ -176,7 +176,7 @@ Save does. Under the four switches below, `gemini key` and `gemini forget` are s
 | --- | --- | --- |
 | `CONFIG_FOLLOUP_BENCH_GEMINI_KEY` | `gemini key <key>`, `gemini forget` | The Gemini key at the bench (SECRETS §7) |
 | `CONFIG_FOLLOUP_BENCH_AP_WORD` | `wifi ap on\|off` | The stress walk's access point cycles |
-| `CONFIG_FOLLOUP_BENCH_PAGE_WORD` | `page …` | The setup page's time writes, run on the Sticky with no phone (FOLLOUP_UI_PORT §19, The setup page's writes on the bench) |
+| `CONFIG_FOLLOUP_BENCH_PAGE_WORD` | `page …` | The setup page's time writes, run on the Sticky with no phone (FOLLOUP_APP §19, The setup page's writes on the bench) |
 | `CONFIG_FOLLOUP_BENCH_INDEX_WORD` | `index count\|archive\|restore\|forget\|scan` | `forget` asks for a check of the card as a wake does, with USB attached, where auto-sleep never sleeps the chip and a forced sleep needs a hand on OK; `forget told` erases from NVS which cards were told of as not seen before. `count`, `archive` and `restore` count, run and undo Archive with no Settings button; `archive` and `restore` move the person's files on the card. `scan` times one FatFS listing of the card's folders and finding each folder's first and last file by name, and changes nothing (§12) |
 
 - **`page` reaches past `web_portal`'s HTTP hop without `web_portal` naming a feature:** its switch selects
@@ -269,13 +269,13 @@ A screen is entered when it becomes the top one and exited when it stops being t
 - **The stack stops at `router::kMaxDepth`, four** — home, a screen, a sub-screen and one over it.
   LVGL allocates in PSRAM first, by `lvgl_display`'s own allocator (`lv_mem_psram.cpp`, `CONFIG_LV_USE_CUSTOM_MALLOC`):
   the C library's `malloc` gives its blocks under `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` internal RAM first, and at
-  ESP-IDF's 16,384 screens filled it and left the Wi-Fi driver none (FOLLOUP_UI_PORT §19, Wi-Fi's memory; §11). Each push logs the internal
+  ESP-IDF's 16,384 screens filled it and left the Wi-Fi driver none (FOLLOUP_APP §19, Wi-Fi's memory; §11). Each push logs the internal
   heap's free bytes and its largest block, and a push past four is refused. A popped or replaced screen's objects outlive it
   until LVGL's next timer pass, so a `GoTo`, or a `PopToRoot` and a `Push` in one call, holds the old
   screens and the new one together for that moment.
 - **A large static goes to PSRAM, not internal RAM** — `EXT_RAM_BSS_ATTR`, zero initialized, never read from an interrupt
   ([STICKY_HARDWARE_SPECS §2](STICKY_HARDWARE_SPECS.md#2-firmware-facts)); the code check caps internal RAM's growth at 1,024 bytes
-  a change. Details' working copy in the model is one, though at 76 bytes it is kept in PSRAM to leave internal RAM for the radio, not for the cap (FOLLOUP_UI_PORT §4).
+  a change. Details' working copy in the model is one, though at 76 bytes it is kept in PSRAM to leave internal RAM for the radio, not for the cap (FOLLOUP_APP §4).
 - **Every root is press-locked** (`lv_obj_set_press_lock`): LVGL sets the flag on every object with a parent, and a screen has
   none, so a press that began on the background would otherwise be handed to whatever the finger slides over.
 
@@ -337,9 +337,9 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
 | `Focus(obj)` | Moves the place to `obj`; ringed when the buttons are the input being read, or with none being read were the last given — the sheet's chosen row, the dialog's first button, the keyboard's first key |
 | `Ring(obj)` | Moves the place and rings it whatever the input, in the bound group only |
 | `ClearRing()` | Takes the ring off the bound group's focused control and keeps the place; not while editing |
-| `SetPressObserver(seen)` | Runs `seen` when a button goes down and when a finger lands, before LVGL acts on the read, whether or not the press does anything; one observer, `nullptr` stops it — how the toast's outcome leaves on the next press, before its own 5 s are up ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)). OK presses at its release, so `seen` hears OK only then |
-| `SetLiftObserver(lifted)` | Runs `lifted` at the touch read that sees a finger lift, before LVGL acts on it, so a timer it starts runs after the lift's own work and ahead of its frame; one observer, `nullptr` stops it — Settings', which tells the Gemini key's held news at a finger's lift ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic), The Gemini key's news) |
-| `SetOkKeyObserver(held)`, `OkKeyChanged(down)`, `OkKeyIsDown()` | `held` hears OK's key go down and come up, before whatever the release does; the shell passes `lvgl_display::SetOkKeyHook`'s word to `OkKeyChanged` (`app_shell.cpp`). One observer — the toast's, which runs no 5 s while OK is down ([FOLLOUP_UI_PORT §9](FOLLOUP_UI_PORT.md#9-how-summary-and-the-toast-are-built)). `OkKeyIsDown()` is the key's state as `OkKeyChanged` last told it, kept from boot, so the first toast told under a held OK waits too |
+| `SetPressObserver(seen)` | Runs `seen` when a button goes down and when a finger lands, before LVGL acts on the read, whether or not the press does anything; one observer, `nullptr` stops it — how the toast's outcome leaves on the next press, before its own 5 s are up ([FOLLOUP_APP §9](FOLLOUP_APP.md#9-how-summary-and-the-toast-are-built)). OK presses at its release, so `seen` hears OK only then |
+| `SetLiftObserver(lifted)` | Runs `lifted` at the touch read that sees a finger lift, before LVGL acts on it, so a timer it starts runs after the lift's own work and ahead of its frame; one observer, `nullptr` stops it — Settings', which tells the Gemini key's held news at a finger's lift ([FOLLOUP_APP §19](FOLLOUP_APP.md#19-the-services-the-live-side), The Gemini key's news) |
+| `SetOkKeyObserver(held)`, `OkKeyChanged(down)`, `OkKeyIsDown()` | `held` hears OK's key go down and come up, before whatever the release does; the shell passes `lvgl_display::SetOkKeyHook`'s word to `OkKeyChanged` (`app_shell.cpp`). One observer — the toast's, which runs no 5 s while OK is down ([FOLLOUP_APP §9](FOLLOUP_APP.md#9-how-summary-and-the-toast-are-built)). `OkKeyIsDown()` is the key's state as `OkKeyChanged` last told it, kept from boot, so the first toast told under a held OK waits too |
 | `LastInputWasKeys()` | Whether the press an observer is told of came from the buttons or a finger — which of the two tests the toast uses for a press on the control that raised it: the group's focus for a button (a control the toast stands over has none to press), the object under the finger for a touch |
 | `PressedObject()` | What the finger that is down landed on, `nullptr` with none or on nothing that takes a press; noted before the press observer runs, since LVGL moves the focus only after. The observer can still drop the contact with LVGL's `lv_indev_wait_release`, as the toast does for a finger on its card |
 | `SetHiddenHandingFocus(obj, hidden, next)` | Hiding the focused control, or one inside `obj`, hands the place to `next` first, ringed only if it was — the text input's cross |
@@ -356,7 +356,7 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   opens an overlay over any screen, which closes back to it. Pressing the tile of the screen you are on only ticks. The stack is home, a
   screen the footer or a row opened, and a detail under it — three deep, the limit four.
 - **A row opens its route only once that route is registered** (`router::FindRoute`): until the screen is built a Home row is a stop that
-  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`, Wi-Fi its own, `settings.wifi`, with the network details page over it at `settings.wifi.network`, and Time its own, `settings.time`. Settings' Setup guide opens `welcome`, which the `folloup` feature's Home-entered step also opens over Home at the first run: Home's first entry is inside `SetRoot`, before the first refresh, so Welcome is the first frame. In the shipped app no route `hw` exists; the bench build's `hw_test` registers it and its screens ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) → Marked for removal).
+  ticks and opens nothing. Sticky's tile opens its overlay. Settings opens its own route, `settings`, Wi-Fi its own, `settings.wifi`, with the network details page over it at `settings.wifi.network`, and Time its own, `settings.time`. Settings' Setup guide opens `welcome`, which the `folloup` feature's Home-entered step also opens over Home at the first run: Home's first entry is inside `SetRoot`, before the first refresh, so Welcome is the first frame. In the shipped app no route `hw` exists; the bench build's `hw_test` registers it and its screens ([FOLLOUP_APP](FOLLOUP_APP.md) §6).
 - **Home's content is a feature's, never the shell's** — `app_shell::screen_home` styles the root and calls `app_hooks::BuildHome`, and
   its `Enter` calls `app_hooks::EnterHome`, so `folloup` fills and refreshes it, or pushes a screen over it before the first full refresh, without the shell naming it (E1–E5).
 
@@ -367,22 +367,22 @@ A widget that moves focus by hand uses the helpers in `router.h`, so the ring fo
   ([DESIGN → Focus and input](../DESIGN.md#focus-and-input)): `lvgl_display` takes a hold, so its release presses nothing
   (`OkHold`, `key_rules.h`). The hold's start and its end go to the two handlers `lvgl_display::SetOkHoldHandlers` carries,
   which the `folloup` feature registers at `app_hooks::Phase::kReady`; they begin and end a recording and never change a screen
-  ([FOLLOUP_UI_PORT §14](FOLLOUP_UI_PORT.md#14-how-record-is-built)). OK pressed while UP is held is the power chord: `lvgl_display`
+  ([FOLLOUP_APP §14](FOLLOUP_APP.md#14-how-record-is-built)). OK pressed while UP is held is the power chord: `lvgl_display`
   spends that OK, so it neither presses nor holds (`UpOkChord`, `key_rules.h`), and hands it to the one handler
   `lvgl_display::SetUpOkChordHandler` carries, which `folloup` registers at `kReady` to ask "Shut down device?"
-  ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)). Every press, touch and touch move also reaches the one gate
+  ([FOLLOUP_APP §19](FOLLOUP_APP.md#19-the-services-the-live-side)). Every press, touch and touch move also reaches the one gate
   `lvgl_display::SetPressGate` carries, before its tick. `folloup`'s auto-sleep counts it as activity. While the panel
   sleeps, the gate swallows OK's waking press, which still ticks, and UP, DOWN and a touch too while an outcome toast
-  waits unseen (`widgets::ToastUnseen`; [FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic)).
+  waits unseen (`widgets::ToastUnseen`; [FOLLOUP_APP §19](FOLLOUP_APP.md#19-the-services-the-live-side)).
   Awake, the gate swallows a press or touch that ends a hands-free recording, and one made while that recording's save
   sheet closes itself; any other on that sheet starts its 5 s again. The sheet's clock reads `lvgl_display::InputDown()`,
   a key or a finger down, swallowed or not, and `lvgl_display::RefreshBusy()`, a V1.0 scan preset's scans still driving the glass
-  ([FOLLOUP_UI_PORT §20](FOLLOUP_UI_PORT.md#20-hands-free-and-the-voice-settings)).
+  ([FOLLOUP_APP §20](FOLLOUP_APP.md#20-hands-free-and-the-voice-settings)).
   `lvgl_display::HoldGlass` keeps every frame off the
   sleeping panel's glass, and its release draws the screen in one full refresh. An overlay's `dismiss` is only what a screen change calls. OK pressed twice is
   the lock screen's: `lvgl_display::SetOkDoublePressHandlers` carries its two functions (`OkDoublePress`, `key_rules.h`) — whether a double press means
   something now (no overlay but the lock screen itself stands: `router::OverlayCount`), which `folloup` registers at `kReady`, and the double press, which opens or closes the lock
-  screen, a full-glass overlay, on LVGL's next pass ([FOLLOUP_UI_PORT §19](FOLLOUP_UI_PORT.md#19-porting-the-logic), The lock screen). A hold on it does nothing, as everywhere.
+  screen, a full-glass overlay, on LVGL's next pass ([FOLLOUP_APP §19](FOLLOUP_APP.md#19-the-services-the-live-side), The lock screen). A hold on it does nothing, as everywhere.
 
 ### Overlays
 
@@ -487,31 +487,31 @@ packaged, `dist/` does not exist and the section holds only its marks.
   of as not seen before.
   `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
   `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
-  board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
+  board it set up keeps its zone (FOLLOUP_APP §19, The clock). It is not a secret, and plain NVS holds it by the
   person's decision (`[P]` 2026-12-21, "NVS, apply it"). An erase sets the zone back to Eastern Time, the old's
   default; the RTC keeps the wall clock. The three parts keep NVS, and a feature that stores something more there
   updates `KEPT` in `make_dist.py` and this rule.
 - **The time override is in NVS beside the zone** — `timezone_service` keeps it under namespace `timezone`, key
   `time_override`, 1 while a time set by hand holds against the network, until Time's Sync or the setup page's Sync
-  time (FOLLOUP_UI_PORT §19, The time set by hand). It is FolloUp's own, not a secret, and stored by the person's decision (`[P]` 2026-12-25, "Until
+  time (FOLLOUP_APP §19, The time set by hand). It is FolloUp's own, not a secret, and stored by the person's decision (`[P]` 2026-12-25, "Until
   a re-sync"). An erase ends the override, so the next join sets the clock from the network.
 - **The Wi-Fi password is in plain NVS, readable by anyone with the board and a USB cable** — `wifi_service` keeps
   the network joined under namespace `wifi`, keys `ssid` and `password`, the earlier firmware's, written only after a
-  join succeeds (FOLLOUP_UI_PORT §19, Wi-Fi's saved network). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS"):
+  join succeeds (FOLLOUP_APP §19, Wi-Fi's saved network). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS"):
   NVS encryption burns an eFuse, which no agent does (the `secrets-handling` skill). The driver's own copy is off
   (`WIFI_STORAGE_RAM`), so the network is in one place. ESP-IDF's PHY calibration is in NVS too, under its own
-  namespace. An erase forgets the network, and so does Forget on the network details page (FOLLOUP_UI_PORT §16); the
+  namespace. An erase forgets the network, and so does Forget on the network details page (FOLLOUP_APP §16); the
   next join on the glass saves it again.
 - **The access point's password is in plain NVS, readable by anyone with the board and a USB cable** —
   `wifi_service` keeps it under namespace `wifi`, key `ap_password`, Byte 90's, beside the saved network. It is twelve
   characters made from the chip's random numbers the first time the radio starts. A phone that joined once joins again
-  (FOLLOUP_UI_PORT §19, The access point). It is per board, never compiled in (SECRETS §13). Plain NVS and a
+  (FOLLOUP_APP §19, The access point). It is per board, never compiled in (SECRETS §13). Plain NVS and a
   password like Byte 90's are the person's decision (`[P]` 2026-12-24, "yes password like byte 90").
   Forget erases only `ssid` and `password`, so it keeps this one. An erase makes a new one at the radio's next start,
   which Settings then shows.
 - **The Gemini API key is in plain NVS, readable by anyone with the board and a USB cable** — `gemini_service` keeps
   it under namespace `gemini`, key `api_key`, the earlier firmware's, so a board it set up keeps its key
-  (FOLLOUP_UI_PORT §19, Gemini). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS, old's names"), for
+  (FOLLOUP_APP §19, Gemini). Plain NVS is the person's decision (`[P]` 2026-12-22, "Plain NVS, old's names"), for
   the Wi-Fi password's reason. Any 1 to 128 characters of printable ASCII with no space is stored, and Google's check
   judges it. The setup page takes it (§10), and so does the bench build's `gemini key` word
   (`CONFIG_FOLLOUP_BENCH_GEMINI_KEY`, never in a release). An erase forgets it, and so does the bench's
@@ -520,11 +520,11 @@ packaged, `dist/` does not exist and the section holds only its marks.
   written from the glass's drop-down or the setup page. It is no secret. An erase sets it back to English.
 - **Welcome's first-run flag is in plain NVS** — the `folloup` feature's live model keeps it under namespace
   `app_state`, key `onboarded`, a `u8` of 1, the earlier firmware's, so a board it set up skips Welcome
-  (FOLLOUP_UI_PORT §19, Welcome's first-run flag). Plain NVS is the person's decision (`[P]` 2026-12-23, "Plain NVS,
+  (FOLLOUP_APP §19, Welcome's first-run flag). Plain NVS is the person's decision (`[P]` 2026-12-23, "Plain NVS,
   old's names"); it is no secret. It is set when Welcome is finished or skipped at the first run. An erase, or the
   bench's `welcome unset`, shows Welcome at the next boot.
 - **Settings' Mic and Wake word are in plain NVS** — the `folloup` feature's `live_voice` keeps them under namespace
-  `voice`, keys `mic` and `wake`, a `u8` each, 1 on and 0 off, written when a Voice row is flipped (FOLLOUP_UI_PORT §20).
+  `voice`, keys `mic` and `wake`, a `u8` each, 1 on and 0 off, written when a Voice row is flipped (FOLLOUP_APP §20).
   They are no secret. A key never written reads on, so an erase turns both back on.
 - **The Archive news's last mark is in plain NVS** — the `folloup` feature's live model keeps it under namespace
   `app_state`, key `arch_told`, a `u8` of the last mark told over 25 (`KeepArchiveMark` in `live_model.cpp`; §12). It
@@ -643,7 +643,7 @@ entry, not a second entry (the person's decision, 2026-11-29). The steps for a n
 **The setup page is a web page a phone opens on the Sticky's access point: its source is `web/portal`, its build is
 gzipped into `components/web_portal/www` by `embed.py`, and the `web_portal` component serves it from flash.** It
 covers Wi-Fi, the Gemini key and the time (`[P]` 2026-12-25, "just take what we need and add in the logic and replace
-the logo"), and the language (§13). The server's behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's
+the logo"), and the language (§13). The server's behaviour on the device is FOLLOUP_APP §19, The setup page's
 server.
 
 | Path | Holds |
@@ -723,13 +723,13 @@ server.
   `Start` and `Stop` (§1). It calls only the three services' public functions, so it never includes a feature's header
   (E4). The glass hears of every write but a scan through a handler the feature sets (`SetWriteHandler`), as a
   service's event handler is set: it is told each write's outcome on the server's task, before the answer, but a
-  join started after its 202 (FOLLOUP_UI_PORT §19, The setup page's cue). Where it restates a feature's rule, the
+  join started after its 202 (FOLLOUP_APP §19, The setup page's cue). Where it restates a feature's rule, the
   glass's signal bars, years and zone words, a host test holds the two together.
 - **No watcher task**: the Wi-Fi service tells each change by an event, and the start and stop run on that event's
-  task. Only a half that failed to start is retried, by a timer armed while it is down (FOLLOUP_UI_PORT §19, The
+  task. Only a half that failed to start is retried, by a timer armed while it is down (FOLLOUP_APP §19, The
   setup page's server).
 - **Its sockets are its internal RAM cost**, while the access point is up; the server's and the DNS task's stacks are
-  in PSRAM (§11; their sizes: FOLLOUP_UI_PORT §19, The setup page's server). The sockets' slots cost no internal RAM at rest:
+  in PSRAM (§11; their sizes: FOLLOUP_APP §19, The setup page's server). The sockets' slots cost no internal RAM at rest:
   lwIP keeps them in PSRAM, and a connection's buffers are taken when it opens. `sdkconfig.defaults` raises
   `LWIP_MAX_SOCKETS` to 16, as Byte 90's: the server's four open sockets and three of its own, the DNS's one and
   Gemini's up to two. A request's headers keep ESP-IDF's 1,024-byte limit, and a longer one gets a 431.
@@ -743,7 +743,7 @@ server.
 - **A bench build has one public way in past the HTTP hop, for the time alone**: `BenchTimeWrite`, under
   `CONFIG_WEB_PORTAL_BENCH_WRITE`, which `folloup`'s bench word `page` selects (§4). It runs `PUT /api/time`'s
   limit, parse, decision, save and outcome on its caller's task, with no access point needed, and `RunOnInternalStack`
-  takes a lock there, as the console and the server may both save (FOLLOUP_UI_PORT §19, The setup page's writes on
+  takes a lock there, as the console and the server may both save (FOLLOUP_APP §19, The setup page's writes on
   the bench). A shipped image compiles neither.
 
 ### Open items of the setup page
@@ -893,7 +893,7 @@ comes from the code's shape.
 - **The boot takes the index from the flash and checks the card against it before any screen** (`StartCard` in
   `live_model.cpp`; The check of the card, below). Nothing is read behind Home.
 - **A recording shown whole reads its own words from the card as it is shown**, one file in one hold of the bus,
-  never a listing (`archive::ReadTranscript`; FOLLOUP_UI_PORT §19, Whole words, has who reads, when, and the
+  never a listing (`archive::ReadTranscript`; FOLLOUP_APP §19, Whole words, has who reads, when, and the
   measured times). The read is never retried after a remount, so a bad file never costs a check of the card. The index
   holds a snippet of each transcript, more than a row shows and never the whole (`archive::SnippetOf`).
 
@@ -912,7 +912,7 @@ every list pages its rows, and only its counter grows ("1 of 40").
 
 The index holds, in PSRAM, each recording's metadata, its transcript's snippet, and the size and date of its `.json`
 and `.txt`. Every write brings it in step and takes the counts from it, so a listing after a write reads the index and
-not the card (`recording_archive_service.h`; FOLLOUP_UI_PORT §19, Rules, rule 3).
+not the card (`recording_archive_service.h`; FOLLOUP_APP §19, The services' rules, rule 3).
 
 | On the card | What the check does |
 | --- | --- |
@@ -956,7 +956,7 @@ sticky has never seen should be treated like an empty card"). Its recordings sta
 saved beside them and listed. A restart after such a save is the exception (What is open).
 
 - **One toast says so, once a card:** "Recordings on the card." then "Scan files in Settings." (`[P]` 2026-12-30, "One
-  toast per card"; FOLLOUP_UI_PORT §15, Archive recordings, has when it waits). An empty card says nothing.
+  toast per card"; FOLLOUP_APP §15, Archive recordings, has when it waits). An empty card says nothing.
 - **The cards told are kept through restarts** in NVS `app_state/scan_told`: the identities of the last eight, the
   newest first (`unseen_card.h`). A card whose serial does not read is told once a boot and not kept.
 - **A card is unseen** when it holds recordings and neither RAM nor the flash has its index: one filled elsewhere, one
@@ -1017,7 +1017,7 @@ person reads it on a computer.
 | The bench | `index count`, `index archive` and `index restore` in the bench build count, run and undo Archive with no Settings button (`index_bench.h`); restore, the bench's alone, moves every archived recording back and, when any moved, starts a Scan files, which lists them. `index forget` asks for a check as a wake does, and `index forget told` erases `app_state/scan_told`, so the next boot tells again of a card not seen before. `index scan` lists the recordings and todos folders with FatFS's own `f_readdir` (`storage_service::ListFolder`), one hold of the bus each and no file opened, and says how long each took and how many entries gave a size and a modified date. In the same hold it finds the folder's first and last file again by name with `f_stat` (`storage_service::StampOnMounted`), as opening a file would, and says how long each find took; it changes nothing on the card. FatFS searches a folder from its start, so a file found by name costs more the later it sits. At 208 recordings, the `recordings` folder listed 429 files in 86.3 to 88.0 ms, its first file found in 1.7 to 2.2 ms and its last in 67.3 to 72.4 ms. Todos listed 195 in 38.9 to 42.7 ms, its first found in 1.6 to 2.0 ms and its last in 31.4 to 31.6 ms. Every entry gave a size and a modified date; the first file's date read 2026-12-30 in recordings and 2026-12-29 in todos. The recordings folder's hold of the bus logged 156 to 162 ms; the todos hold stayed under the 100 ms the card logs from (`[MEAS]` 2026-12-30, the V1.0, the bench build of df11276 with this change, three runs). |
 
 **The reads and tasks behind Settings' Archive recordings** (`live_model.cpp`; what the screen shows and says, and
-when the news is told: [FOLLOUP_UI_PORT §15](FOLLOUP_UI_PORT.md#15-how-settings-is-built)):
+when the news is told: [FOLLOUP_APP §15](FOLLOUP_APP.md#15-how-settings-is-built)):
 
 - **Opening Settings reads no card.**
 - **The count comes from the index**, a check due or not, so a press after a wake or a boot has it at once. It is
@@ -1035,12 +1035,12 @@ when the news is told: [FOLLOUP_UI_PORT §15](FOLLOUP_UI_PORT.md#15-how-settings
 
 **Scan files reads every recording on the card again and makes the lists match the card, all or nothing: they change
 only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings' Scan files starts and stops it
-(FOLLOUP_UI_PORT §15, §19), and on the bench build so does `index scan files`. The person's choices of 2026-12-30
+(FOLLOUP_APP §15, §19), and on the bench build so does `index scan files`. The person's choices of 2026-12-30
 (`[P]`): "Yes, with Stop" and "Match the card".
 
 | What | The rule |
 | --- | --- |
-| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0 scan preset's scans, 1.5 s at most (FOLLOUP_UI_PORT §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
+| How | On its own task, `arc_scan`: the names in one hold of the bus, so the total is known before the first report, then the recordings in holds of about 0.9 s (`kScanHoldUs`), resting 50 ms after each. The handler may hold the next one back: Settings' waits for a V1.0 scan preset's scans, 1.5 s at most (FOLLOUP_APP §19, Scan files' live side). A hold is timed, not counted, as a recording takes longer to read the further into a folder it sits. The scan's own handler hears `read` of `total` before each hold, then once how the scan ended. |
 | How a file is found | FatFs reads a folder from its start for each name, one 512-byte sector at a time. So the scan keeps the sectors it reads in PSRAM (`storage_service::CachedReads`), and a folder is read once. It holds 512 KB, the entries of more than 1,000 recordings, and reads up to eight sectors at once while a folder is read in a row. |
 | When what it keeps is dropped | When any other operation took the card between two of its holds, at a remount, and at any read that fails, so a card that stopped answering is never taken for one whose files are there. A write drops only the 4 KB it lands in. Outside the scan's holds ESP-IDF's own disk is under FatFs, so every other operation reads the card as ever. |
 | What it reads | `recordings/` and `todos/`, never `archive/`. It writes, moves and deletes nothing on the card, so a move that `archive/moving` names stays for the next check to finish. |
@@ -1049,7 +1049,7 @@ only once the whole card is read** (`archive::StartScan`, `StopScan`). Settings'
 | What leaves the lists as they were | Stop, a card that fails, a card pulled or remounted, and a scan overtaken: a check asked for while it read, as by a write the index could not follow (`s_scan_stands`). |
 | Stop | Read between two recordings, inside a hold too, so it waits for one recording at most. |
 | A file that does not read | A `.json` on the card that will not read, or holds no metadata, is counted and skipped. When not one recording reads, the scan failed, and is never told as an empty card. A transcript that will not read costs the recording its words alone: it takes the snippet the index held for it on this card, or none. |
-| With other work | It waits for a check that is running to end first. A scan and an Archive each refuse to start beside the other. The card reads as busy in every hold and not in the 50 ms rests. From Settings, input is held from the press to the outcome, so no recording, chord or sleep starts in a rest either (FOLLOUP_UI_PORT §19, Scan files' live side). From the bench's `index scan files` a hold of OK to record or the chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
+| With other work | It waits for a check that is running to end first. A scan and an Archive each refuse to start beside the other. The card reads as busy in every hold and not in the 50 ms rests. From Settings, input is held from the press to the outcome, so no recording, chord or sleep starts in a rest either (FOLLOUP_APP §19, Scan files' live side). From the bench's `index scan files` a hold of OK to record or the chord is refused in a hold and goes through in a rest, and auto-sleep waits for the scan to end. |
 | A card pulled | Told as gone (`kPulled`, or `kNoCard` as it starts), never as failed: card detect is read as the scan ends, since a pulled card stays mounted until the status task's next poll, up to 2 s later (`CardGone`). Archive asks the same. |
 
 **From Settings, a scan of 214 recordings takes 1.7 s on a V1.0** (`[MEAS]` 2026-12-31, six scans, bench and shipping
@@ -1289,7 +1289,7 @@ through it.
 
 - **Where the focus stands after a pick is the page's** — Settings leaves it on the drop-down. Welcome moves it to Next
   before the rebuild, which keeps it there (`[P]` 2027-01-01,
-  [FOLLOUP_UI_PORT §18](FOLLOUP_UI_PORT.md#18-how-welcome-is-built)).
+  [FOLLOUP_APP §18](FOLLOUP_APP.md#18-how-welcome-is-built)).
 
 - **A refused save keeps the old language.** The drop-down goes back to it and an error toast says
   `tr::kLanguageChangeFailed`; the setup page is answered `save_failed`.

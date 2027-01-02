@@ -1,5 +1,5 @@
 // Summary: the two summaries Gemini writes — of the notes and of the to-dos — one a segment each, over the status bar, a title and the global footer;
-// the earlier firmware's Summarize page on the kit, over the model (FOLLOUP_UI_PORT §3, §9). Its news — the wait, the outcome — comes as the kit's
+// the earlier firmware's Summarize page on the kit, over the model (FOLLOUP_APP §3, §9). Its news — the wait, the outcome — comes as the kit's
 // Toast over the view's last lines, never as a band.
 
 #pragma once

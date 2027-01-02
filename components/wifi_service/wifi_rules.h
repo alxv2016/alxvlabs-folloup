@@ -1,6 +1,6 @@
 #pragma once
 
-// What wifi_service does when the station drops (FOLLOUP_UI_PORT §19, Wi-Fi), and how its access point's password is
+// What wifi_service does when the station drops (FOLLOUP_APP §19, Wi-Fi), and how its access point's password is
 // made, as pure rules with no ESP-IDF in them, so the host tests can hold them (tests/host/wifi_rules_test.cpp). The person's rules, 2026-12-22: a join they
 // started tells its first failure and stops; only the saved network, dropped, is retried, at most kMaxReconnects times
 // in a row; a scan, a Disconnect or the radio's toggle stands the retrying down.

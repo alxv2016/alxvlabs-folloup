@@ -1,4 +1,4 @@
-// The live Gemini (FOLLOUP_UI_PORT §19, slice 5): gemini_service behind the status bar's Gemini star, on the device
+// The live Gemini (FOLLOUP_APP §19, Gemini): gemini_service behind the status bar's Gemini star, on the device
 // only. live_model starts it and owns the status bar; live_wifi tells the service of each Wi-Fi event.
 
 #pragma once
@@ -21,7 +21,7 @@ KeyNews News();
 void MarkNewsTold();
 // The pass LVGL would run next, run now: the star and the key's news as the service holds them, the news raised and
 // told or dropped before this returns. The setup page's key write calls it, so its cue knows whether Settings' toast
-// sounded for it (FOLLOUP_UI_PORT §19, The setup page's cue). On LVGL's task, under the display's lock.
+// sounded for it (FOLLOUP_APP §19, The setup page's cue). On LVGL's task, under the display's lock.
 void CatchUp();
 // The bench word `gemini`: the key's state (stored or none, never the key), the check, the last answer and the star;
 // `gemini check` checks the key again. With CONFIG_FOLLOUP_BENCH_GEMINI_KEY, `gemini key <key>` stores a key and

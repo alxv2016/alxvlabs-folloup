@@ -85,7 +85,7 @@ a task or a single reader — and a caller goes through that owner, never round 
   `board::SensorBus()` and `TouchBus()` — and one device handle per part; each transaction is short, and none is
   made from an ISR.
 - **The person's switches are theirs.** Settings' Wi-Fi and Access point toggles are set only from that screen's
-  controls; no feature flips one to make room for its own work (FOLLOUP_UI_PORT §15). Put back on exit any panel mode
+  controls; no feature flips one to make room for its own work (FOLLOUP_APP §15). Put back on exit any panel mode
   the person did not choose — a benchmark's tuning preset, a forced grey.
 
 ## 3. Threading
@@ -101,18 +101,18 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
 | --- | --- | --- | --- |
 | `buzzer` | 6 | `devices` | Plays one sound at a time on LEDC; above the watcher, so a tick reaches the coil within a switch of the press |
 | `eink_input` | 5 | `lvgl_display` | Polls the keys and the GT911 every 10 ms, ticks, queues changes; above LVGL's, so a press is read while a refresh holds LVGL's |
-| LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel; the screens' card writes, and the one `.txt` that Details, the Sticky's follow-up and Vibe check's idea on show read as they are shown (FOLLOUP_UI_PORT §19, Whole words); at power-off, a copy of the archive's index still due to the flash (`archive::FlushCache`; APP_ARCHITECTURE §12) |
+| LVGL's task | 4 | `esp_lvgl_port` | LVGL's timers and rendering, the read callbacks, and the flush, which sends the frame to the panel; the screens' card writes, and the one `.txt` that Details, the Sticky's follow-up and Vibe check's idea on show read as they are shown (FOLLOUP_APP §19, Whole words); at power-off, a copy of the archive's index still due to the flash (`archive::FlushCache`; APP_ARCHITECTURE §12) |
 | `epaper_scan` | 3 | `lvgl_display` | The SSD1677's scans and clean-up under a bench scan preset, idle under the default (STICKY_EPAPER_WAVEFORMS §3.3) |
 | `httpd` | 3 | `web_portal` | The setup page's HTTP server on the access point alone, while it is up; under LVGL and the input watcher, so a page load never delays a refresh or a key (APP_ARCHITECTURE §10) |
-| `portal_dns` | 3 | `web_portal` | The setup page's captive DNS, answering the access point's address, beside `httpd`; started and stopped with it, and retried by a 2 s `esp_timer` while either half is down (FOLLOUP_UI_PORT §19) |
+| `portal_dns` | 3 | `web_portal` | The setup page's captive DNS, answering the access point's address, beside `httpd`; started and stopped with it, and retried by a 2 s `esp_timer` while either half is down (FOLLOUP_APP §19) |
 | `bench_console` | 2 | `bench_console` | The bench console's words on UART0, its own and the features'; takes the lock around any `lv_*` |
 | `hw_test_pages` | 2 | `hw_test` | The bench build only: the `pages [n]` walk through the hardware test's screens, started by the word and ended after n or at `stop`; takes the lock around each push and pop |
-| `storage` | 2 | `storage_service` | Format SD, from its queue, with the shared bus held a step at a time; created at the first Format SD, not at boot. The card's other operations hold the bus on their caller's task (FOLLOUP_UI_PORT §19) |
+| `storage` | 2 | `storage_service` | Format SD, from its queue, with the shared bus held a step at a time; created at the first Format SD, not at boot. The card's other operations hold the bus on their caller's task (FOLLOUP_APP §19) |
 | `arc_load` | 2 | `recording_archive_service` | Reads one card's index from the flash, on an internal stack, for the check of the card that waits for it; ends with the read (APP_ARCHITECTURE §12) |
 | `arc_move` | 2 | `recording_archive_service` | Archive's moves on the card, five recordings a hold of the bus, on a PSRAM stack; ends with the Archive; runs the progress handler and the event handler (APP_ARCHITECTURE §12) |
 | `arc_scan` | 2 | `recording_archive_service` | Scan files: the whole card read again in holds of the bus of about 1 s, on a PSRAM stack; started by `StartScan()`, it waits for a check of the card that is running, ends with the read or within a recording of `StopScan()`, and runs the progress handler and the event handler; never beside an Archive (APP_ARCHITECTURE §12) |
 | `arc_cache` | 1 | `recording_archive_service` | Writes the index's copy to the flash, at once after a new recording and otherwise once no change has come for 3 s, on an internal stack; ends when nothing is due |
-| `live_status` | 2 | `folloup` | Reads card detect every 2 s, mounting and checking a card that came, or dropping one that went; reads the battery and charging once a minute; redraws Home under the lock when either changed; lists the card when the lists are due, after a check of it when one was asked for, with no lock held, and swaps Follow-ups', Notes' and To-dos' lists and Vibe check's ideas in and redraws the one on top under the lock; Vibe check redrawn there reads a new idea on show's one `.txt` from the card, in one hold (FOLLOUP_UI_PORT §19, Whole words) |
+| `live_status` | 2 | `folloup` | Reads card detect every 2 s, mounting and checking a card that came, or dropping one that went; reads the battery and charging once a minute; redraws Home under the lock when either changed; lists the card when the lists are due, after a check of it when one was asked for, with no lock held, and swaps Follow-ups', Notes' and To-dos' lists and Vibe check's ideas in and redraws the one on top under the lock; Vibe check redrawn there reads a new idea on show's one `.txt` from the card, in one hold (FOLLOUP_APP §19, Whole words) |
 
 - **The refresh blocks LVGL's task.** The flush callback sends each frame on LVGL's own task, under the engine mutex
   and the bus lock, so no key read and no `lv_timer` runs while a refresh is on the glass. A long refresh is a long
@@ -190,6 +190,6 @@ work. The lock is `esp_lvgl_port`'s, a recursive mutex; the router takes no lock
    (`lv_timer_ready`).
 4. **`OnExit`**: stop timers and tasks first — a task must be off its blocking read or write — then let go of the part:
    unmount the card's device, `StopListening`, put back a tuning preset.
-5. Write what the screen starts and stops in its section of FOLLOUP_UI_PORT, and model it on `StartCap` and `StopCap`
+5. Write what the screen starts and stops in its section of FOLLOUP_APP, and model it on `StartCap` and `StopCap`
    in `components/folloup/record.cpp` (a timer) and Settings' Format SD, asked of `storage_service` (the card on the
    shared bus).

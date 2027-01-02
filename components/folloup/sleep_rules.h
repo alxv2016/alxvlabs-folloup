@@ -1,6 +1,6 @@
 // Auto-sleep's rules that need no board: whether the Sticky lies still, read from the accelerometer as the earlier
 // firmware's classifier read it, and the two stages a countdown leads to. Pure and constexpr, so tests/host checks them
-// on the computer with no board (FOLLOUP_UI_PORT §19, Auto-sleep).
+// on the computer with no board (FOLLOUP_APP §19, Auto-sleep).
 
 #pragma once
 

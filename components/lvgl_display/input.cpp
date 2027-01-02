@@ -70,12 +70,12 @@ ReadHook s_touch_hook = nullptr;
 std::atomic<void (*)()> s_tick{nullptr};  // called from the input task: any task may run it
 std::atomic<void (*)(Cue)> s_cue{nullptr};
 void (*s_key_seen)(uint32_t key) = nullptr;
-void (*s_hold_began)() = nullptr;  // OK's hold has begun, and has ended: the recording's (FOLLOUP_UI_PORT §14)
+void (*s_hold_began)() = nullptr;  // OK's hold has begun, and has ended: the recording's (FOLLOUP_APP §14)
 void (*s_hold_ended)() = nullptr;
-void (*s_chord)() = nullptr;       // OK pressed while UP is held: power-off's (FOLLOUP_UI_PORT §19)
+void (*s_chord)() = nullptr;       // OK pressed while UP is held: power-off's (FOLLOUP_APP §19)
 std::atomic<bool (*)()> s_double_live{nullptr};   // whether OK pressed twice means something now: asked on the input task and on LVGL's, so it must be safe from either
 std::atomic<void (*)()> s_double_pressed{nullptr};  // OK pressed twice: runs on LVGL's task
-std::atomic<bool (*)(Press)> s_gate{nullptr};  // SetPressGate: auto-sleep's (FOLLOUP_UI_PORT §19)
+std::atomic<bool (*)(Press)> s_gate{nullptr};  // SetPressGate: auto-sleep's (FOLLOUP_APP §19)
 void (*s_ok_key)(bool down) = nullptr;  // SetOkKeyHook: OK's key down and up, on LVGL's task
 
 // Whether OK pressed twice means something now: the lock's answer, asked on the input task at a press and on LVGL's at
@@ -257,7 +257,7 @@ void WatchTask(void *)
             if (!(down ? drop[i].Begins(held || swallowed) : drop[i].Ends())) {
                 if (swallowed) {
                     // The gate took the press — a wake, a press that ends a hands-free recording, or one while its save sheet closes itself
-                    // (FOLLOUP_UI_PORT §20) — and it still ticks.
+                    // (FOLLOUP_APP §20) — and it still ticks.
                     Tick();
                 }
                 was[i] = down;

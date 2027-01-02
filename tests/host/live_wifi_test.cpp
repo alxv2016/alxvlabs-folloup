@@ -1,7 +1,7 @@
-// Host test of the live Wi-Fi (components/folloup/live_wifi.cpp), slice 4, on the computer with no radio: wifi_service is
+// Host test of the live Wi-Fi (components/folloup/live_wifi.cpp), on the computer with no radio: wifi_service is
 // a stand-in the test sets and whose events it sends, as the service's handlers' task does; the display's lock, LVGL's
 // async call, the Wi-Fi screen and the model's Settings are stand-ins too, and nothing of LVGL is linked
-// (FOLLOUP_UI_PORT §19, Wi-Fi). It checks that a service that did not start leaves the radio off and nothing listed;
+// (FOLLOUP_APP §19, Wi-Fi). It checks that a service that did not start leaves the radio off and nothing listed;
 // that the scan's networks become the screen's list, the saved one kept in the tenth place, and the network
 // joined listed and marked in use; that the bar's glyph follows the access point, the radio and the join; that a typed
 // password is handed on and its copy wiped, the saved network joins with no password and an open one with none; that a
@@ -889,7 +889,7 @@ void TestAccessPointWord()
 // The setup page's server follows the access point as each of the service's events holds it, with the radio on: not
 // started while it is only asked, started once it is up, asked again by a later event when a start failed (its own
 // timer retries between), stopped when the toggle or the radio ends it, and asked with the display's lock never held,
-// even when the lock is refused (FOLLOUP_UI_PORT §19, The setup page's server).
+// even when the lock is refused (FOLLOUP_APP §19, The setup page's server).
 void TestSetupPage()
 {
     const auto access_point = [](bool asked, bool up) {

@@ -1,5 +1,5 @@
 // The summary service (summary_service.h): the earlier firmware's, ported with its names, prompts, budgets, card files
-// and messages kept (FOLLOUP_UI_PORT §19, slice 5 part 3). What changed from the old's, and why: a request runs on a
+// and messages kept (FOLLOUP_APP §19, Summarize). What changed from the old's, and why: a request runs on a
 // task of its own that ends with it, as transcription_service's does, so no worker's stack is held between requests,
 // and a task that cannot start is the old's queue failure; the handler is told with no lock held, so a handler may
 // read the snapshot; the old's two split loops and two grouping loops are one each; CountSources tells the screens how
@@ -41,7 +41,7 @@ constexpr size_t kSummaryRollupTokenBudget = 120000;
 constexpr int kMaxRollupDepth = 4;
 constexpr size_t kMinSplittableChars = 1024;
 // The old's 8192 bytes: one TLS session at a time, the card's listing and the answer's JSON. The room never used is
-// logged at each end (FOLLOUP_UI_PORT §19).
+// logged at each end (FOLLOUP_APP §19).
 constexpr uint32_t kWorkerStackBytes = 8192;
 constexpr UBaseType_t kWorkerPriority = 2;  // the old's kPriorityGemini: under LVGL's task and the input watcher
 
@@ -569,7 +569,7 @@ std::vector<archive::RecordingEntry> FilterWindowedEntries(const std::vector<arc
 
 // The transcribed recordings as sources, each one's words whole from the card, one file a hold of the bus. One whose
 // file does not read is counted as missing, and in `unread`: the index's snippet is a start of its words, never a
-// source (FOLLOUP_UI_PORT §19, Whole words). An audio-only one is counted as missing and skipped, read nowhere:
+// source (FOLLOUP_APP §19, Whole words). An audio-only one is counted as missing and skipped, read nowhere:
 // summarizing never transcribes, as the old's did not — one Gemini request a recording is slow, and one failure would
 // sink the run.
 std::vector<SourceEntry> CollectSourceEntries(const std::vector<archive::RecordingEntry> &entries,

@@ -1,12 +1,12 @@
 // Host test of the live model's rules (components/folloup/live_rules.h), on the computer with no board and no LVGL:
-// how the card's state and the archive's counts become Home's banner, badges and tracker (FOLLOUP_UI_PORT §19). No
+// how the card's state and the archive's counts become Home's banner, badges and tracker (FOLLOUP_APP §19). No
 // card is the No SD card banner and no badges; a read archive with no recordings invites the first capture; a count
 // above 0 is a badge and 0 shows none; the tracker counts the To-dos done of all; a mounted card whose archive was not
-// read shows no banner. Slice 2: every hour goes the 12-hour way and back,
+// read shows no banner. The clock: every hour goes the 12-hour way and back,
 // 12 AM just past midnight; Home's date line is "Sunday" and "Nov 29, 2026", no leading zero on the day. The lists: a
 // local date reads only as "YYYY-MM-DD"; days count across years and leap days; the day headers are Today, Yesterday,
 // "Thu 26 Nov" and "Wed 26 Nov 2025", every day with its year while the clock is not set; a length is "1 s" at least.
-// Settings' storage: the free space is "28.4 GB free" in 1024s, down to whole bytes. Slice 4: a signal's bars, a
+// Settings' storage: the free space is "28.4 GB free" in 1024s, down to whole bytes. Wi-Fi: a signal's bars, a
 // failed join's reason, the scan's rows as listed, and which service event is a join's outcome.
 // Build and run: bash tests/host/run.sh live_rules
 
@@ -130,7 +130,7 @@ void TestDateWords()
           "the last day the rollers reach, and a weekday out of range");
 }
 
-// --- The timeline's words (slice 1's lists) ---
+// --- The timeline's words (the lists) ---
 
 using folloup::live_rules::CivilDay;
 using folloup::live_rules::DaysFromCivil;
@@ -234,7 +234,7 @@ void TestFormatWait()
     static_assert(FormatWaitSeconds(30421 * kMib) == 25, "a constant expression");
 }
 
-// Slice 4: a signal's bars at the old portal's -50, -60 and -70 dBm, each step's edge on the stronger side.
+// A signal's bars at the old portal's -50, -60 and -70 dBm, each step's edge on the stronger side.
 void TestSignalBars()
 {
     using folloup::live_rules::SignalBars;
@@ -299,7 +299,7 @@ void TestJoinNews()
 }
 
 // The setup page's own join: its outcome at its own count; ended untold by a later join, the radio off, or a
-// disconnect that noted no failure; nothing from an event older than it or while it runs (FOLLOUP_UI_PORT §19, The
+// disconnect that noted no failure; nothing from an event older than it or while it runs (FOLLOUP_APP §19, The
 // setup page's cue).
 void TestPageJoinNews()
 {

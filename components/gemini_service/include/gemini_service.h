@@ -1,4 +1,4 @@
-// The Gemini service: the earlier firmware's gemini_service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5).
+// The Gemini service: the earlier firmware's gemini_service, ported with its names kept (FOLLOUP_APP §19, Gemini).
 // It keeps the person's Gemini API key in plain NVS, namespace `gemini`, key `api_key` (APP_ARCHITECTURE §8), and
 // checks it with Google once Wi-Fi joins: a GET of the model the requests use, the key in the `x-goog-api-key` header.
 // Gemini is ready while a key is stored and Google accepted it. The key never leaves the service but in that header:
@@ -130,7 +130,7 @@ struct TokenCountResult {
 // The old's GenerateText and CountTokens, blocking, on the caller's task: a generateContent or a countTokens of the
 // model with `prompt` as its one part, generateContent at temperature 0. The key goes in `x-goog-api-key` alone, as
 // Transcribe's does. Neither asks whether Gemini is ready, and neither logs the prompt or the answer's words. An empty
-// prompt counts as no tokens, and is refused by GenerateText (FOLLOUP_UI_PORT §19, slice 5 part 3).
+// prompt counts as no tokens, and is refused by GenerateText (FOLLOUP_APP §19, Summarize).
 TextResult GenerateText(const std::string &prompt);
 TokenCountResult CountTokens(const std::string &prompt);
 

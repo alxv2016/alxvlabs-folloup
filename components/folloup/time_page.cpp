@@ -37,7 +37,7 @@ const char *AmPm(bool pm)
 
 // The column is `edge`, 24 px, in from the glass's sides, 432 wide, as Settings' and Wi-Fi's are. From the top: the title `lg` under the status bar; the zone's name and field, `lg` under it; the
 // time row's rollers with their names; `lg`; the date row's; and Sync and Save anchored `xl` over the footer's tiles, `step-gap` apart, half the column each, as Wi-Fi's Scan and Connect are.
-// What is left between the date row and the buttons is the page's last gap (FOLLOUP_UI_PORT §17).
+// What is left between the date row and the buttons is the page's last gap (FOLLOUP_APP §17).
 constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kEdge);
 constexpr int32_t kColumnW = widgets::ColumnW(widgets::SideMargin::kEdge);
 constexpr int32_t kButtonW = (kColumnW - dt::kSpacingStepGap) / 2;
@@ -68,7 +68,7 @@ struct State {
     // `user_edited_`, which keeps a Sync's time off the rollers; the field is held by `zone_picked`.
     bool edited = false;
     // A roller kept a change since the last Save: only then does Save write the clock, and the rollers no longer
-    // follow the setup page (FOLLOUP_UI_PORT §17).
+    // follow the setup page (FOLLOUP_APP §17).
     bool time_edited = false;
     // A zone was chosen in the field since Save or Sync took one: only then do they write the zone, and the field no
     // longer follows a Sync's answer or the setup page.
@@ -91,7 +91,7 @@ bool SyncBusy(const TimeData &data)
 void LinkReason(const TimeData &data);
 
 // An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the sync still runs: the wait shows again and is Save's linked reason again, so a busy Save always has its reason on
-// screen (FOLLOUP_UI_PORT §17 and §10, as Vibe check's).
+// screen (FOLLOUP_APP §17 and §10, as Vibe check's).
 void OnToastGone()
 {
     if (s.p.root != nullptr && s.active && SyncBusy(Time())) {
@@ -141,7 +141,7 @@ TimeClock RollersClock()
             static_cast<int8_t>(widgets::RollerValue(s.p.hour)), static_cast<int8_t>(widgets::RollerValue(s.p.minute)), widgets::RollerSelected(s.p.meridiem) == 1};
 }
 
-// The Day roller stops at the chosen month's last day, leap years counted, and a day past it comes in to it (the person's ruling, FOLLOUP_UI_PORT §5).
+// The Day roller stops at the chosen month's last day, leap years counted, and a day past it comes in to it (the person's ruling, FOLLOUP_APP §5).
 void ClampDay()
 {
     widgets::SetRollerCount(s.p.day, time_rules::DaysInMonth(widgets::RollerValue(s.p.year), widgets::RollerValue(s.p.month)));
@@ -196,7 +196,7 @@ void OnRollerClosed()
 
 // The setup page set the zone or the clock: the zone's field follows unless the person picked a zone, and the six
 // rollers follow as one moment unless they hold the person's time — each part on its own, so Save writes nothing the
-// screen does not show (FOLLOUP_UI_PORT §17, What follows the setup page). An open roller is left as it is, and shows
+// screen does not show (FOLLOUP_APP §17, What follows the setup page). An open roller is left as it is, and shows
 // the page's time when it closes unchanged; the open sheet is left alone, and the field under it follows. No ring
 // moves and no toast shows.
 void FollowPage(const TimeData &data)
@@ -260,7 +260,7 @@ void TellSave(const TimeRequest &request)
 }
 
 // The sync's news once: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first time any screen is built or open after it, and a screen built again after that
-// shows nothing and sounds nothing (as Summary's, FOLLOUP_UI_PORT §9). The model keeps `told`, so it outlives the screen.
+// shows nothing and sounds nothing (as Summary's, FOLLOUP_APP §9). The model keeps `told`, so it outlives the screen.
 void TellSync(const TimeRequest &request)
 {
     const bool outcome = request.phase == TimePhase::kSucceeded || request.phase == TimePhase::kFailed;
@@ -303,7 +303,7 @@ void Tell(const TimeData &data)
 }
 
 // Save and Sync are both disabled while a sync runs, in the kit's disabled face, the wait toast their linked reason; the ring waits on the walk's roller before Sync (Year, or Day in Chinese) and goes back
-// when the sync ends, if the person has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §17). Their words stay "Save" and "Sync": the approved words have no busy label.
+// when the sync ends, if the person has not moved it, as Summarize's does (FOLLOUP_APP §9, §17). Their words stay "Save" and "Sync": the approved words have no busy label.
 // Sync is disabled too while no network is joined, the same face: Save keeps the rollers' time with no network, so it stays enabled. A ring on Sync when the network goes moves to Year and, as
 // for any button disabled for a cause, is not given back when the cause clears (DESIGN → Components → States → Busy; the person, 2026-12-25: "sync with no wifi saves nothing, should be disabled button").
 void ShowButtons(const TimeData &data)

@@ -1,4 +1,4 @@
-// Network details: the page the Wi-Fi list opens on the network in use (FOLLOUP_UI_PORT §16, network_details_mock2). The title "Network details"; five facts, each a name over its
+// Network details: the page the Wi-Fi list opens on the network in use (FOLLOUP_APP §16, network_details_mock2). The title "Network details"; five facts, each a name over its
 // value — Network (the name it opened with), Status, Signal, IP address and Subnet mask — which change in place and silently as the model does and are never focused; Back and
 // Forget at the Wi-Fi screen's Scan and Connect row; and the global footer. A dropped network keeps Network and Status and loses the other three, and Wi-Fi off reads "Wi-Fi is off".
 // Forget asks first in the kit's Dialog, opening on Cancel; a Forget the logic takes pops to the list, which tells it, and one it refuses stays here with the error toast.

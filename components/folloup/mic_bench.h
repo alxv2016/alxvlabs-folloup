@@ -1,5 +1,5 @@
-// The microphone's bench words, for a walk in which another machine plays speech at the board (FOLLOUP_UI_PORT §19,
-// slice 3): `mic record <ms>` captures into one PSRAM buffer, `mic dump` prints it back over the console, `mic` alone
+// The microphone's bench words, for a walk in which another machine plays speech at the board (FOLLOUP_APP §19, The
+// microphone): `mic record <ms>` captures into one PSRAM buffer, `mic dump` prints it back over the console, `mic` alone
 // prints the microphone service's status. Installed on the device only; the host builds it in
 // tests/host/folloup_lvgl_test.cpp over stand-ins for the microphone and the console's writes.
 

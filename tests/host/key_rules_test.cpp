@@ -5,10 +5,10 @@
 // nothing at its release — a hold begins a recording and its release ends it (`EndsAt`); and an OK pressed before the last OK's frame was drawn is dropped, the way
 // opening when a refresh ends after that OK, or 100 ms after it with none (DESIGN → Focus and input; DESIGN → Motion → Press;
 // INPUT §11.1). While input is held, a press begun meanwhile is dropped to its release, and one begun before
-// passes to its end (FOLLOUP_UI_PORT §19). OK pressed while UP is held is the power chord, and that OK presses nothing
-// (`UpOkChord`, FOLLOUP_UI_PORT §19). Two OKs within the earlier firmware's 180 ms are a double press, which locks and unlocks: a single press waits
+// passes to its end (FOLLOUP_APP §19). OK pressed while UP is held is the power chord, and that OK presses nothing
+// (`UpOkChord`, FOLLOUP_APP §19). Two OKs within the earlier firmware's 180 ms are a double press, which locks and unlocks: a single press waits
 // the window out where a double press means something, the second begins inside the window and is let go inside it, and a press held as long
-// as the window is no second (`OkDoublePress`, FOLLOUP_UI_PORT §19, slice 8).
+// as the window is no second (`OkDoublePress`, FOLLOUP_APP §19, The lock screen).
 // Build and run: bash tests/host/run.sh
 
 #include <cstdio>
@@ -109,7 +109,7 @@ void TestOkNeverRepeats()
     Check(!KeyRepeats(Key::kOk), "OK never does");
 
     // A held OK, read every 10 ms for 2 s, as LVGL's keypad read sees it: taken once, at 1 s, and its release presses nothing. A
-    // hold never goes back: it begins a recording, and its release ends it (FOLLOUP_UI_PORT §14).
+    // hold never goes back: it begins a recording, and its release ends it (FOLLOUP_APP §14).
     OkHold hold;
     int takes = 0;
     int64_t first = -1;
@@ -261,7 +261,7 @@ void TestUpOkChord()
     Check(!late.Take(Key::kUp, true, 150) && !late.Spent(100), "then UP: no chord, and that OK still presses");
 }
 
-// OK pressed twice (`OkDoublePress`, FOLLOUP_UI_PORT §19, slice 8): the earlier firmware's 180 ms window.
+// OK pressed twice (`OkDoublePress`, FOLLOUP_APP §19, The lock screen): the earlier firmware's 180 ms window.
 void TestOkDoublePress()
 {
     constexpr int64_t kMs = 1000;
@@ -387,7 +387,7 @@ void TestOkActsSince()
     Check(late.Expired(560 * kMs + kOkDoublePressUs) && late.acts_since_us == 500 * kMs, "and the second by its own");
 }
 
-// The watcher's tick for an OK (`OkPairTick`, FOLLOUP_UI_PORT §19): the second of a pair gives its tick to the lock sound, unless it turns out no pair.
+// The watcher's tick for an OK (`OkPairTick`, FOLLOUP_APP §19): the second of a pair gives its tick to the lock sound, unless it turns out no pair.
 void TestOkPairTick()
 {
     constexpr int64_t kMs = 1000;

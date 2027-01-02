@@ -96,8 +96,8 @@ void SendShot()
 // the screens a person would press to; each press waits out a full refresh before the next, so no OK lands in one. As on the
 // buttons, with no ring on the glass — a screen just opened, or after a touch — the first press only shows the ring
 // (DESIGN → Focus and input): `key down` there rings, and the next `key down` moves. `key chord` presses OK while UP is
-// held, once: power-off's chord (FOLLOUP_UI_PORT §19). `key double` presses OK twice, 80 ms apart, inside the 180 ms window: it locks, and unlocks
-// (slice 8); `key ok 2` is two presses 1.8 s apart, which are two single presses.
+// held, once: power-off's chord (FOLLOUP_APP §19). `key double` presses OK twice, 80 ms apart, inside the 180 ms window: it locks, and unlocks
+// (FOLLOUP_APP §19, The lock screen); `key ok 2` is two presses 1.8 s apart, which are two single presses.
 void PressKeys(const char *arg)
 {
     constexpr int kBetweenMs = 1800;  // over a full refresh on either board, 1.58 s at most (STICKY_EPAPER_WAVEFORMS §4)
@@ -109,12 +109,12 @@ void PressKeys(const char *arg)
     }
     using lvgl_display::Button;
     if (std::strcmp(which, "chord") == 0) {
-        lvgl_display::PressChord();  // UP held, OK pressed: power-off's chord (FOLLOUP_UI_PORT §19)
+        lvgl_display::PressChord();  // UP held, OK pressed: power-off's chord (FOLLOUP_APP §19)
         std::printf("key chord\n");
         return;
     }
     if (std::strcmp(which, "double") == 0) {
-        lvgl_display::PressOkTwice();  // OK pressed twice inside the window: the lock's, and the unlock's (FOLLOUP_UI_PORT §19, slice 8)
+        lvgl_display::PressOkTwice();  // OK pressed twice inside the window: the lock's, and the unlock's (FOLLOUP_APP §19, The lock screen)
         std::printf("key double\n");
         return;
     }

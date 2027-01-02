@@ -1,6 +1,6 @@
-// Host test of the lists the archive's listing becomes (components/folloup/live_lists.cpp), slice 1's lists, on the
+// Host test of the lists the archive's listing becomes (components/folloup/live_lists.cpp), on the
 // computer with no board: entries made here, as the archive lists them, become Follow-ups', Notes' and To-dos' days and
-// rows (FOLLOUP_UI_PORT §19). It checks which recordings each list holds, the newest day first and the undated last
+// rows (FOLLOUP_APP §19). It checks which recordings each list holds, the newest day first and the undated last
 // under "Date not set", the newest first in a day, the day headers, the 12-hour times and "--:--" for none, the lengths,
 // the kinds' words, the transcript or the audio glyph, the box and the pin, a box ticked and a row removed in place
 // with its day going when it was the last, and that a list read again unchanged compares the same. Then the Sticky:
@@ -272,7 +272,7 @@ void TestSticky()
               std::strcmp(data.items[0].date, "Today") == 0,
           "the list changed under it: the Sticky keeps its own copies");
 
-    followups.SetChecked("rec_y", true);  // Mark complete keeps `follow_up` set (FOLLOUP_UI_PORT §5)
+    followups.SetChecked("rec_y", true);  // Mark complete keeps `follow_up` set (FOLLOUP_APP §5)
     sticky.Build(followups.View());
     Check(sticky.View().count == 3 && std::strcmp(sticky.View().items[0].words, "Last year's") == 0,
           "built again: the removed and the completed are gone");
@@ -453,7 +453,7 @@ void TestIdeaDeckGrowsAndEnds()
     Check(view.count == 0 && !view.card, "no card: the empty page says so");
 }
 
-// The card's whole words as a reader gives them (FOLLOUP_UI_PORT §19, Whole words): each id's answer, nullptr where
+// The card's whole words as a reader gives them (FOLLOUP_APP §19, Whole words): each id's answer, nullptr where
 // the map holds none, and every read logged.
 std::vector<std::string> s_reads;
 std::vector<std::pair<std::string, const char *>> s_whole;

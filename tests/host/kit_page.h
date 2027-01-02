@@ -1,5 +1,5 @@
 // The UI kit page, a host fixture: every widget of DESIGN.md's kit, live, on one page, for the screen audit and the ui-designer
-// (FOLLOUP_UI_PORT §6). No firmware builds it; it left the device with the hardware test (FOLLOUP_UI_PORT §19, slice 7).
+// (FOLLOUP_APP §6). No firmware builds it; it left the device with the hardware test.
 #pragma once
 
 #include "esp_err.h"

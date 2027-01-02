@@ -1,13 +1,13 @@
 // Host test of the capture (components/recording_service/capture.cpp) and the recording session
-// (components/recording_session_service), slice 3 of the port, on the computer with no board: the microphone service,
+// (components/recording_session_service), on the computer with no board: the microphone service,
 // the card's busy flag and the archive's save are stand-ins the test sets, and the capture task runs inline, a read at
 // a time, until the test stops it. It checks the capture — Arm takes the microphone once and only when it is free,
 // Finish, Cancel and the cap let it go only when the recorder holds it, the first 200 ms after Arm are dropped, a
 // fresh start and the pre-roll's last second, the 10 s cap on the capture task — and the session: the press, long
 // press and release over it, the clip's check (too short under 500 ms, no speech with fewer than three windows of 240
 // samples peaking at 700), the tag saving to the archive or Discard throwing it away, the blocked reasons, a release
-// after the cap's clip has landed, and a release while only armed (FOLLOUP_UI_PORT §19; STICKY_HARDWARE_SPECS §4.2).
-// Slice 5's paths, over a stand-in transcription service: a save with Gemini ready starts the clip's transcription,
+// after the cap's clip has landed, and a release while only armed (FOLLOUP_APP §19; STICKY_HARDWARE_SPECS §4.2).
+// Transcribe's paths, over a stand-in transcription service: a save with Gemini ready starts the clip's transcription,
 // one with Gemini not ready or a refused start ends "saved without transcription"; BeginArchivedTranscription loads
 // the recording from the card and starts it, refuses while one runs, and fails when the audio does not load or the
 // service refuses; the transcription's end writes the transcript beside the recording, or keeps the recording without
@@ -73,7 +73,7 @@ bool s_save_ok = true;
 int s_saves = 0;
 archive::RecordingTag s_saved_tag = archive::RecordingTag::kNote;
 size_t s_saved_samples = 0;
-// Slice 5: a recording read back (`LoadClip`), and a transcript written beside one (`SaveTranscript`).
+// Transcribe: a recording read back (`LoadClip`), and a transcript written beside one (`SaveTranscript`).
 bool s_load_ok = true;
 std::string s_loaded_id;
 bool s_transcript_ok = true;
@@ -82,7 +82,7 @@ std::string s_transcript_id;
 std::string s_transcript_words;
 
 // Gemini and the transcription service: whether Gemini is ready, whether a start is taken, and what was handed over.
-bool s_gemini_ready = false;  // off until slice 5's tests, so slice 3's saves start no transcription
+bool s_gemini_ready = false;  // off until the transcription's tests, so the recording's saves start none
 bool s_begin_ok = true;
 bool s_in_flight = false;
 int s_begins = 0;
@@ -91,7 +91,7 @@ size_t s_begun_samples = 0;
 int Silence(size_t) { return 0; }
 int Ramp(size_t i) { return static_cast<int>(i % 30000); }
 int Loud(size_t i) { return (i % 2) == 0 ? 2000 : -2000; }  // every window peaks at 2000: speech to the check
-// The V1.0's quiet room: an offset near 1600 with a spread of about 50 (FOLLOUP_UI_PORT §19, The microphone's walk).
+// The V1.0's quiet room: an offset near 1600 with a spread of about 50 (FOLLOUP_APP §19, The microphone).
 int QuietRoom(size_t i) { return 1600 + static_cast<int>(i % 7) * 15 - 45; }
 int OffsetHum(size_t i) { return (i % 2) == 0 ? 2290 : 910; }        // 690 either side of 1600: just under the check
 int OffsetSpeech(size_t i) { return (i % 2) == 0 ? 3600 : -400; }    // 2000 either side of 1600: speech on the offset
@@ -508,7 +508,7 @@ void TestReleaseAfterCap()
 
 // The release inside the cap's window: the capture task has taken the clip and is letting the microphone go, and its
 // event has not landed. The release moves Recording to Saving and Finish is refused; the cap's event then moves Saving
-// on with the clip kept, which the live model waits for (FOLLOUP_UI_PORT §19, Record's hold and save).
+// on with the clip kept, which the live model waits for (FOLLOUP_APP §19, Record's hold and save).
 bool s_release_returned = false;
 session::Phase s_phase_after_release = session::Phase::kIdle;
 bool s_finish_refused = false;
@@ -537,7 +537,7 @@ void TestReleaseInsideCap()
     (void)session::HandlePowerPressUp(kNone);
 }
 
-// --- The transcription (slice 5) ------------------------------------------------------------------------------------
+// --- The transcription ----------------------------------------------------------------------------------------------
 
 // The transcription service's end, as its worker tells it: a transcript, or none with Google's error.
 void EndTranscription(const char *transcript, const char *error_code = "")

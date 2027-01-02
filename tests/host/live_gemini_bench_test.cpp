@@ -1,9 +1,9 @@
 // Host test of the bench build's Gemini words (components/folloup/live_gemini.cpp with CONFIG_FOLLOUP_BENCH_GEMINI_KEY
-// on, as sdkconfig.bench builds it), slice 5, on the computer: gemini_service is a stand-in that keeps the key it is
+// on, as sdkconfig.bench builds it), on the computer: gemini_service is a stand-in that keeps the key it is
 // handed and answers as the test sets it. It checks that `gemini key <key>` hands the service exactly the key and
 // answers only the outcome, saved, refused or not saved, then the console's stack room; that `gemini key` with nothing
 // after it hands an empty key; that `gemini forget` erases and says whether it did; that a word only starting with
-// "key" is unknown; and that no line the words log holds the key (FOLLOUP_UI_PORT §19, Gemini's key at the bench).
+// "key" is unknown; and that no line the words log holds the key (FOLLOUP_APP §19, Gemini's key at the bench).
 // host-sources: tests/host/stubs/bench/live_gemini.cpp
 // Build and run: bash tests/host/run.sh live_gemini_bench
 

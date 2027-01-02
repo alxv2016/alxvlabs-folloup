@@ -1,24 +1,24 @@
-// Host test of the live model (components/folloup/live_model.cpp), slice 1, on the computer with no board: the card,
+// Host test of the live model (components/folloup/live_model.cpp), on the computer with no board: the card,
 // the archive, the gauge, Home's drawing and the display's lock are stand-ins the test sets, and the live model's own
 // code — registered through app_hooks as on the device — maps them onto the HomeData and DeviceStatus that Home() and
-// Status() return (FOLLOUP_UI_PORT §19). It checks that the archive's counts reach Home() as badges, the tracker and
+// Status() return (FOLLOUP_APP §19). It checks that the archive's counts reach Home() as badges, the tracker and
 // the banners (no card, first capture, an archive not read), that an archive event redraws Home only once Home is built,
 // that the bolt shows while USB is plugged in, with a level read, and follows a plug within a poll, that the status
 // task polls the card each 2 s and reads the battery once a minute and at once on a USB plug, and that the `clock` console
-// word answers. Slice 2: the clock from the RTC as the bar's words and Home's date line, Time's rollers and its Save
-// through the clock, and the minute tick that sets every bar once and redraws Home at midnight; slice 4's setup page
+// word answers. The clock: from the RTC as the bar's words and Home's date line, Time's rollers and its Save
+// through the clock, and the minute tick that sets every bar once and redraws Home at midnight; the setup page
 // setting the clock or the zone, which the bars follow at once and Time by its page revision. LVGL's headers give the
 // status bar's types; nothing of LVGL is linked.
 // The lists: Follow-ups, Notes and To-dos read from the card at boot in one listing, their writes on the card and in
 // place — or, for a row only a listing builds, listed again — and the status task's listing again after the archive
 // changed, each list drawn only when it draws differently with its screen on top, and dropped when a write landed
 // meanwhile. The Sticky: Follow-ups' open rows as the card opens, with no listing of the card. Vibe check: the ideas
-// as a fourth list of the same listing, the counter, Refresh, Delete and Follow up on the card. Slice 3:
+// as a fourth list of the same listing, the counter, Refresh, Delete and Follow up on the card.
 // Record's steps through a stand-in recording session — the hold as the press and long press, the release's outcomes,
-// the save once the wait is on the glass, the lists listed again, and the refusals. Slice 5 part 3: the summaries
+// the save once the wait is on the glass, the lists listed again, and the refusals. Summarize: the summaries
 // through a stand-in summary service and the live summaries' own code — the card's summaries read at kReady, the
 // sources a listing counts, Summarize's request and its outcome landed once on LVGL's task, Google's limit and a
-// request never started, a recount after none to summarize, a card change and a format. Slice 6 part 1: Welcome's
+// request never started, a recount after none to summarize, a card change and a format. Welcome's
 // first-run flag read from NVS's app_state/onboarded at kBoardUp and kept there when Welcome leaves at the first run.
 // host-sources: components/folloup/live_model.cpp components/folloup/model.cpp components/folloup/live_lists.cpp
 // host-sources: components/folloup/live_summary.cpp components/folloup/unseen_card.cpp
@@ -704,7 +704,7 @@ void DrawFrame()
 }
 }  // namespace
 
-// Slice 4's Wi-Fi is its own file, live_wifi.cpp, walked on the board: the stand-in keeps what the live model hands it.
+// The live Wi-Fi is its own file, live_wifi.cpp, walked on the board: the stand-in keeps what the live model hands it.
 namespace {
 void (*s_wifi_bar)(widgets::WifiState) = nullptr;
 int s_wifi_starts = 0;
@@ -740,7 +740,7 @@ namespace web_portal {
 void SetWriteHandler(WriteHandler handler) { s_page_write_handler = handler; }
 }  // namespace web_portal
 
-// Slice 5's Gemini is its own file, live_gemini.cpp, with its own test: the stand-in keeps what the live model hands it.
+// The live Gemini is its own file, live_gemini.cpp, with its own test: the stand-in keeps what the live model hands it.
 namespace {
 void (*s_gemini_bar)(bool) = nullptr;
 bool (*s_gemini_news)() = nullptr;
@@ -854,7 +854,7 @@ bool KeyNewsChanged()
 }
 }  // namespace folloup::settings
 
-// --- Recording (slice 3): the capture and the session, as the live model reaches them -------------------------------
+// --- Recording: the capture and the session, as the live model reaches them -----------------------------------------
 // Their own code is tested in recording_session_test; these stand-ins answer as the test scripts them and note what
 // the live model asked.
 namespace {
@@ -874,7 +874,7 @@ bool s_tag_transcribes = false;  // a save with Gemini ready: the session starts
 int s_lands = 0;
 bool s_landed = false;
 bool s_recorder_has_clip = false;  // the recorder's own word: a clip held, as after the cap
-// Slice 5's transcription, as the live model reaches it: Gemini's link, the service's request in flight and its
+// The transcription, as the live model reaches it: Gemini's link, the service's request in flight and its
 // handler, the session's archived starts and the events it handled, Details on the glass, Record's landing.
 bool s_gemini_ready = false;
 bool s_gemini_network = false;
@@ -1005,7 +1005,7 @@ Snapshot GetSnapshot()
 bool RequestInFlight() { return s_ts_in_flight; }
 }  // namespace transcription_service
 
-// Slice 5 part 3's summary service, as the live model and the live summaries reach it: its own code is tested in
+// The summary service, as the live model and the live summaries reach it: its own code is tested in
 // summary_service_test. CountSources here counts the kind's transcribed recordings, with no window.
 namespace {
 int s_ss_inits = 0;
@@ -1283,7 +1283,7 @@ void TestCharging()
     Boot();
 }
 
-// Welcome's first-run flag (slice 6 part 1): read from app_state/onboarded at kBoardUp, set there when Welcome is
+// Welcome's first-run flag: read from app_state/onboarded at kBoardUp, set there when Welcome is
 // finished at the first run, untouched from Setup guide.
 void TestWelcomeFlag()
 {
@@ -1359,7 +1359,7 @@ void TestArchiveEvents()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
-// Slice 4: kReady starts Wi-Fi once, and the glyph it hands back is the bar's, drawn on every bar.
+// kReady starts Wi-Fi once, and the glyph it hands back is the bar's, drawn on every bar.
 void CheckWifiStarted()
 {
     Check(s_wifi_starts == 1 && s_wifi_bar != nullptr, "kReady starts Wi-Fi once, with the bar's hook");
@@ -1374,7 +1374,7 @@ void CheckWifiStarted()
     Check(app_hooks::RunConsoleWord("wifi") && s_wifi_words == 1, "`wifi` is a word, answered by live_wifi");
 }
 
-// Slice 5: kReady starts Gemini once, before Wi-Fi so its first join is heard, and the star it hands back is the bar's.
+// kReady starts Gemini once, before Wi-Fi so its first join is heard, and the star it hands back is the bar's.
 void CheckGeminiStarted()
 {
     Check(s_gemini_starts == 1 && s_gemini_bar != nullptr, "kReady starts Gemini once, with the bar's hook");
@@ -1823,7 +1823,7 @@ void TestConsoleClock()
     s_clock_valid = false;
 }
 
-// --- The lists (slice 1) ---
+// --- The lists ---
 
 // The row of recording `id` in `data`, or null.
 const folloup::FollowupItem *Row(const folloup::FollowupsData &data, const char *id)
@@ -1894,7 +1894,7 @@ void TestFollowupsWrites()
     using FW = folloup::FollowupWrite;
     CardWithFollowups();
     Boot();
-    // rec_a is a to-do: one done state, in both lists and on the card, its pin kept (FOLLOUP_UI_PORT §5).
+    // rec_a is a to-do: one done state, in both lists and on the card, its pin kept (FOLLOUP_APP §5).
     Check(folloup::SetFollowupCompleted("rec_a", true) == FW::kDone && s_completed.back() == "rec_a" &&
               archive::Done(s_listing[0].metadata) && s_listing[0].metadata.follow_up,
           "Mark complete marks the recording done and keeps it a follow-up");
@@ -2148,7 +2148,7 @@ void TestNotesAndTodosAtBoot()
 }
 
 // The live model's `page cue: …` log lines, heard while HearCues is on: the bench reads them to tell which sound
-// played (FOLLOUP_UI_PORT §19, The setup page's writes on the bench).
+// played (FOLLOUP_APP §19, The setup page's writes on the bench).
 std::vector<std::string> s_cue_lines;
 void HearCue(const char *tag, const char *line)
 {
@@ -2187,7 +2187,7 @@ void PageSetsTime(bool zone_moved)
 // The setup page's time write: nothing drawn on the server's task; on LVGL's pass every bar follows the clock, Time's
 // page follow is marked (page_revision) and Time is told, and no outcome of Save's or Sync's lands, even with a pressed
 // Sync running — its rollers move only on Sync's answer (clock_revision). A zone the page moved lists the card again
-// at the next poll, as Save's zone does, so the rows' times move with it (FOLLOUP_UI_PORT §19, The setup page's
+// at the next poll, as Save's zone does, so the rows' times move with it (FOLLOUP_APP §19, The setup page's
 // server: the time's writes).
 void PageTimeDuringSync(uint32_t clock_revision);
 void PageTimeUnchangedOrRefused(int ok0, int bad0);
@@ -2283,7 +2283,7 @@ void PageTimeDuringSync(uint32_t clock_revision)
 // Every other page write sounds its outcome on LVGL's pass: success once it happened, error when it failed. A join
 // that answered 202 sounds nothing yet: it is noted for live_wifi, under the lock, with the service's count, and its
 // outcome comes back through the page-join cue. Settings' key toast and the page's key cue never both sound: the key's
-// news is raised first (live_gemini::CatchUp), and the cue sounds only when no toast did (FOLLOUP_UI_PORT §19, The
+// news is raised first (live_gemini::CatchUp), and the cue sounds only when no toast did (FOLLOUP_APP §19, The
 // setup page's cue).
 void PageCueKey(int ok0, int bad0);
 
@@ -3007,7 +3007,7 @@ void TestFormatSdFails()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
-// --- Recording (slice 3) --------------------------------------------------------------------------------------------
+// --- Recording ------------------------------------------------------------------------------------------------------
 
 using folloup::RecordPhase;
 using folloup::RecordStart;
@@ -3239,7 +3239,7 @@ void TestRecordRaces()
     Check(s_locks == s_unlocks, "every lock is released");
 }
 
-// --- Transcription (slice 5) ----------------------------------------------------------------------------------------
+// --- Transcription --------------------------------------------------------------------------------------------------
 
 using folloup::FollowupBody;
 using folloup::TranscribeFailure;
@@ -3374,7 +3374,7 @@ void TestTranscribeDetails()
     s_active_screen = nullptr;
 }
 
-// The words a recording shows whole are the card's, read as it is shown (FOLLOUP_UI_PORT §19, Whole words): Details'
+// The words a recording shows whole are the card's, read as it is shown (FOLLOUP_APP §19, Whole words): Details'
 // Open and a transcript landing in it, the Sticky's follow-up, and Vibe check's idea on show, the list's words, which
 // stand for the index's, kept when the card cannot give them; an audio-only recording reads nothing.
 
@@ -3480,7 +3480,7 @@ void TestWholeWordsVibe()
 }
 
 // Details opened from Notes on a live note: its Transcribe is Notes' request, landed as Notes' with the list due to
-// draw it (FOLLOUP_UI_PORT §13); the next Open, from no list, is Details' own; and the Gemini star changing draws
+// draw it (FOLLOUP_APP §13); the next Open, from no list, is Details' own; and the Gemini star changing draws
 // Details on top again, so Transcribe follows it.
 void TestTranscribeDetailsFromNotes()
 {
@@ -3598,7 +3598,7 @@ void TestTranscribeStale()
     s_gemini_ready = s_gemini_network = false;
 }
 
-// --- Summaries (slice 5 part 3) --------------------------------------------------------------------------------------
+// --- Summaries -------------------------------------------------------------------------------------------------------
 
 using folloup::SummaryFailure;
 using folloup::SummaryKind;
@@ -3732,7 +3732,7 @@ void TestSummaryRequest()
 }
 
 // The leaving that Ok on "Shut down device?" runs (power_off has held every press already): on the poll the RTC cleared, the panel
-// asleep and the latch released on battery, or soft-off on USB; a card write is waited out, at most 10 s (FOLLOUP_UI_PORT §19).
+// asleep and the latch released on battery, or soft-off on USB; a card write is waited out, at most 10 s (FOLLOUP_APP §19).
 // The stand-ins return from both, so each run ends in the fall-through.
 void Leave()
 {

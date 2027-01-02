@@ -1,5 +1,5 @@
-// The Wi-Fi service, the earlier firmware's station side ported with its names and logic kept (FOLLOUP_UI_PORT §19,
-// slice 4). Public calls set what they ask for under a lock and queue it; one worker task does the radio's work in
+// The Wi-Fi service, the earlier firmware's station side ported with its names and logic kept (FOLLOUP_APP §19,
+// Wi-Fi). Public calls set what they ask for under a lock and queue it; one worker task does the radio's work in
 // order, and a second hands each change to the one event handler, so a handler never runs on the driver's task.
 //
 // What changes from the old: a join the person starts ends at its first failure, and only a saved network that drops
@@ -14,7 +14,7 @@
 // driver's mode live and leaves the station joined; the radio off ends it. Its config is loaded with the radio down
 // before it ever starts, so the driver never broadcasts its own open default (Byte 90's PreloadApConfig). While it is
 // up, a join moves the station alone and keeps the radio running, so the devices on it stay joined, and looks for a
-// network the last scan heard on that network's channel first (FOLLOUP_UI_PORT §19, The access point: a join beside
+// network the last scan heard on that network's channel first (FOLLOUP_APP §19, The access point: a join beside
 // it).
 
 #pragma once

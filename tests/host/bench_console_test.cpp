@@ -2,7 +2,7 @@
 // words a bench script types run through bench_console::RunLine, the one line the console task runs, against stand-ins
 // for what they call — lvgl_display's Lock and GlassFrame and its Press* (which record what was pressed), the buzzer and
 // the microphone (devices::), and the feature words (app_hooks, the real source). It checks `key up|down|ok|hold [n]` and
-// its count, `key chord`, `key double` (FOLLOUP_UI_PORT §19, slice 8), the usage line for a bad key word, `shot`'s
+// its count, `key chord`, `key double` (FOLLOUP_APP §19, The lock screen), the usage line for a bad key word, `shot`'s
 // framing and checksum, `sound`, `sound <name>` and `sound band`, `help` with a feature's word, an unknown word (named by
 // its first word alone, never the rest of the line: SECRETS §7), and the boot's two steps.
 // host-sources: components/bench_console/bench_console.cpp components/app_hooks/app_hooks.cpp

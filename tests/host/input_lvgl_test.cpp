@@ -1,6 +1,6 @@
 // input.cpp as the board runs it — the watcher's task, its queues and LVGL's two reads — with the pins, the panel, the
 // clock and the frame's end stood in: a press begun before DropStalePresses' change was on the glass reaches nothing,
-// however long it waited to be read (FOLLOUP_UI_PORT §19, Scan files; DESIGN → Focus and input).
+// however long it waited to be read (FOLLOUP_APP §19, Scan files; DESIGN → Focus and input).
 //
 // host-sources: components/lvgl_display/input.cpp
 

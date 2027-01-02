@@ -1,4 +1,4 @@
-// Host test of the Gemini service (components/gemini_service/gemini_service.cpp), slice 5 of the port, on the computer
+// Host test of the Gemini service (components/gemini_service/gemini_service.cpp), on the computer
 // with no board and no network: NVS, the HTTP client and the check's task are stand-ins the test sets, and the task is
 // held until the test runs it. It checks that a stored key is loaded at boot, in any form, and one with a space inside,
 // too long or missing counts as none (each boot in a child process, the service's state being one per process); that a
@@ -10,7 +10,7 @@
 // sent again at every Wi-Fi event, but is at a rejoin, while a check that got no answer is tried at a Wi-Fi event a
 // minute on and not before; that an answer for a key since changed is dropped; that a task that cannot start leaves no
 // check running and its key wiped; that forgetting erases NVS and memory, and NVS refusing keeps the key; and that
-// every change is told to the handler, Wi-Fi's included (FOLLOUP_UI_PORT §19, slice 5).
+// every change is told to the handler, Wi-Fi's included (FOLLOUP_APP §19, Gemini).
 // host-sources: components/gemini_service/gemini_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // host-sources: components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh gemini_service

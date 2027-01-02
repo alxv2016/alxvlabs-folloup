@@ -15,7 +15,7 @@ constexpr int Reached(int count)
 
 // The last mark told, for `count` that can move now: lowered only once an archive or a delete brought the count a
 // full step under it, so one recording deleted and one saved never tells the news again. The person's "After a full
-// 25 drop", 2026-12-30 (FOLLOUP_UI_PORT §5).
+// 25 drop", 2026-12-30 (FOLLOUP_APP §5).
 constexpr int Lowered(int count, int mark)
 {
     return count <= mark - kStep ? Reached(count) : mark;

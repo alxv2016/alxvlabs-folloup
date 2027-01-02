@@ -9,7 +9,7 @@
 #include "language/strings.h"
 
 // Details' working copy and its own request stand in PSRAM by EXT_RAM_BSS_ATTR, with
-// CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY (FOLLOUP_UI_PORT §4). They are 76 bytes, well under internal RAM's growth
+// CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY (FOLLOUP_APP §4). They are 76 bytes, well under internal RAM's growth
 // cap, so the cap is not why: it keeps those bytes for the radio, which is short of internal RAM (STICKY_HARDWARE_SPECS
 // §2). Neither is read from an interrupt or by a flash write. The host has no esp_attr.h; there they stay where the
 // compiler puts them.
@@ -32,7 +32,7 @@ constexpr FollowupsData kNoList = {false, nullptr, 0};
 constexpr StickyData kNoSticky = {nullptr, 0, false};
 constexpr TranscribeRequest kNoRequest = {TranscribePhase::kIdle, nullptr, TranscribeFailure::kGeneric, 0, false};
 
-// The hooks the live model installs (FOLLOUP_UI_PORT §19); nullptr until it does.
+// The hooks the live model installs (FOLLOUP_APP §19); nullptr until it does.
 const HomeData *s_live_home = nullptr;
 const DeviceStatus *s_live_status = nullptr;
 void (*s_live_word)() = nullptr;  // writes the words of both in the language shown, before either is read
@@ -104,7 +104,7 @@ SummaryData s_summary;  // the request is the model's; the rest is `read`'s at e
 
 // A list's outcome not yet shown, held when a newer request starts on that list, with its own copy of the recording's
 // id: the list tells it first, then the newer request's news (the person, 2026-12-29: "Keep it until shown";
-// FOLLOUP_UI_PORT §11). Held only while nobody has seen the list since it landed, so a few at most; past kMaxHeld the
+// FOLLOUP_APP §11). Held only while nobody has seen the list since it landed, so a few at most; past kMaxHeld the
 // oldest goes. A list, so a push or a pop moves no other held outcome and its id stays where its request points; an
 // empty one allocates nothing, where a deque takes internal RAM for its first block at boot.
 struct HeldOutcome {
@@ -260,7 +260,7 @@ void SetLiveWords(const LiveWords *live)
     s_live_words = live;
 }
 
-// The card's list, and the request a save or an Open started (FOLLOUP_UI_PORT §19, slice 5).
+// The card's list, and the request a save or an Open started (FOLLOUP_APP §19, Transcribe).
 const NotesData &Notes()
 {
     s_notes.list = s_live_notes != nullptr ? s_live_notes->read() : kNoList;
@@ -432,8 +432,8 @@ IdeaWrite FollowUpIdea(const char *recording_id)
     return s_live_ideas != nullptr ? s_live_ideas->follow_up(recording_id) : IdeaWrite::kFailed;
 }
 
-// The old's guard on the live deck, then the session's start; its rows say "Transcribing…" (FOLLOUP_UI_PORT §19, slice
-// 5). The id is kept first: the start changes the lists, whose strings a caller may pass.
+// The old's guard on the live deck, then the session's start; its rows say "Transcribing…" (FOLLOUP_APP §19,
+// Transcribe). The id is kept first: the start changes the lists, whose strings a caller may pass.
 bool StartTranscribe(const char *recording_id)
 {
     if (recording_id == nullptr || s_live_ideas == nullptr || s_live_transcribe == nullptr || TranscriptionRunning()) {
@@ -547,7 +547,7 @@ LiveOwner OwnerOf(const TranscribeRequest *req)
 
 // The live list's recording copied whole, so Details keeps its words while the list is read again under it. The undated
 // group and a row with no time become Details' own: no date titles it "Details", no time reads "Time not set"
-// (FOLLOUP_UI_PORT §13). On LVGL's task, with the display's lock held.
+// (FOLLOUP_APP §13). On LVGL's task, with the display's lock held.
 struct LiveCopy {
     FollowupItem item{};
     std::string id, time, duration, words, day;
@@ -668,10 +668,10 @@ bool OpenDetails(const char *recording_id)
     }
     const bool transcript = found->body == FollowupBody::kTranscript;
     // A row's pin is the card's `follow_up` in every list, taken as it stands, as the old's Details drew its pin
-    // (FOLLOUP_UI_PORT §19): a follow-up the old completed, `follow_up` cleared, stands in Follow-ups with no pin.
+    // (FOLLOUP_APP §19): a follow-up the old completed, `follow_up` cleared, stands in Follow-ups with no pin.
     const bool pinned = found->pinned;
     found = CopyLive(*found, day);
-    // Details shows the words whole: the card's, the list's when the card cannot give them (FOLLOUP_UI_PORT §19).
+    // Details shows the words whole: the card's, the list's when the card cannot give them (FOLLOUP_APP §19).
     if (const char *whole = transcript ? ReadWhole(found->recording_id) : nullptr; whole != nullptr) {
         s_live_copy.words = whole;
         s_live_copy.item.words = s_live_copy.words.c_str();
@@ -682,7 +682,7 @@ bool OpenDetails(const char *recording_id)
     }
     // The request is the list's it was opened from, Details' own with none; one that runs for it already is followed,
     // whoever holds it — a save's, Vibe check's, or a list's when opened from elsewhere — so its wait shows here and
-    // Transcribe waits (FOLLOUP_UI_PORT §13).
+    // Transcribe waits (FOLLOUP_APP §13).
     s_details_owner = from == DetailsFrom::kNotes ? kLiveNotes : from == DetailsFrom::kTodos ? kLiveTodos : kLiveDetails;
     if (const TranscribeRequest *running = RunningRequest(); running != nullptr && std::strcmp(running->recording_id, found->recording_id) == 0) {
         s_details_owner = OwnerOf(running);
@@ -694,7 +694,7 @@ bool OpenDetails(const char *recording_id)
 }
 
 // The session's start, on the request of the list the recording was opened from, or Details' own; the live rows say
-// "Transcribing…" (FOLLOUP_UI_PORT §19, slice 5).
+// "Transcribing…" (FOLLOUP_APP §19, Transcribe).
 bool StartDetailsTranscription()
 {
     (void)Details();
@@ -757,7 +757,7 @@ RecordData s_record = {RecordPhase::kIdle, false, false, RecordTag::kNote, 1};
 const char *s_last_saved = nullptr;
 RecordTag s_last_tag = RecordTag::kNote;
 
-// A to-do goes to To-dos' list; a note and an idea to Notes', which lists both kinds (FOLLOUP_UI_PORT §14).
+// A to-do goes to To-dos' list; a note and an idea to Notes', which lists both kinds (FOLLOUP_APP §14).
 bool IsTodo(RecordTag tag) { return tag == RecordTag::kTask; }
 
 TranscribeRequest &ListRequest(RecordTag tag)
@@ -1344,7 +1344,7 @@ bool LandNetworkTime(bool succeeded, bool asked)
         s_time.sync = {succeeded ? TimePhase::kSucceeded : TimePhase::kFailed, s_time.sync.generation + 1, false};
         changed = true;
     }
-    // Time's rollers move only on entering the page and on a Sync the person pressed (FOLLOUP_UI_PORT §17): a network
+    // Time's rollers move only on entering the page and on a Sync the person pressed (FOLLOUP_APP §17): a network
     // time that lands unasked, as at a Wi-Fi join, sets the clock and leaves them where they stand.
     if (succeeded && pressed) {
         ++s_time_revision;
@@ -1367,7 +1367,7 @@ void MarkTimeSyncTold()
     s_time.sync.told = true;
 }
 
-// --- Welcome (FOLLOUP_UI_PORT §18) ------------------------------------------------------------------------------------
+// --- Welcome (FOLLOUP_APP §18) ------------------------------------------------------------------------------------
 
 namespace {
 

@@ -1,5 +1,5 @@
 // The steps Summary's Summarize and Vibe check's Transcribe share: a button that a request in flight, or a cause, disables, and where the focus waits meanwhile
-// (FOLLOUP_UI_PORT §9, §10). One copy, so the two screens cannot drift.
+// (FOLLOUP_APP §9, §10). One copy, so the two screens cannot drift.
 
 #pragma once
 

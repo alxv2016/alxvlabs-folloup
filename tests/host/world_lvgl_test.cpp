@@ -1,7 +1,7 @@
 // Host test of the stand-ins every screen test draws from (tests/host/stand_ins/world.h): the live model boots over
 // them with every FolloUp screen linked, and what the world holds reaches the accessors the screens read — Home's
 // badges, tracker and banners from the card's recordings, the bar from the clock and the gauge, Follow-ups' days from
-// the listing, a write landing on the card, the card taken out (FOLLOUP_UI_PORT §6, step 3b).
+// the listing, a write landing on the card, the card taken out (FOLLOUP_APP §6).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh world_lvgl
 

@@ -1,4 +1,4 @@
-// Welcome: the earlier firmware's onboarding carousel on the kit, over the model (FOLLOUP_UI_PORT §5, §18). Six cards, each a title, words and an illustration, and on the first the Language field
+// Welcome: the earlier firmware's onboarding carousel on the kit, over the model (FOLLOUP_APP §5, §18). Six cards, each a title, words and an illustration, and on the first the Language field
 // under the words (APP_ARCHITECTURE §13); the counter, the dots and Skip; Back, and Next reading Done on the last card. Shown over Home at the first run until it was finished or skipped, and from Settings' Setup guide. It is the one screen that teaches
 // the keys, and it has no global footer.
 
@@ -17,7 +17,7 @@ namespace folloup::welcome {
 // The route's factory (`welcome`): the screen, built when it is pushed.
 std::unique_ptr<router::Screen> Make();
 
-// Pushes Welcome over Home while the first-run flag is unset (FOLLOUP_UI_PORT §18). Does nothing once it is set. The caller holds the LVGL lock.
+// Pushes Welcome over Home while the first-run flag is unset (FOLLOUP_APP §18). Does nothing once it is set. The caller holds the LVGL lock.
 void OpenAtFirstRun();
 
 // Home's entered step: at Home's first entry only, which the shell makes inside `router::SetRoot`, before the first refresh, it calls `OpenAtFirstRun`, so the first frame the glass draws

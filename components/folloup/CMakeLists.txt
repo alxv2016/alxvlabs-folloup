@@ -1,8 +1,8 @@
-# folloup is FolloUp's own screens: Home, Follow-ups and the Sticky overlay and, as each is ported, the screens a row or the footer opens, built from the kit's
-# widgets and DESIGN.md's tokens, over the model (model.cpp) the original firmware's ported logic feeds (FOLLOUP_UI_PORT §3). It is a
+# folloup is FolloUp's own screens: Home, Follow-ups, the Sticky overlay and the screens a row or the footer opens, built from the kit's
+# widgets and DESIGN.md's tokens, over the model (model.cpp) the original firmware's ported logic feeds (FOLLOUP_APP §3). It is a
 # feature: it meets the shell only through app_hooks (APP_ARCHITECTURE §2), and its screens share the footer's table and the model inside
 # this one component, never across features. The live model (live_model.cpp) puts the ported logic's data behind the model's accessors
-# through its `SetLive...` tables, from the shared services it requires (FOLLOUP_UI_PORT §19).
+# through its `SetLive...` tables, from the shared services it requires (FOLLOUP_APP §19).
 idf_component_register(SRCS "folloup.cpp"
                             "live_model.cpp"
                             "live_lists.cpp"

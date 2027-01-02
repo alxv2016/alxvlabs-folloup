@@ -437,7 +437,7 @@ void TestRing()
 }  // namespace
 
 // CarouselOptions: the card the carousel opens on is clamped and its dots are right from the first frame, the gap and the two roles are the screen's, and an index outside the cards has no
-// picture (Welcome uses all of it, FOLLOUP_UI_PORT §18).
+// picture (Welcome uses all of it, FOLLOUP_APP §18).
 void TestOptions()
 {
     NewScreen();

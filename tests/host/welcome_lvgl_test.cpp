@@ -2,8 +2,8 @@
 // the six cards drawn as the glass draws them, partial and full, to build/host/welcome/*.pgm for the gate-2 sheet beside the approved mock, and what must hold of them: the card and every box in it
 // as the 26 px scale leaves them, each card's words fitting above its illustration with no ink touched, each illustration's labels inside the card and clear of the art's ink, card 4's two-line
 // label, the walk and where it opens, the first press showing the focus only, Next, Back, Done and Skip, the first run's path to Home and Settings' path back to Settings, the first-run flag, the
-// hold recording over Welcome without leaving, the accessible names and the one footer Welcome has (FOLLOUP_UI_PORT §18).
-// Every state is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_UI_PORT §6, step 3b): the first run is NVS's app_state/onboarded not
+// hold recording over Welcome without leaving, the accessible names and the one footer Welcome has (FOLLOUP_APP §18).
+// Every state is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h, FOLLOUP_APP §6): the first run is NVS's app_state/onboarded not
 // kept, read at the boot's kBoardUp; Welcome always opens on card 1 and reaches the others by Next, as a person turns them; the bar is the clock, the gauge, Wi-Fi joined and Gemini's star.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh welcome_lvgl
@@ -527,7 +527,7 @@ const CardWords kExpected[kCards] = {
 const std::vector<std::string> kLabels[kCards] = {
     {}, {"Hold OK:\nrecord", "Press OK\ntwice to\nlock"}, {"OK: press", "Hold OK:\nrecord", "UP: move up", "DOWN:\nmove down"}, {"On: hold\nOK", "Off: hold\nOK + UP"}, {"Transcribe", "Sum up\nyour day"}, {},
 };
-// The gap each card's labels stand apart, box to box, where the person ruled one exactly (card 3: `md`, 2026-12-07); 0 where only `sm` at least is asked (FOLLOUP_UI_PORT §18).
+// The gap each card's labels stand apart, box to box, where the person ruled one exactly (card 3: `md`, 2026-12-07); 0 where only `sm` at least is asked (FOLLOUP_APP §18).
 constexpr int kLabelGapExact[kCards] = {0, 0, dt::kSpacingMd, 0, 0, 0};
 // The words' lines and the box's last row on the 26 px scale: `caption`'s 32 px a line, a last line 26 high (the golden of the build). The
 // bottoms were 241, 305, 305, 241, 241 and 309 before "p" and "q" went a cell deeper: `label`'s font box is 3 px taller and `caption`'s last line 2.
@@ -622,7 +622,7 @@ bool Overlaps(const Box &b, const std::pair<int, int> &rows, int least)
 }
 
 // Where the labels stand against the picture's own marks, measured from the drawn picture: card 2's arrow runs through the middle of its label's block; card 3's labels each stand beside their
-// button, "OK: press" above OK's; card 4's two arrows stand 53 px apart, so "On" is centred on its arrow, "Off" stands 8 px under it with its arrow at its first line (FOLLOUP_UI_PORT §5, §18).
+// button, "OK: press" above OK's; card 4's two arrows stand 53 px apart, so "On" is centred on its arrow, "Off" stands 8 px under it with its arrow at its first line (FOLLOUP_APP §5, §18).
 void TestLabelPlaces()
 {
     const Box room = {44, 80, 435, 619 + 5};  // card 3's picture stands 5 lower (kArtDrop)
@@ -682,7 +682,7 @@ void TestLabels()
             Check(b.x1 >= h.x1 && b.x2 <= h.x2 && b.y1 >= h.y1 && b.y2 <= h.y2, who + "label " + N(static_cast<int>(i + 1)) + " stands inside the card's room (" + N(b.x1) + "," + N(b.y1) + " to " + N(b.x2) + "," + N(b.y2) + ")");
             Check(b.y1 > Coords(WordsOf()).y2, who + "label " + N(static_cast<int>(i + 1)) + " stands under the words");
         }
-        // Labels stand `sm` apart at least, box to box, or exactly `kLabelGapExact` where the person ruled one (FOLLOUP_UI_PORT §18).
+        // Labels stand `sm` apart at least, box to box, or exactly `kLabelGapExact` where the person ruled one (FOLLOUP_APP §18).
         for (size_t i = 0; i + 1 < boxes.size(); ++i) {
             const int gap = boxes[i + 1].y1 - boxes[i].y2 - 1;
             const std::string between = who + "labels " + N(static_cast<int>(i + 1)) + " and " + N(static_cast<int>(i + 2));
@@ -1089,7 +1089,7 @@ void CheckRingUnderToast(lv_obj_t *button, const std::string &who, lv_obj_t *toa
 }
 
 // One hold of OK while `button` holds the focus, as the board takes it: the key watcher takes a hold of a second before LVGL sees a press, so the button is never clicked, and hands Record's two
-// handlers the start and the end. The host drives those handlers, not the watcher's timing (`input.cpp` is the glass's, FOLLOUP_UI_PORT §7). The hold records, the sheet opens over Welcome and
+// handlers the start and the end. The host drives those handlers, not the watcher's timing (`input.cpp` is the glass's, FOLLOUP_APP §7). The hold records, the sheet opens over Welcome and
 // Discard closes it; the card, the stack and the first-run flag stay as they were, so the hold neither turns nor leaves.
 void HoldOn(lv_obj_t *button, const std::string &who, const std::string &frame)
 {

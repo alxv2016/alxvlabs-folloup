@@ -1,7 +1,7 @@
 // LVGL's allocator (CONFIG_LV_USE_CUSTOM_MALLOC): every object, style, label text and decoded image in PSRAM first,
 // internal RAM only when PSRAM is out. With the C library's malloc, LVGL's blocks under 16 KB took internal RAM first
 // (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL), so a screen as full as Wi-Fi's with its keyboard left 167 bytes of it, and the
-// radio's own timer could not be made when a join woke it: ESP_ERR_NO_MEM, and an abort (FOLLOUP_UI_PORT §19, slice 4).
+// radio's own timer could not be made when a join woke it: ESP_ERR_NO_MEM, and an abort (FOLLOUP_APP §19, Wi-Fi's memory).
 // Internal RAM is kept for what must be there — task stacks, DMA, the drivers' timers. The frame buffers are not
 // LVGL's to allocate: display.cpp places them with their own caps.
 

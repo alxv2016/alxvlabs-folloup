@@ -1,4 +1,4 @@
-// The steps Follow-ups, Notes and To-dos share, each a day-by-day timeline of recordings with an empty page in its place and a Delete that asks first (FOLLOUP_UI_PORT §8, §11, §12):
+// The steps Follow-ups, Notes and To-dos share, each a day-by-day timeline of recordings with an empty page in its place and a Delete that asks first (FOLLOUP_APP §8, §11, §12):
 // the window and the empty page under the title, the model's days into the timeline, where a recording stands across every day, and the dialog. Notes and To-dos
 // share more — the screen's parts, its build and its apply, the actions sheet and a write's answer as news (RecordingsPage, below). One copy, so the screens cannot
 // drift; what differs — the box, the pin, the words, the actions — is passed in.
@@ -21,7 +21,7 @@ struct TimelinePage {
     lv_obj_t *empty = nullptr;
 };
 
-// The timeline's window stands `lg` under the title, in the port's side margin, with the empty page in the same place; `open` is OK or a tap on a recording. `no_checkbox`:
+// The timeline's window stands `lg` under the title, in the screens' side margin, with the empty page in the same place; `open` is OK or a tap on a recording. `no_checkbox`:
 // Notes' rows have no box. The empty page is `glyph` over `empty_words`.
 TimelinePage MakeTimelinePage(lv_obj_t *root, bool no_checkbox, widgets::TimelineOpen open, widgets::Glyph glyph, const char *empty_words);
 // Shows `data` in the page — its days into the timeline, landing on recording `focus` across every day (-1: the first) — or, with no recording or no card, the empty
@@ -37,7 +37,7 @@ int TotalRows(const FollowupsData &data);
 void RowIds(const FollowupsData &data, std::vector<std::string> &out);
 // Where the recording `id` stands across every day of `data`, or -1.
 int RowOf(const FollowupsData &data, const std::string &id);
-// The row a list shown again focuses (FOLLOUP_UI_PORT §19): the recording the focused row showed (`row_ids`, as last
+// The row a list shown again focuses (FOLLOUP_APP §19): the recording the focused row showed (`row_ids`, as last
 // applied), wherever `data` now puts it; the row in its place, or the last row, when it went; -1 on no row.
 int KeptFocus(const widgets::Timeline &timeline, const std::vector<std::string> &row_ids, const FollowupsData &data);
 // Whether `root` is the screen on the glass with no overlay over it: a list changed under it is drawn only then, so a
@@ -46,7 +46,7 @@ bool OnTop(lv_obj_t *root);
 // The Delete dialog, opening on Cancel: `title` and "The recording goes for good."; `done` runs under the lock with whether Delete was chosen.
 void OpenDeleteDialog(const char *title, void (*done)(bool accepted, void *user), void *user = nullptr);
 
-// --- Notes' and To-dos' screens (FOLLOUP_UI_PORT §11, §12) ---------------------------------------------------------------------------------
+// --- Notes' and To-dos' screens (FOLLOUP_APP §11, §12) ---------------------------------------------------------------------------------
 //
 // What the two screens keep, each its own: the status bar, the title, the timeline or the empty page, the footer, and the recording whose actions are open.
 struct RecordingsPage {
@@ -94,7 +94,7 @@ void CreateRecordingsPage(RecordingsPage &page, lv_obj_t *root, const char *titl
 void FocusFirstRow(const widgets::Timeline &timeline);
 // The router entered the screen. False for the first entry, after the build. True for a return from the screen that covered it (Details, popped): the screen's toast callback is armed
 // again, the one that screen set having been cleared with it, and its `generation` forgotten, so the wait of a transcription that still runs shows again and an outcome nobody has told
-// is told; the caller applies the model's list next, `focus` -1 (FOLLOUP_UI_PORT §5, §11).
+// is told; the caller applies the model's list next, `focus` -1 (FOLLOUP_APP §5, §11).
 bool ReturnedTo(RecordingsPage &page);
 // Shows `list` on the page: the status bar, the recording `focus` across every day (-1: where the focus is now, so a transcript that arrives changes its row in place and
 // moves nothing), the mic, which says what is true — with no card recording cannot happen — and, once for each `generation` of `transcribe`, its news (TellTranscription;
@@ -105,13 +105,13 @@ void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const 
 // while a newer request started, or the newer one landed under the first's toast — is told once the press is over and
 // only with the list on top, no toast that leaves by itself standing and no save's wait; a list left or covered tells it
 // when it is next shown.
-// Otherwise the wait of a transcription that still runs shows again (FOLLOUP_UI_PORT §11).
+// Otherwise the wait of a transcription that still runs shows again (FOLLOUP_APP §11).
 void TellAfterToast(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)());
 // An overlay over the list has closed, its rows drawn again with `hold_news` set: a sheet's pick acts after its close,
 // so an outcome not yet told waits for it as after a toast, and is never covered by the pick's toast or screen.
 void TellAfterOverlay(RecordingsPage &page, const TranscribeRequest &(*news)(), void (*mark_told)());
 // The list on top shows a transcription's outcome that has yet to leave: newer news waits for TellAfterToast, so it never
-// cuts that toast short (FOLLOUP_UI_PORT §11).
+// cuts that toast short (FOLLOUP_APP §11).
 bool OutcomeStands(const RecordingsPage &page);
 // `words` as a toast of `kind` on the screen, over the footer.
 void PageNews(const RecordingsPage &page, widgets::ToastKind kind, const char *words);
@@ -121,7 +121,7 @@ const FollowupItem *BeginActing(RecordingsPage &page, const FollowupsData &data,
 std::string SheetTitle(const char *day, const char *time);
 // The actions sheet, titled so, with the four `options`; `picked` is told the index.
 void OpenRecordingActions(const FollowupsData &data, int day, const FollowupItem &item, const char *const *options, void (*picked)(int index, void *user));
-// Open: the recording's details, the route `details` with its id, the model told first which list it is `from`, so a transcription Details starts is that list's (FOLLOUP_UI_PORT §13).
+// Open: the recording's details, the route `details` with its id, the model told first which list it is `from`, so a transcription Details starts is that list's (FOLLOUP_APP §13).
 // A build that registered no such route, a host test of one list alone, ticks and opens nothing.
 void OpenActingDetails(const RecordingsPage &page, DetailsFrom from);
 // The acting recording in `data`. Gone from the list, it answers as a refusal for no reason the logic knows, in the picked option's `failed` words, and returns nullptr, so

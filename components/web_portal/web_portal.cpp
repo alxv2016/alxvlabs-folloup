@@ -1,4 +1,4 @@
-// The setup page's start and stop (APP_ARCHITECTURE §10; FOLLOUP_UI_PORT §19, The setup page's server). Byte 90's
+// The setup page's start and stop (APP_ARCHITECTURE §10; FOLLOUP_APP §19, The setup page's server). Byte 90's
 // web_portal.cpp ran a watcher task that polled the access point every 500 ms; FolloUp's Wi-Fi service tells each
 // change by an event, so the folloup feature calls Start and Stop from that event's task. An idle access point tells no
 // event, so a half that failed to start is tried again by one periodic timer, armed only while the page is wanted and
@@ -19,7 +19,7 @@ namespace web_portal {
 namespace {
 
 constexpr const char *kTag = "web_portal";
-constexpr uint64_t kRetryPeriodUs = 2'000'000;  // FOLLOUP_UI_PORT §19, The setup page's server
+constexpr uint64_t kRetryPeriodUs = 2'000'000;  // FOLLOUP_APP §19, The setup page's server
 
 // Start and Stop run on the Wi-Fi service's handler task, the retry on esp_timer's task: one mutex holds what they
 // share. Nothing under it waits on either task — the halves' starts and stops wait only on the portal's own tasks.

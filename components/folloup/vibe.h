@@ -1,6 +1,6 @@
 // Vibe check: the ideas still to be checked, one at a time on the Sticky's card — the day over a counter, the record line, the idea's words as a text view
 // that pages, and in its foot Delete, Refresh, Follow up and, for an audio-only idea, Transcribe — over the status bar, a title and the global footer; the
-// earlier firmware's Vibe check page on the kit, over the model (FOLLOUP_UI_PORT §3, §10). Its news — a deleted, followed-up or transcribed idea, and
+// earlier firmware's Vibe check page on the kit, over the model (FOLLOUP_APP §3, §10). Its news — a deleted, followed-up or transcribed idea, and
 // what went wrong — comes as the kit's Toast over the card's foot.
 
 #pragma once
@@ -24,8 +24,8 @@ std::unique_ptr<router::Screen> Make();
 // whenever the screen is built while it lasts. Does nothing when the screen is not up.
 void Apply(const IdeasData &data, const widgets::DeviceStatus &status);
 
-// The model's deck changed under the screen (FOLLOUP_UI_PORT §19, Vibe check's deck), another owner's request
-// started or ended (FOLLOUP_UI_PORT §10), or Wi-Fi or Gemini came or went: shown at once when the screen is on top with no overlay over it, and
+// The model's deck changed under the screen (FOLLOUP_APP §19, Vibe check's deck), another owner's request
+// started or ended (FOLLOUP_APP §10), or Wi-Fi or Gemini came or went: shown at once when the screen is on top with no overlay over it, and
 // otherwise at ShowIfStale once the overlay has closed (APP_ARCHITECTURE §7).
 // Under the display's lock; each returns whether it drew.
 bool DeckChanged();

@@ -1,4 +1,4 @@
-// Record: holding OK records over any screen, and its release saves (FOLLOUP_UI_PORT §14). It is an overlay with no route and no object of its own but the
+// Record: holding OK records over any screen, and its release saves (FOLLOUP_APP §14). It is an overlay with no route and no object of its own but the
 // footer's mic tile, the "Save recording as" sheet and the kit's Toast, all over the screen on top. The earlier firmware's `recording_session_service` and its
 // `HandlePowerPressUp` are the logic, ported behind the model's `Record()` (model.h, LiveRecord).
 //
@@ -25,7 +25,7 @@ void OnHoldEnded();
 void Begin();
 void End();
 
-// A hands-free recording (FOLLOUP_UI_PORT §20): "Hey Sticky" was heard, so a recording begins as a hold's does, and ends after a pause once speech was
+// A hands-free recording (FOLLOUP_APP §20): "Hey Sticky" was heard, so a recording begins as a hold's does, and ends after a pause once speech was
 // heard (record_rules::Pause), after the lead-in with no speech, on any press or touch, or at the cap; a press that ends one at once throws the clip away,
 // told "Recording discarded". Its save sheet saves the clip as a Note by itself `motion.save-dwell` after the sheet's frame has ended on the glass, or
 // after the last press or touch (DESIGN → Exceptions → The hands-free save sheet saves as Note); a held recording's sheet waits. Under the lock.
@@ -38,11 +38,11 @@ bool HandsFree();
 // From the press gate, as a press or a touch begins (a touch's move is none) — on the input task, or the console's for a bench `key` word: while a hands-free recording's save sheet waits,
 // the press starts its `motion.save-dwell` again and goes on to do its own job; true while that sheet closes itself, from the end of the 5 s until
 // the closed sheet's frame has ended on the glass — its refresh-ready come and, under a V1.0's scan preset, its scans done (lvgl_display::RefreshBusy)
-// — and the press is then swallowed whole, so it never reaches the screen under the sheet (FOLLOUP_UI_PORT §20). Safe from any task.
+// — and the press is then swallowed whole, so it never reaches the screen under the sheet (FOLLOUP_APP §20). Safe from any task.
 bool SheetPress();
 
 // News told on the screen on top, where that screen's news stands: what the lock screen held while it stood
-// (FOLLOUP_UI_PORT §19, slice 8), and the threshold toast (archive_news.h). Under the lock.
+// (FOLLOUP_APP §19, The lock screen), and the threshold toast (archive_news.h). Under the lock.
 void TellHeld(widgets::ToastKind kind, const char *words);
 void TellHeld(widgets::ToastKind kind, const language::Text &words);
 

@@ -1,11 +1,11 @@
 // Host test of Record (components/folloup/record.cpp) on LVGL's real objects, the real fonts, the real widgets, the real router and the kit's Toast, on the computer with no
-// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): holding OK records over any screen, the footer's mic
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6): holding OK records over any screen, the footer's mic
 // in its three states (plain, the black tile while recording, slashed with no card), the "Save recording as" sheet that opens on release with Note first and no foot, what each row
 // does (Note, To-do and Idea save to the card through the session, Discard throws away), each outcome's toast with its sound, the clip's cap at 10 s, every hold that does nothing
 // (a sheet, a dialog, the Sticky, no card, a save or a transcription under way), a recording over Summary, over Details and over a list, the saved recording's row in its list and the
 // transcription that follows — each state drawn as the glass draws it, partial and full, to build/host/record/*.pgm for the gate-2 sheets beside the approved mock
-// (FOLLOUP_UI_PORT §14).
-// Hands-free (FOLLOUP_UI_PORT §20): "Hey Sticky" begins a recording as a hold does, which ends after a pause in speech, after 4 s with no speech, on a press, or at the cap,
+// (FOLLOUP_APP §14).
+// Hands-free (FOLLOUP_APP §20): "Hey Sticky" begins a recording as a hold does, which ends after a pause in speech, after 4 s with no speech, on a press, or at the cap,
 // and a press at once is told discarded; its save sheet saves the clip as a Note 5 s after its frame or the last press or touch, through the press gate and
 // LVGL's own key and touch reads, never under a key, a finger or a dialog, swallowing a press made as it closes, while a held recording's sheet waits; the poller asks the listener to listen only while the phrase could be answered, drops a phrase heard as that stopped, has a hold
 // release the microphone before it records, and lets a save or a transcription refuse the phrase with the error sound, as it refuses a hold. Settings' Mic
@@ -876,7 +876,7 @@ void TestCap()
     PickDiscard();
 }
 
-// --- Hands-free recording and Settings' Mic (FOLLOUP_UI_PORT §20) ----------------------------------------------------------------------
+// --- Hands-free recording and Settings' Mic (FOLLOUP_APP §20) ----------------------------------------------------------------------
 
 // The live voice as the board's would be, with no NVS and no listener: the microphone's swing about its mean is `s_swing`, and what was stored is
 // counted. The swings, in raw samples: a quiet room, a voice, the phrase's own loud tail.
@@ -1046,7 +1046,7 @@ void TestHandsFreeCap()
     folloup::SetLiveVoice(nullptr);
 }
 
-// --- The hands-free save sheet's clock (FOLLOUP_UI_PORT §20; DESIGN → Exceptions → The hands-free save sheet saves as Note) ---------------------------
+// --- The hands-free save sheet's clock (FOLLOUP_APP §20; DESIGN → Exceptions → The hands-free save sheet saves as Note) ---------------------------
 
 constexpr uint32_t kSaveDwell = dt::kMotionSaveDwellDelayMs;
 
@@ -2116,7 +2116,7 @@ void KeyDown()
 }
 
 // A hold clears an outcome and leaves a wait, which is a busy button's linked reason: the hold begins and the wait stands; the save fails and its own outcome replaces the wait;
-// the next press takes that away and the wait comes back, still the button's reason (FOLLOUP_UI_PORT §5, §9, §15).
+// the next press takes that away and the wait comes back, still the button's reason (FOLLOUP_APP §5, §9, §15).
 void CheckWaitSurvivesHold(const std::string &who, lv_obj_t *button, const std::string &wait)
 {
     Check(widgets::ToastWaiting() && ToastWords() == wait && widgets::DisabledReason(button) == widgets::ToastNow().words, who + ": the wait stands as the disabled button's reason (" + ToastWords() + ")");
@@ -2181,7 +2181,7 @@ void HoldOverSettings()
     Settle();
 }
 
-// Time while the network is asked for the time: Sync and Save are disabled, "Syncing time…" their reason (FOLLOUP_UI_PORT §17).
+// Time while the network is asked for the time: Sync and Save are disabled, "Syncing time…" their reason (FOLLOUP_APP §17).
 void HoldOverTime()
 {
     Fresh(Card::kHome);

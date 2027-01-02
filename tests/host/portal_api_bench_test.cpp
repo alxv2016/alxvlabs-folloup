@@ -4,7 +4,7 @@
 // words: every check of portal_api_test, the same stand-ins, then BenchTimeWrite held to the route — each body answered,
 // saved on portal_save and told as PUT /api/time answers, saves and tells it — and the word's lines: each write it
 // takes reaching the route's work as the page's body, each line it cannot read refused with no write, no Wi-Fi or key
-// write ever, and one line an answer (FOLLOUP_UI_PORT §19, The setup page's writes on the bench).
+// write ever, and one line an answer (FOLLOUP_APP §19, The setup page's writes on the bench).
 // host-sources: tests/host/stubs/bench/portal_api.cpp tests/host/stubs/bench/portal_flash.cpp tests/host/stubs/bench/page_bench.cpp components/app_hooks/app_hooks.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh portal_api_bench
 

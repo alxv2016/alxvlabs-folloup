@@ -19,7 +19,7 @@ phrase starts a recording, not a conversation.
 `components/folloup/wake_bench.cpp`, the host tests `tests/host/wake_logic_test.cpp`, `wake_model_test.cpp`,
 `wake_listener_test.cpp`, `wake_detector_test.cpp` and `wake_bench_test.cpp`, and the
 stress walk `tests/bench/wake_walk.py`. What wins over this reference:
-[FOLLOUP_UI_PORT §20](../../../../docs/FOLLOUP_UI_PORT.md) for what hearing the phrase does on FolloUp — Settings'
+[FOLLOUP_APP §20](../../../../docs/FOLLOUP_APP.md) for what hearing the phrase does on FolloUp — Settings'
 Voice section, the hands-free recording and when the Sticky listens.
 [STICKY_HARDWARE_SPECS §4.2](../../../../docs/STICKY_HARDWARE_SPECS.md#42-devices) wins for the microphone and
 `microphone_service`'s one claim.
@@ -65,14 +65,14 @@ OK does.** A small model runs on the Sticky alone; nothing it hears leaves it.
   microphone. No overlay or lock screen covers the glass, a card is in, and no recording or its sheet stands; a clip
   being written or a transcription running does not stop it, and a phrase heard then gets the error sound, as a hold
   does. Settings' Mic and Wake word are both on. LVGL's task decides it, because it owns the trigger (§2.2;
-  FOLLOUP_UI_PORT §20).
+  FOLLOUP_APP §20).
 - **Hearing it is the hold of OK** `[FW]`: Record's `BeginHandsFree` on LVGL's task, the same start as a hold's — the
   start sound, a fresh capture with no pre-roll. The recording ends after 1.5 s of pause following speech, after 4 s
   with no speech, on any press or touch, or at the 10 s cap (`recording_service::kMaxRecordingMs`). The "Save recording
-  as" sheet follows (§6). Walked on a V1.0, 9 of 9 `[M]` (§11; FOLLOUP_UI_PORT §20).
+  as" sheet follows (§6). Walked on a V1.0, 9 of 9 `[M]` (§11; FOLLOUP_APP §20).
 - **Mic off mutes the microphone everywhere** `[FW]`: no listening, a hold of OK refused with a toast, the footer's
   mic slashed. Both settings are kept, Wake word on by default, and Settings' Voice rows flip them `[FW]`
-  (FOLLOUP_UI_PORT §15, §20).
+  (FOLLOUP_APP §15, §20).
 - **The model is open source and built into every image** `[FW]`: the person's own "Hey Sticky", trained with
   microWakeWord, kept in `components/wake_word/model/` (§7.4), under the repo's GPL-3.0 licence (§7).
 
@@ -104,8 +104,8 @@ From the microphone to a recording:
 | The model's seam | `Model`, `HeySticky()`, `model/` | §7.4 | Built `[FW]` |
 | The bench word and the stress walk | `wake listen <s> [measure]`, `tests/bench/wake_walk.py` | §2.3, §11 | Built `[FW]` |
 | The trigger on LVGL's task | When to listen, and a phrase heard as a hold of OK | §2.2 | Built `[FW]` |
-| Settings' Voice section | Mic and Wake word: kept and obeyed; the rows that flip them | FOLLOUP_UI_PORT §15, §20 | Built `[FW]` |
-| The hands-free recording's end | 1.5 s of pause, 4 s with no speech, a press or touch, the 10 s cap | §6; FOLLOUP_UI_PORT §20 | Built `[FW]` |
+| Settings' Voice section | Mic and Wake word: kept and obeyed; the rows that flip them | FOLLOUP_APP §15, §20 | Built `[FW]` |
+| The hands-free recording's end | 1.5 s of pause, 4 s with no speech, a press or touch, the 10 s cap | §6; FOLLOUP_APP §20 | Built `[FW]` |
 
 ---
 
@@ -222,7 +222,7 @@ bool ListenOnce()  // false when it could not start: the task waits a second and
 ### 2.2 LVGL's side, the trigger's owner
 
 **LVGL's task owns the trigger: it decides when the listener runs, on a poll of its own, and treats a phrase heard as a
-hold of OK** `[FW]` (FOLLOUP_UI_PORT §20). `StartListening()`, `TakeHeard()`, Record's `BeginHandsFree` and the poll all run
+hold of OK** `[FW]` (FOLLOUP_APP §20). `StartListening()`, `TakeHeard()`, Record's `BeginHandsFree` and the poll all run
 on it. `StopListening()`, `Hold()`, `MicHeld()` and `Listening()` are any task's.
 
 | Condition to listen | Why |
@@ -361,7 +361,7 @@ reply by voice, and with the microphone open while it spoke both agents cut repl
 
 - **A hands-free recording ends by itself** `[FW]`: after 1.5 s of pause following speech, after 4 s with no speech, on
   any press or touch, or at the 10 s cap (`recording_service::kMaxRecordingMs`). The "Save recording as" sheet follows, as after a
-  hold of OK, and saves the clip as a Note by itself 5 s after it shows, or after the last press or touch (FOLLOUP_UI_PORT §20).
+  hold of OK, and saves the clip as a Note by itself 5 s after it shows, or after the last press or touch (FOLLOUP_APP §20).
 - **The recording starts as the start sound plays, with no pre-roll**: the phrase is not in the clip, and the
   listener has let the microphone go before `recording_service` takes it (§2.1).
 - **The listener stays off while a recording or a transcription runs**, so a phrase said into a recording starts
@@ -748,7 +748,7 @@ python3 tests/bench/wake_walk.py --selftest
 | B, the Sticky's sounds | Each of the Sticky's `sound <id>` in turn, one every 1.5 s, through its buzzer; the Mac silent | `wake listen <s>` | `--seconds`, 100 |
 | C, both | A's room and B's sounds at once | `wake listen <s>` | `--seconds`, 100 |
 | D, the phrase | "Hey Sticky" `--phrases` times, in turn by each installed voice, at a rate of 140–220, 4 s after each ends | `wake listen <s> measure`: nothing heard, every window scored | `--phrases` × 6 + 6 s |
-| E, hands-free | "Hey Sticky" by a voice D heard, then a sentence and quiet, quiet alone, or a `key up` 1.5 s in; `route home` closes the sheet unanswered inside its 5 s, the wait for the end stopping 12 s from the start | None: the Sticky's own listener on Home, read from `hands-free starts` and `hands-free ends: <why>` (FOLLOUP_UI_PORT §20) | about 15 s a try |
+| E, hands-free | "Hey Sticky" by a voice D heard, then a sentence and quiet, quiet alone, or a `key up` 1.5 s in; `route home` closes the sheet unanswered inside its 5 s, the wait for the end stopping 12 s from the start | None: the Sticky's own listener on Home, read from `hands-free starts` and `hands-free ends: <why>` (FOLLOUP_APP §20) | about 15 s a try |
 
 - **The voices are macOS's natural English ones** — Samantha, Daniel, Karen, Moira, Rishi, Tessa, Aman and the voices
   Reed, Flo, Eddy, Sandy, Shelley, Grandma, Grandpa and Rocko in their US and UK forms — those installed used. The old

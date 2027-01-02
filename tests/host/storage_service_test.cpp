@@ -1,6 +1,6 @@
 // Host test of the storage service (components/storage_service/storage_service.cpp) on the computer, with no board:
 // card detect (GPIO11, low with a card in), the FAT mount and the shared bus's lock are fakes the test sets, and the
-// service's own code decides when to mount, unmount, retry and tell (FOLLOUP_UI_PORT §19). It checks Init with a card
+// service's own code decides when to mount, unmount, retry and tell (FOLLOUP_APP §19). It checks Init with a card
 // and without one, the card-detect poll (a card in at boot, taken out and put back is mounted again; one that will not
 // mount is tried once on arrival, not on every poll), RunWithMountedFilesystem's one retry after a remount when a
 // handler fails with ESP_FAIL and the card is still in, GetStorageStats with and without a mount, and that every bus
@@ -315,7 +315,7 @@ int s_mkdir_fails = 0;            // the errno a folder's mkdir answers; 0 for n
 }  // namespace
 
 // mkdir as ESP-IDF 6.1's FAT driver answers it: EINVAL for the volume's root, /sdcard, and s_mkdir_fails for any
-// other path (FOLLOUP_UI_PORT §19, the first V1.0 walk of Format SD).
+// other path (FOLLOUP_APP §19, Settings' storage and Format SD).
 extern "C" int mkdir(const char *path, mode_t)
 {
     if (std::strcmp(path, "/sdcard") == 0) {

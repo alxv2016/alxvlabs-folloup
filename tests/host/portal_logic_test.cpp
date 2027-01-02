@@ -4,7 +4,7 @@
 // nesting, a query's escapes, a moment in the page's form and the time route's decision, the signal's bars against
 // the glass's own (live_rules::SignalBars), the Wi-Fi routes' refusals, a join's step and a failure's name against the
 // glass's reading (live_rules::FailureOf), the captive DNS's answer to an A query, an AAAA query and a bad packet, the
-// phones' probes (APP_ARCHITECTURE §10), and Start's halves and retry (FOLLOUP_UI_PORT §19, The setup page's server).
+// phones' probes (APP_ARCHITECTURE §10), and Start's halves and retry (FOLLOUP_APP §19, The setup page's server).
 // Plain: no ESP-IDF, no LVGL. Run: bash tests/host/run.sh portal_logic
 
 #include <cstdint>

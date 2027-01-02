@@ -1,6 +1,6 @@
 ---
 name: ui-designer
-description: Designs, builds and reviews FolloUp's UI on the reTerminal Sticky's 480 × 800 e-paper glass (one bit a pixel on every product refresh, partial or full, UP, DOWN and OK, GT911 touch, a buzzer, no screen reader) through three gates, carried in the skill (references/gates.md) — a draft the person says yes to before any code (a mock at 480 × 800 at one bit a pixel and as a host greyscale render, rendered on LVGL's real widgets in DESIGN.md's tokens and Bitcount compiled at one bit a pixel, with its values file, component list, states, focus order, accessibility decisions and spacing overlays; options first when nothing in FolloUp sets a precedent; a refresh brief; an input spec and a prototype on the Sticky), the screen built from the draft's values and its host frame (build/host/**, the host check) shown beside the draft with side_by_side.py and proven with frame_diff.py, then the glass — the bench-runner agent's flash, boot check, key walk and screenshot.py frame on a V1.0 and a V2.0, a passing walk standing for the sign-off — with each yes and each no recorded against the file it names by verify.py, and the review of a UI change in a fixed order, accessibility first, scored on R1–R20 with screen_audit.py's measured proxies. Reads DESIGN.md and applies the accessibility, design-system (with its layout and typography rules), motion, input-and-feedback, show-me and ux-content skills. Read first for any UI work. Use when designing, adding, changing or reviewing a screen, component, style, glyph, refresh, input behaviour or piece of copy, drawing a mock, porting a FolloUp screen, before committing UI work, or when asked "is this screen right?".
+description: Designs, builds and reviews FolloUp's UI on the reTerminal Sticky's 480 × 800 e-paper glass (one bit a pixel on every product refresh, partial or full, UP, DOWN and OK, GT911 touch, a buzzer, no screen reader) through three gates, carried in the skill (references/gates.md) — a draft the person says yes to before any code (a mock at 480 × 800 at one bit a pixel and as a host greyscale render, rendered on LVGL's real widgets in DESIGN.md's tokens and Bitcount compiled at one bit a pixel, with its values file, component list, states, focus order, accessibility decisions and spacing overlays; options first when nothing in FolloUp sets a precedent; a refresh brief; an input spec and a prototype on the Sticky), the screen built from the draft's values and its host frame (build/host/**, the host check) shown beside the draft with side_by_side.py and proven with frame_diff.py, then the glass — the bench-runner agent's flash, boot check, key walk and screenshot.py frame on a V1.0 and a V2.0, a passing walk standing for the sign-off — with each yes and each no recorded against the file it names by verify.py, and the review of a UI change in a fixed order, accessibility first, scored on R1–R20 with screen_audit.py's measured proxies. Reads DESIGN.md and applies the accessibility, design-system (with its layout and typography rules), motion, input-and-feedback, show-me and ux-content skills. Read first for any UI work. Use when designing, adding, changing or reviewing a screen, component, style, glyph, refresh, input behaviour or piece of copy, drawing a mock, porting a screen onto the kit, before committing UI work, or when asked "is this screen right?".
 metadata:
   scope: project
 ---
@@ -30,7 +30,7 @@ hand-over that skipped a gate.
 ## When to use
 
 - Designing a screen, component, state or flow: a draft for the person's yes before any code (gate 1).
-- Porting a FolloUp screen onto the kit (FOLLOUP_UI_PORT), or turning a design the person handed over into code.
+- Porting a screen onto the kit, or turning a design the person handed over into code.
 - Adding or changing a screen, a component, a style, a glyph or copy — anything in `UI_PATHS`.
 - A change that redraws differently, or how a key or touch behaves: a refresh brief or a prototype on the Sticky for
   the person's yes before it is built.
@@ -108,7 +108,7 @@ hand-over that skipped a gate.
   the Wi-Fi arcs") is not approved: it goes back to a draft and the person's yes before it is built, and the gate-2
   sheet shows 0 px against the draft for every control the draft drew. A departure from the approved draft is fixed in
   the build to match, or redrawn as a new draft for a yes — never offered to the person as a built yes.
-- **Fold an addition into a port** — a port holds the old screen's items (FOLLOUP_UI_PORT); anything more is shown to
+- **Fold an addition into a port** — a port holds the old screen's items; anything more is shown to
   the person as an addition.
 - **Call an element exempt from contrast unless it is disabled, decorative or a logotype** (the `accessibility`
   skill).
@@ -138,9 +138,9 @@ starts at gate 2 — `V decision "design given: <where>"`.
 Input: a described screen, component or flow. Everything here is written in the scratchpad.
 
 1. **Read what exists** — the approved UX brief for a new flow, feature or screen (the `ux-designer` skill), whose flow,
-   states and behaviour the draft follows; DESIGN.md's principles, tokens and components; the screens nearby; for a
-   port, the old FolloUp screen's code and its list of items (FOLLOUP_UI_PORT); today's host frame when it is a change;
-   and the Learned table in [.agents/rubrics/ui-designer.md](../../rubrics/ui-designer.md) — each a pattern the person
+   states and behaviour the draft follows; DESIGN.md's principles, tokens and components; the screens nearby; for one
+   of FolloUp's screens, its section in FOLLOUP_APP; for a port, the old screen's code and its list of items; today's
+   host frame when it is a change; and the Learned table in [.agents/rubrics/ui-designer.md](../../rubrics/ui-designer.md) — each a pattern the person
    said no to or found wrong, and what in a draft predicts it — the draft repeats none of them (Do 14).
 2. **Choose the surface and each control by what it does** — a screen, a sheet, a dialog, a toast; a choice of few is
    a list of rows stepped by UP and DOWN, a value a roller or a slider opened by OK and stepped, an action that cannot
@@ -319,7 +319,7 @@ python3 .agents/skills/ui-designer/scripts/screen_audit.py --self-test     # its
 | Principles, tokens, contrast pairs, components, the one glass | [DESIGN.md](../../../DESIGN.md) |
 | Each role on both refreshes, the token header, the refresh policy | [CONTRAST](../design-system/references/contrast.md); [DESIGN_BRIEF §15](../design-system/references/brief.md#15-tokens-in-code); [STICKY_EPAPER_WAVEFORMS §3.7](../../../docs/STICKY_EPAPER_WAVEFORMS.md#37-the-refresh-policy-what-counts-what-draws-full-what-waits) |
 | The refreshes and their measured times | [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md) |
-| The port of FolloUp's screens and their items | [FOLLOUP_UI_PORT](../../../docs/FOLLOUP_UI_PORT.md) |
+| FolloUp's own screens, how each is built, the decisions behind them | [FOLLOUP_APP](../../../docs/FOLLOUP_APP.md) |
 | Contrast, focus, target size, the floors | The `accessibility` skill |
 | Tokens, components, exceptions; layout and typography rules | The `design-system` skill |
 | What each change redraws, and in which refresh | The `motion` skill |

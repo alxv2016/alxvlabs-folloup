@@ -4,7 +4,7 @@ off with nobody saying it.
 
     wake_walk.py [--port PORT] [--runs abcde] [--seconds 100] [--phrases 20] [--selftest]
 
-Ported from Byte 90's `bench.py walk wake-abcd` (FOLLOUP_UI_PORT §20). Each run is one bench trial of the detector,
+Ported from Byte 90's `bench.py walk wake-abcd` (FOLLOUP_APP §20). Each run is one bench trial of the detector,
 `wake listen <s> [measure]` (components/folloup/wake_bench.cpp), which holds the Sticky's own listener, logs each
 second's peak window mean and each detection, and ends on `wake: done`. Around it this Mac plays:
 
@@ -90,7 +90,7 @@ E_VOICES = ("Karen", "Moira (English (Ireland))", "Eddy (English (US))", "Shelle
 E_CASES = (("pause", "speech", "pause"), ("no speech", "silence", "no speech"), ("press", "press", "press"))
 HANDS_FREE_START = "hands-free starts"
 HANDS_FREE_END = re.compile(r"hands-free ends: ([a-z ]+?)(?:, swing floor (\d+) loudest (\d+))?\s*$")
-# A recording's start waits for the listener to let the microphone go (live_voice.cpp, FOLLOUP_UI_PORT §20): the wait,
+# A recording's start waits for the listener to let the microphone go (live_voice.cpp, FOLLOUP_APP §20): the wait,
 # or the cap it went past.
 RELEASED = re.compile(r"the wake word let the microphone go in about (\d+) ms")
 KEPT = re.compile(r"the wake word kept the microphone past (\d+) ms")
@@ -332,7 +332,7 @@ def hands_free(board, mac, voices, tries):
             time.sleep(1.5)
             board.send("key up", 0.0)
         reason, took, swings = None, None, ""
-        # The hands-free sheet saves the clip as a Note 5 s after it opens (FOLLOUP_UI_PORT §20). The cap's sheet opens at 10 s and logs
+        # The hands-free sheet saves the clip as a Note 5 s after it opens (FOLLOUP_APP §20). The cap's sheet opens at 10 s and logs
         # no end, so the wait stops 12 s from the start, and `route home` closes the sheet inside its 5 s.
         end = began + 12
         while started and reason is None and time.time() < end:

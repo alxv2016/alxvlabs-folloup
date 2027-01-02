@@ -42,7 +42,7 @@ constexpr uint32_t ToastDwellMs(ToastKind kind)
     return kind != ToastKind::kWait ? design_tokens::kMotionToastDwellDelayMs : 0;
 }
 
-// The words wrap to three lines, and the box grows to hold them (FOLLOUP_UI_PORT §5): nothing is cut with dots. A fourth line, which no approved string
+// The words wrap to three lines, and the box grows to hold them (FOLLOUP_APP §5): nothing is cut with dots. A fourth line, which no approved string
 // takes, still gets its room, and the log says the toast went past the three it is drawn for.
 inline constexpr int kToastMaxLines = 3;
 

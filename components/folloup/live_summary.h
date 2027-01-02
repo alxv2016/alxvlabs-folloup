@@ -1,4 +1,4 @@
-// The live summaries (FOLLOUP_UI_PORT §19, slice 5 part 3): summary_service behind Summary's screen, on the device only.
+// The live summaries (FOLLOUP_APP §19, Summarize): summary_service behind Summary's screen, on the device only.
 // live_model starts it, counts the sources at each listing of the card, and tells it when Wi-Fi or Gemini changes.
 
 #pragma once

@@ -1,11 +1,11 @@
 # The bench build's settings, layered over sdkconfig.defaults and built in its own folder (SECRETS §7):
 #   idf.py -B build-bench -DSDKCONFIG=build-bench/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bench" build
 # Never a secret here: this file is committed, and every setting in it ends up in the image (SECRETS §9).
-# The console's gemini key and gemini forget words, for testing until the setup page (FOLLOUP_UI_PORT §19, slice 5).
+# The console's gemini key and gemini forget words, for testing without the setup page (FOLLOUP_APP §19, Gemini's key at the bench).
 CONFIG_FOLLOUP_BENCH_GEMINI_KEY=y
 # The console's wifi ap on|off word, for the stress walk's access point cycles (RENDER_PERF §9).
 CONFIG_FOLLOUP_BENCH_AP_WORD=y
-# The console's page word, the setup page's time writes run on the Sticky with no phone (FOLLOUP_UI_PORT §19).
+# The console's page word, the setup page's time writes run on the Sticky with no phone (FOLLOUP_APP §19).
 CONFIG_FOLLOUP_BENCH_PAGE_WORD=y
 # The console's index word: count, archive and restore, which move the person's recordings on the card, forget,
 # a check of the card asked for with no sleep, and scan, one timed listing of the card's folders with each folder's

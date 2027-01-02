@@ -1,7 +1,7 @@
 ---
 name: docs-authoring-and-sync
 description: >-
-  Creates, writes, restructures and keeps true FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), the refresh (STICKY_EPAPER_WAVEFORMS), the firmware's shape (APP_ARCHITECTURE), the screens' port (FOLLOUP_UI_PORT) — and the rules kept in the kit, carrying the documentation guidelines (references/guidelines.md) — a new doc scaffolded from the template for its type (new_doc.py: rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, trap or open item, a value, token or symbol that changed in code, a heading renamed or renumbered, a doc rewritten without loss — and runs the doc checks before committing (title, contents table, numbering, anchors, § citations, fences, bold headings, history and filler words, tag legend, ASCII art, Mermaid colours, line numbers, README listing, long sections, links). Use when creating a doc, adding or editing anything in docs/, documenting a feature, a system or a decision, changing code or a design token a doc describes, closing an open item, splitting a long doc, or asked "write docs for", "document this", "update the docs", "rewrite this doc" or "check the docs".
+  Creates, writes, restructures and keeps true FolloUp's docs in docs/ — the reTerminal Sticky's spec (STICKY_HARDWARE_SPECS), the refresh (STICKY_EPAPER_WAVEFORMS), the firmware's shape (APP_ARCHITECTURE), how the app works, its screens and services (FOLLOUP_APP) — and the rules kept in the kit, carrying the documentation guidelines (references/guidelines.md) — a new doc scaffolded from the template for its type (new_doc.py: rules, interface, system, config, notes, requirements) and listed in README, a new section, rule, trap or open item, a value, token or symbol that changed in code, a heading renamed or renumbered, a doc rewritten without loss — and runs the doc checks before committing (title, contents table, numbering, anchors, § citations, fences, bold headings, history and filler words, tag legend, ASCII art, Mermaid colours, line numbers, README listing, long sections, links). Use when creating a doc, adding or editing anything in docs/, documenting a feature, a system or a decision, changing code or a design token a doc describes, closing an open item, splitting a long doc, or asked "write docs for", "document this", "update the docs", "rewrite this doc" or "check the docs".
 metadata:
   scope: project
 ---
@@ -19,7 +19,7 @@ curate mode proposes closing the open items new results answer; the `doc-reviewe
 scaffolder and the doc checks ([scripts/](scripts/)). The scripts read `PROJECT_NAME`, `DOC_PREFIX`,
 `PROJECT_WIDE_DOCS` and the code's paths from `.agents/project.py` ([scripts/_config.py](scripts/_config.py)); they
 need git and Python 3.9+. FolloUp's docs are cited by their whole names — `STICKY_HARDWARE_SPECS §4.5`,
-`FOLLOUP_UI_PORT §16` — and DESIGN.md's unnumbered sections by name, `DESIGN.md → Motion`.
+`FOLLOUP_APP §16` — and DESIGN.md's unnumbered sections by name, `DESIGN.md → Motion`.
 
 ## When to use
 

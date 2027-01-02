@@ -59,7 +59,7 @@ bool Store(VoiceSetting which, bool on)
 
 // The longest a hold waits for the listener to let the microphone go, on LVGL's task. Listening, it lets go within one
 // 20 ms block and microphone_service's Disable; just started, it first finishes Enable, the detector's start and the
-// 200 ms settle, which it cannot leave early (FOLLOUP_UI_PORT §20).
+// 200 ms settle, which it cannot leave early (FOLLOUP_APP §20).
 constexpr uint32_t kReleaseWaitMs = 400;
 constexpr uint32_t kReleasePollMs = 5;
 

@@ -5,8 +5,8 @@
 // hold of them: four rows a page and three pages for twelve recordings, the rows 414 by 81 on a 93 pitch, the counter across every day, the
 // walk (every recording across every day, then the footer's five tiles), a page turned by the focus, the three actions and what each does
 // to the card (a completed follow-up stays in the list, ticked; Delete asks first and opens on Cancel), the empty and no-card words
-// and the slashed mic, the Sticky tile opening the overlay, and the counter's widest, 999 of 999 (FOLLOUP_UI_PORT §8).
-// Every state is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): the
+// and the slashed mic, the Sticky tile opening the overlay, and the counter's widest, 999 of 999 (FOLLOUP_APP §8).
+// Every state is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6): the
 // card's recordings, the clock, the gauge, Wi-Fi and Gemini are set in the world, and the screen draws what the ported logic makes of them.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh followups_lvgl
@@ -660,7 +660,7 @@ void TestActions()
 std::string ToastWords() { return widgets::ToastNow().words != nullptr ? TextOf(widgets::ToastNow().words) : std::string("(no toast)"); }
 
 // Each refusal of Delete and of Mark complete or Mark incomplete: an error toast in the words that say why, the error sound once and no other, the page and the model as they were, and the focus
-// back on the recording, in the pattern of Notes' and To-dos' (FOLLOUP_UI_PORT §5, the person's yes of 2026-12-21).
+// back on the recording, in the pattern of Notes' and To-dos' (FOLLOUP_APP §5, the person's yes of 2026-12-21).
 void TestRefusedWrites()
 {
     // How the write is refused: the card refuses it (the archive's write fails), or the card was taken out after the page was drawn and
@@ -1278,7 +1278,7 @@ void SaveStates()
     SaveExtremeStates();
 }
 
-// --- The card changing under the screen (FOLLOUP_UI_PORT §19, the lists): the archive tells the live model, the status task lists again ---
+// --- The card changing under the screen (FOLLOUP_APP §19, the lists): the archive tells the live model, the status task lists again ---
 
 RecordingEntry LiveA() { return Followup("live-a", RecordingTag::kTask, Nov(30, 9, 15), 8000, ""); }
 RecordingEntry LiveB() { return Followup("live-b", RecordingTag::kNote, Nov(30, 8, 0), 5000, ""); }
@@ -1293,7 +1293,7 @@ void Relisted(const std::vector<RecordingEntry> &listing)
     Settle();
 }
 
-// A ticked row's words are struck through in solid ink and an open row has no line (FOLLOUP_UI_PORT §5); ticking and unticking changes the
+// A ticked row's words are struck through in solid ink and an open row has no line (FOLLOUP_APP §5); ticking and unticking changes the
 // box and the line and no other pixel.
 void TestStrike()
 {
@@ -1341,7 +1341,7 @@ void TestStrike()
     Check(StrikeOf(row) == nullptr && Frame() == before, "unticked, the frame is the one before the tick, to the pixel");
 }
 
-// Which rows the line is for (FOLLOUP_UI_PORT §5): never a state line nor a row with no box; a list read again keeps it.
+// Which rows the line is for (FOLLOUP_APP §5): never a state line nor a row with no box; a list read again keeps it.
 void TestStrikeRows()
 {
     // A state line is never struck, and a transcript of two lines is struck within its one line.

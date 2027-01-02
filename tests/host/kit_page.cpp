@@ -1,6 +1,6 @@
 // The UI kit page, a host fixture: every widget of DESIGN.md's kit, live, on one page that scrolls by pixel (DESIGN →
 // Exceptions), and a screen with the status line under its title. The screen audit opens both by their routes, and the
-// ui-designer reads their frames; no firmware builds this file (FOLLOUP_UI_PORT §6). The list view and the text view on
+// ui-designer reads their frames; no firmware builds this file (FOLLOUP_APP §6). The list view and the text view on
 // the page turn pages, as they do everywhere: a swipe over one is that view's, never the page's. A focused widget comes
 // into view at once with its ring, by the theme's ui::ShowWhenFocused — never LVGL's animated scroll, which the glass
 // would draw frame by frame.

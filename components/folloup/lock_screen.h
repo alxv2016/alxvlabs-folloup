@@ -1,5 +1,5 @@
 // The lock screen: OK pressed twice locks the Sticky, and OK pressed twice unlocks it — the earlier firmware's `lock_screen_runtime.cpp` and the double click of
-// POWER_OK in `app_shell.cpp`, with `epaper_ui/lock_screen.cpp`'s drawing on the kit (FOLLOUP_UI_PORT §19, slice 8; DESIGN → Focus and input). Locked, the glass
+// POWER_OK in `app_shell.cpp`, with `epaper_ui/lock_screen.cpp`'s drawing on the kit (FOLLOUP_APP §19, The lock screen; DESIGN → Focus and input). Locked, the glass
 // shows the hour over the minute in `lock-clock`, 160 px figures, the weekday and the date, under Home's right group of the status row on white; UP, DOWN, a single
 // OK and a touch do nothing, and a hold of OK records nothing. Unlocking returns to the screen it covered, with a full refresh, as the lock came with one.
 //
@@ -48,7 +48,7 @@ void HoldNews(widgets::ToastKind kind, const char *words);
 void HoldNews(widgets::ToastKind kind, const language::Text &words);  // what it says, worded as it is told (APP_ARCHITECTURE §13)
 // Whether the unlock sound still plays: from Hide with its sound until the held news' wait ends, whether or not news is held. Settings' key news and Notes'
 // and To-dos' held transcription outcome wait for it as the lock's own news does, so their toast's cue does not replace the sound, and the lock's news, told
-// as the wait ends, stands first and holds theirs behind it (FOLLOUP_UI_PORT §19, When the key's held news is told; FOLLOUP_UI_PORT §11). Under the lock.
+// as the wait ends, stands first and holds theirs behind it (FOLLOUP_APP §19, When the key's held news is told; FOLLOUP_APP §11). Under the lock.
 bool UnlockSounding();
 
 }  // namespace folloup::lock_screen

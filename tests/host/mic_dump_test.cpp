@@ -1,6 +1,6 @@
-// Host test of the microphone bench words' pure parts (components/folloup/mic_dump.h), slice 3 of the port, on the
+// Host test of the microphone bench words' pure parts (components/folloup/mic_dump.h), on the
 // computer with no board and no LVGL: how a capture is framed for the serial console, which a walk reads back from
-// another machine (FOLLOUP_UI_PORT §19). It checks base64 against RFC 4648's vectors; that the dump opens with
+// another machine (FOLLOUP_APP §19). It checks base64 against RFC 4648's vectors; that the dump opens with
 // "@mic begin <samples> 16000 #<run>", closes with "@mic end <crc32, 8 lowercase hex>", and holds the samples between
 // as little-endian int16 in lines of 57 bytes, 76 characters, each prefixed "@mic "; that the lines decode back to the
 // samples and their CRC-32 is the trailer's, the CRC chained across the lines the way the ROM's esp_rom_crc32_le is; the

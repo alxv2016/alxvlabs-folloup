@@ -377,7 +377,7 @@ than smaller.**
   and gives both back when the overlay closes; the screen under it keeps its objects, so a list keeps its page and a
   field its text. State lives above the objects that show it, never in an object a rebuild deletes.
 - **Going back returns to the list** — Back from a recording's Details pops the router to the list that opened it, and
-  the list applies its rows as it returns (FOLLOUP_UI_PORT §13).
+  the list applies its rows as it returns (FOLLOUP_APP §13).
 - **A covered screen stops updating itself** and reads again at once when uncovered (DESIGN → Motion → Waits and things
   that update on their own).
 - **The first frame after waking is a full refresh** (DESIGN → Motion → Nothing animates).

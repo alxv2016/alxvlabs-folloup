@@ -1,5 +1,5 @@
 // Host test of Home (components/folloup/) on LVGL's real objects, the real fonts, the real widgets and the real router, on the computer with no
-// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b): every card Home
+// board, drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6): every card Home
 // draws (P1 populated, P2 partial, P3 the extremes, E empty, N no card), the status bar's five states (B1 to B5) from the clock, the gauge,
 // USB, Wi-Fi and Gemini, the focus ring on a row and a tile — each drawn as the glass draws it, partial and full, to build/host/home/*.pgm for
 // the gate-2 sheet beside the approved mock — and what must hold of them: the blocks stand where the approved mock 6 puts them, the focus
@@ -626,7 +626,7 @@ void TestMoves()
     Settle();
     click(folloup::home::Row(0));
     Check(router::Depth() == 1, "Follow-ups still opens nothing: its route is not registered");
-    // Settings, Wi-Fi and Time have their own screens, the routes "settings", "settings.wifi" and "settings.time" (FOLLOUP_UI_PORT §15, §16, §17); a stand-in route, "cover", is no tile's.
+    // Settings, Wi-Fi and Time have their own screens, the routes "settings", "settings.wifi" and "settings.time" (FOLLOUP_APP §15, §16, §17); a stand-in route, "cover", is no tile's.
     click(Tile(0));
     Check(router::Depth() == 1, "Settings opens nothing while its route is not registered");
     router::AddRoutes({kCoverRoute, 2});
@@ -729,7 +729,7 @@ void TestStatusBar()
     }
 }
 
-// SetStatusBars, the minute tick's (FOLLOUP_UI_PORT §19): every bar LVGL holds takes the status — Home's, and one on a
+// SetStatusBars, the minute tick's (FOLLOUP_APP §19): every bar LVGL holds takes the status — Home's, and one on a
 // screen not loaded — and a bar deleted with its screen is forgotten, so the next call touches nothing freed.
 void TestStatusBars()
 {
@@ -1242,7 +1242,7 @@ void TestMic()
     Show(Card::kP1);
 }
 
-// What Home() and Status() return (FOLLOUP_UI_PORT §19): the live model's data from the card, the clock and the gauge, and a
+// What Home() and Status() return (FOLLOUP_APP §19): the live model's data from the card, the clock and the gauge, and a
 // write on the card reaching Home once the archive tells it.
 void TestLiveData()
 {

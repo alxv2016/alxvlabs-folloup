@@ -1,4 +1,4 @@
-// Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15, §20). The title, then a
+// Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_APP §3, §15, §20). The title, then a
 // section view of four sections: Language (its field alone, the walk's first stop; APP_ARCHITECTURE §13), Network (the Wi-Fi and Access point toggles, and under the access point's row the
 // network to join and the setup page's address while it is on), Voice (the Mic and Wake word toggles) and Storage (the
 // SD card's status, Scan files, Archive recordings, Format SD and Setup guide); the page is taller than its view and
@@ -27,7 +27,7 @@ std::unique_ptr<router::Screen> Make();
 // same way, from `data.archive`, and Scan files', from `data.scan`. Does nothing when the screen is not up.
 void Apply(const SettingsData &data, const widgets::DeviceStatus &status);
 
-// The live card's reading or the format's request changed under the screen (FOLLOUP_UI_PORT §19, Settings' storage
+// The live card's reading or the format's request changed under the screen (FOLLOUP_APP §19, Settings' storage
 // and Format SD), or the live Wi-Fi's table was installed under it at the boot (live_wifi::Start): shown at once when the screen is on top with no overlay over it, and otherwise at ShowIfStale once
 // the overlay has closed; a screen over it shows it at Enter (APP_ARCHITECTURE §7). Under the display's lock; each
 // returns whether it drew.
@@ -43,7 +43,7 @@ bool AccessPointFailed();
 // that is not the key's own stands on Settings (a format's wait or outcome, a recording's news, the error a press raised), the lock screen's own news is still to be told after the unlock, the
 // unlock sound plays, or a finger whose press took a toast away is still down; it is told once that has gone, after the press that took it away has done its own work. Covered, a saved or a
 // deleted is dropped by the model, and a refusal is held, told when Settings is next on top (at Enter, or after the press that closed an overlay has done its own work). News still held when
-// Settings is left is told the next time it is on top (FOLLOUP_UI_PORT §19, What holds the key's news). Under the display's lock; returns whether Settings was on top and drawn.
+// Settings is left is told the next time it is on top (FOLLOUP_APP §19, What holds the key's news). Under the display's lock; returns whether Settings was on top and drawn.
 bool KeyNewsChanged();
 
 // The Format SD dialog: for the tests.

@@ -174,14 +174,14 @@ internals change.**
 **Order work as small units that each end in a state you can check, and do not start the next until this one
 passes.**
 
-- **When:** multi-step work — a screen's logic ported onto the live model, a driver change, a sweep of similar edits — and how
+- **When:** multi-step work — a screen's logic moved onto the live model, a driver change, a sweep of similar edits — and how
   commits are stacked.
 - **Each unit is a bracket** — a known-good state, one change, the check, then on.
 - **Run the check per unit even when a script made the edit.**
 - **Deliver in the order that proves itself** — the failing host test before the fix, the removal before the rebuild,
   the refresh log's baseline times before a waveform change.
 - **Say what a deferred step leaves missing** — beside each step a plan puts off, write what the person will notice
-  is absent until it lands ("the access point row names a network no hotspot serves until the setup page is ported"). The
+  is absent until it lands ("the access point row names a network no hotspot serves until the setup page is built"). The
   gap then reads as planned and not as a fault. They can ask for it sooner. This is §18's impact from their side,
   applied to a plan.
 - **The test:** if this unit is wrong, will you know before starting the next? And for each step not yet built, could
@@ -217,9 +217,9 @@ obvious.**
 - **When:** before writing logic — a new screen, a screen's state, a driver's frame, a stored format.
 - **Define the core types early and trace every access** — who reads, who writes, how often, from which task — and
   pick the structure that fits the main path.
-- **The model before the screen** — Home reads `folloup::Home()` and `folloup::Status()` and nothing else, so the
-  ported logic replaces the data and no screen changes
-  ([FOLLOUP_UI_PORT §4](../../../../docs/FOLLOUP_UI_PORT.md#4-the-model)).
+- **The model before the screen** — Home reads `folloup::Home()` and `folloup::Status()` and nothing else, so a
+  service's live data reaches them and no screen changes
+  ([FOLLOUP_APP §4](../../../../docs/FOLLOUP_APP.md#4-the-model)).
 - **Remove repetition in the structure**, not every repeated line.
 - **Ask what concurrent actors share** before sharing anything (§11).
 - **Groundwork first** — what helps every later step (shared types, the host test, the check) goes in before the
@@ -341,8 +341,7 @@ job.**
 
 - **When:** sequencing an addition, a refactor or a rewrite; sizing a diff; tempted to add a layer, an option or a
   flag.
-- **Delete first** — dead code, unused Kconfig options, duplicate widgets, what FOLLOUP_UI_PORT §6 marks for removal,
-  stale docs a reader would copy.
+- **Delete first** — dead code, unused Kconfig options, duplicate widgets, stale docs a reader would copy.
 - **Make the smallest change that solves the problem** — fewer lines beat elegant scaffolding.
 - **Decide a thing once** — one source of truth, passed on as a plain value, never the same choice repeated in several
   places: the footer's moves in one table, a size in one token.
@@ -516,4 +515,4 @@ advice.**
 | §12 write, then rename into place | POSIX `rename()`, atomic within one file system |
 | §12, §16 settings on a device | ESP-IDF Programming Guide: Non-Volatile Storage |
 | §11 LVGL from one task | LVGL documentation: using LVGL with an operating system and interrupts |
-| FolloUp's examples | [APP_ARCHITECTURE](../../../../docs/APP_ARCHITECTURE.md), [STICKY_HARDWARE_SPECS](../../../../docs/STICKY_HARDWARE_SPECS.md), [STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md), [CONTRAST](../../design-system/references/contrast.md), [FOLLOUP_UI_PORT](../../../../docs/FOLLOUP_UI_PORT.md) |
+| FolloUp's examples | [APP_ARCHITECTURE](../../../../docs/APP_ARCHITECTURE.md), [STICKY_HARDWARE_SPECS](../../../../docs/STICKY_HARDWARE_SPECS.md), [STICKY_EPAPER_WAVEFORMS](../../../../docs/STICKY_EPAPER_WAVEFORMS.md), [CONTRAST](../../design-system/references/contrast.md), [FOLLOUP_APP](../../../../docs/FOLLOUP_APP.md) |

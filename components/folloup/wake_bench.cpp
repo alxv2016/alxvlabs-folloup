@@ -1,4 +1,4 @@
-// The wake word's bench word (FOLLOUP_UI_PORT §20), ported from Byte 90's `wake` onto microphone_service: the
+// The wake word's bench word (FOLLOUP_APP §20), ported from Byte 90's `wake` onto microphone_service: the
 // detector's trial on a task of its own, so a walk measures what it costs and what it hears, and the listener held out
 // of its way. A walk reads these lines exactly (tests/bench/wake_walk.py):
 //

@@ -1,7 +1,7 @@
 // The setup page's routes (components/web_portal/portal_api.cpp) on the host: the real handlers, registered through
 // RegisterApi and called with a fake request — its Host, type, body and query — over stand-ins of wifi_service's
 // public calls and of the server's answers (portal_internal.h), so what each write asks of the service and what it
-// answers is seen (APP_ARCHITECTURE §10; FOLLOUP_UI_PORT §19, The setup page's server: writes). It checks that every
+// answers is seen (APP_ARCHITECTURE §10; FOLLOUP_APP §19, The setup page's server: writes). It checks that every
 // route registered is one of web/portal/contract.json's; a write's refusals before its body is read close the
 // connection, and after it keep it; the scan's 202 and its refusals, the page's own ask busy while the saved network is
 // rejoined; a join's three steps and the password handed on unchanged and never logged; the disconnect's and the
@@ -994,7 +994,7 @@ void TestLanguage()
 }
 
 // Every write but a scan tells the Sticky its outcome once the route decided it, on the server's task: done, a join
-// started with the service's count, or failed for any refusal the route made (FOLLOUP_UI_PORT §19, The setup page's
+// started with the service's count, or failed for any refusal the route made (FOLLOUP_APP §19, The setup page's
 // cue).
 void TestOutcomes()
 {

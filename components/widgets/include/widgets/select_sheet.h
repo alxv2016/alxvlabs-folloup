@@ -40,7 +40,7 @@ struct ActionsSheet {
     void *user;
     // The caller's choice: no foot and no Cancel, for a choice the person must make whose list carries its own way out (Record's Save recording as, whose last row
     // is Discard). The last row stands `spacing.edge` above the glass; no press but a row's closes the sheet — a touch above is eaten (DESIGN → Exceptions → The save sheet
-    // has no Cancel) — and its caller may close it with CloseSelectSheet, as Record's hands-free clock does (FOLLOUP_UI_PORT §20).
+    // has no Cancel) — and its caller may close it with CloseSelectSheet, as Record's hands-free clock does (FOLLOUP_APP §20).
     bool no_foot = false;
     // Runs under the lock, after the sheet has closed with no row chosen: a screen change, a lock or CloseSelectSheet closed it. nullptr: none.
     ActionCancelled cancelled = nullptr;

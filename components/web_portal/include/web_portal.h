@@ -1,4 +1,4 @@
-// The setup page's server (APP_ARCHITECTURE §10; FOLLOUP_UI_PORT §19, The setup page's server): while the Sticky's
+// The setup page's server (APP_ARCHITECTURE §10; FOLLOUP_APP §19, The setup page's server): while the Sticky's
 // access point is up, an HTTP server on port 80 bound to the access point's interface alone, serving the page embedded
 // from web/portal, GET /api/state and the page's writes, and a captive DNS on the access point's address that answers
 // every name with it. Nothing listens while the access point is down.
@@ -27,7 +27,7 @@ void Stop();
 // Whether the server runs.
 bool Running();
 
-// The page's writes the Sticky answers (FOLLOUP_UI_PORT §19, The setup page's cue). A scan is never one.
+// The page's writes the Sticky answers (FOLLOUP_APP §19, The setup page's cue). A scan is never one.
 enum class PageWrite : uint8_t { kJoin, kDisconnect, kForget, kKeySave, kKeyDelete, kTime, kLanguage };
 enum class WriteResult : uint8_t {
     kDone,     // its outcome has happened: a network left or forgotten, a key stored or erased, a zone, clock or
@@ -54,7 +54,7 @@ using WriteHandler = void (*)(const WriteOutcome &outcome);
 void SetWriteHandler(WriteHandler handler);
 
 #ifdef CONFIG_WEB_PORTAL_BENCH_WRITE
-// The bench build's way in to the time's write (FOLLOUP_UI_PORT §19, The setup page's writes on the bench): `body`,
+// The bench build's way in to the time's write (FOLLOUP_APP §19, The setup page's writes on the bench): `body`,
 // PUT /api/time's JSON, through the route's own work — its limit, its parse, DecideTime, the save on portal_save, and
 // the outcome told to the handler — with only the HTTP hop skipped, so a bench word walks the page's time writes and
 // their cue with no phone. It needs no access point: the route's work reads none. Told on the caller's task. Compiled

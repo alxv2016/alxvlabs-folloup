@@ -277,7 +277,7 @@ another step and another refresh on the way to the one that matters.
   - the hand-over above;
   - a busy button handing the ring to the half beside it while it waits (DESIGN → Components → States → Busy);
   - a saved pick in the Language list on Welcome's first card, which moves the focus to Next (the person, 2027-01-01;
-    FOLLOUP_UI_PORT §18).
+    FOLLOUP_APP §18).
 - **In LVGL, hiding an object that holds `LV_STATE_FOCUSED` focuses the next one in its group**, wrapping — possibly
   the screen's first control; deleting the focused object refocuses by the group's refocus policy
   (`lv_group_set_refocus_policy`, previous by default). Focus the right neighbour first, then hide or delete.

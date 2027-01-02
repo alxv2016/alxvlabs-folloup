@@ -1,4 +1,4 @@
-// The microphone's bench words (FOLLOUP_UI_PORT §19, slice 3), over microphone_service, the microphone's one owner
+// The microphone's bench words (FOLLOUP_APP §19, The microphone), over microphone_service, the microphone's one owner
 // (STICKY_HARDWARE_SPECS §4.2). A walk plays speech at the board from another machine, so the protocol is exact. Each
 // accepted `mic record` takes the next number, 1 after boot, and every line of the run carries it:
 //
@@ -46,7 +46,7 @@ namespace {
 
 constexpr const char *kTag = "mic";
 // Above the refresh's scan task (3) and under the input watcher (5): a read that waits longer than the DMA's 90 ms ring
-// drops samples. The size is set from the stack figure the walk measured (FOLLOUP_UI_PORT §19, The microphone's walk).
+// drops samples. The size is set from the stack figure the walk measured (FOLLOUP_APP §19, The microphone).
 constexpr UBaseType_t kRecordPriority = 4;
 constexpr uint32_t kRecordStackBytes = 4096;
 constexpr uint32_t kReadTimeoutMs = 1000;
@@ -171,7 +171,7 @@ void StartRecord(const char *arg)
 
 // The frame of `samples` at `rate_hz`, labelled with run `run`. The console's UART writes poll, so a long run of lines
 // never blocks: it starves the idle task on its core and the task watchdog fires, printing into the middle of a line —
-// seen 6 s into a 4 s capture's dump, at 882 lines (FOLLOUP_UI_PORT §19, The microphone's bench words). A one-tick
+// seen 6 s into a 4 s capture's dump, at 882 lines (FOLLOUP_APP §19, The microphone's bench words). A one-tick
 // delay every few lines lets idle run.
 void Frame(const int16_t *samples, size_t count, uint32_t rate_hz, uint32_t run)
 {

@@ -1,7 +1,7 @@
-// Host test of the Wi-Fi service (components/wifi_service/wifi_service.cpp), slice 4 of the port, on the computer with
+// Host test of the Wi-Fi service (components/wifi_service/wifi_service.cpp), on the computer with
 // no radio: the driver, the netif, the event loop, the timers, NVS and the two tasks are stand-ins the test drives. The
 // worker and the handlers' task run when the test runs them, in turn, as on the device; the driver's events are the
-// test's calls to the handlers the service registered (FOLLOUP_UI_PORT §19, Wi-Fi). It checks that a failed Init gives
+// test's calls to the handlers the service registered (FOLLOUP_APP §19, Wi-Fi). It checks that a failed Init gives
 // back what it made; that Init reads the saved network from NVS (namespace wifi, keys ssid and password) and touches
 // no radio; that Start joins it, and a stack that will not start is told; that a rejoin is told and not saved again; that
 // a saved network that drops is retried ten times and then left; that the person's join stops at its first failure,

@@ -1,6 +1,6 @@
-// Host test of the live Gemini (components/folloup/live_gemini.cpp), slice 5, on the computer with no network:
+// Host test of the live Gemini (components/folloup/live_gemini.cpp), on the computer with no network:
 // gemini_service is a stand-in the test sets and whose events it sends, as the service's tasks do; the display's lock
-// and LVGL's async call are stand-ins too, and nothing of LVGL is linked (FOLLOUP_UI_PORT §19, slice 5). It checks that
+// and LVGL's async call are stand-ins too, and nothing of LVGL is linked (FOLLOUP_APP §19, Gemini). It checks that
 // Start hands the bar no star and hears the service before starting it, and shows the star at once over a service already
 // ready and joined, with no event; that the star shows only while Gemini is ready
 // and Wi-Fi joined, the old's rule; that an event draws nothing on its own task, only asks LVGL's next pass, once per
@@ -255,7 +255,7 @@ folloup::KeyNewsKind Raised()
     return s_news_raised.empty() ? folloup::KeyNewsKind::kNone : s_news_raised.back().kind;
 }
 
-// The key's news (FOLLOUP_UI_PORT §19, The Gemini key's news): raised once for each change, on LVGL's pass, from the
+// The key's news (FOLLOUP_APP §19, The Gemini key's news): raised once for each change, on LVGL's pass, from the
 // state the pass reads; a key stored at the boot is none. The parts run in order, each from where the last left off.
 void TestKeyNewsBoot()
 {

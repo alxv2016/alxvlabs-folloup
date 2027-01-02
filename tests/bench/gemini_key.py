@@ -3,7 +3,7 @@
 
     python3 tests/bench/gemini_key.py [--port PORT] [--key-file FILE] [--forget]
 
-For testing until the setup page takes the key (FOLLOUP_UI_PORT §19, slice 5). The person runs it once, from their own
+For testing without the setup page (FOLLOUP_APP §19, Gemini's key at the bench). The person runs it once, from their own
 terminal: the key comes from the environment variable GEMINI_API_KEY, else from --key-file, else from
 ~/.folloup/gemini_key — a file outside the repo, its first line the key (SECRETS §9) — and with none of those it asks
 for the key without echoing it (getpass), as BYTE-90's set_key.py does. It is sent as the console word

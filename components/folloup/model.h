@@ -1,7 +1,7 @@
 // The model the screens read: Home(), Status(), Followups() and the rest, and the writes they make. The screens read
-// only what is declared here, so the ported logic behind it changes no screen (FOLLOUP_UI_PORT §4).
+// only what is declared here, so the ported logic behind it changes no screen (FOLLOUP_APP §4).
 //
-// The data is the live model's (FOLLOUP_UI_PORT §19). Each part arrives through a `SetLive...` table of hooks that
+// The data is the live model's (FOLLOUP_APP §19). Each part arrives through a `SetLive...` table of hooks that
 // live_model, live_wifi and live_summary install at boot (kBoardUp for the card, the lists, the clock and Welcome's
 // flag; kReady for the recorder, the transcription, the summaries and Wi-Fi). That table is the model's one hand-off
 // from the live model: this file includes no service's header, so a screen reaches a service only through it. Until a
@@ -32,20 +32,20 @@ const HomeData &Home();
 // The device status in the bar.
 const widgets::DeviceStatus &Status();
 // The power-off dialog's Ok was chosen (`true`): from then on Status() carries the bar's power mark, whatever it is drawn from, until the board
-// turns off; `false` only when the leaving fell through and the board still runs (FOLLOUP_UI_PORT §19).
+// turns off; `false` only when the leaving fell through and the board still runs (FOLLOUP_APP §19).
 void MarkPoweringOff(bool on);
-// Auto-sleep has put the panel to sleep (`true`): Status() carries the bar's sleep mark until the wake (FOLLOUP_UI_PORT §19).
+// Auto-sleep has put the panel to sleep (`true`): Status() carries the bar's sleep mark until the wake (FOLLOUP_APP §19).
 void MarkAsleep(bool on);
 // The panel is asleep: from MarkAsleep(true) to the wake. Safe from any task.
 bool Asleep();
 
-// --- The live data (FOLLOUP_UI_PORT §19) -----------------------------------------------------------------------------
+// --- The live data (FOLLOUP_APP §19) -----------------------------------------------------------------------------
 // Home() and Status() return these once set: live_model sets them at kBoardUp. The pointers outlive the screens
 // (live_model's statics). `word`, when the data holds words, writes them in the language shown before Home() and
 // Status() answer (APP_ARCHITECTURE §13).
 void SetLive(const HomeData *home, const widgets::DeviceStatus *status, void (*word)() = nullptr);
 
-// --- Follow-ups (FOLLOUP_UI_PORT §8) --------------------------------------------------------------------------------------------------
+// --- Follow-ups (FOLLOUP_APP §8) --------------------------------------------------------------------------------------------------
 
 // A recording's kind, the model's mirror of the archive's `RecordingTag`, which the card keeps as "note", "task" and
 // "idea". Logic decides on this; the word is only drawn (APP_ARCHITECTURE §13). A to-do is stored as `kTask` and drawn
@@ -69,8 +69,8 @@ struct FollowupItem {
     const char *words;         // the transcript, whole; the screen cuts it (body == kTranscript)
     bool audio_only;           // the audio glyph until a transcript arrives (and when none will)
     FollowupBody body;
-    bool checked;              // the box ticked, the row kept in its place: done, one state a to-do shows in Follow-ups and To-dos alike (FOLLOUP_UI_PORT §5); Notes has no box
-    bool pinned = false;       // Notes' and To-dos' rows only (FOLLOUP_UI_PORT §11, §12): the recording is also a follow-up, so its pin shows; every Follow-ups row is one and Follow-ups ignores it
+    bool checked;              // the box ticked, the row kept in its place: done, one state a to-do shows in Follow-ups and To-dos alike (FOLLOUP_APP §5); Notes has no box
+    bool pinned = false;       // Notes' and To-dos' rows only (FOLLOUP_APP §11, §12): the recording is also a follow-up, so its pin shows; every Follow-ups row is one and Follow-ups ignores it
     RecordTag kind = RecordTag::kNote;  // drawn as KindWords(kind)
 };
 
@@ -97,7 +97,7 @@ const FollowupsData &Followups();
 FollowupWrite SetFollowupCompleted(const char *recording_id, bool completed);
 // Delete: the recording goes, and its day with it when it was the day's last. Answers as above.
 FollowupWrite DeleteFollowup(const char *recording_id);
-// The live list (FOLLOUP_UI_PORT §19, slice 1's lists): Followups() returns `read`'s list, and Mark complete, Mark
+// The live list (FOLLOUP_APP §19, The lists): Followups() returns `read`'s list, and Mark complete, Mark
 // incomplete and Delete write the card through `set_completed` and `remove`, which change the list in place and answer
 // kNoCard with no card. Details opened from it copies the recording, so a list read again under it changes nothing there.
 struct LiveFollowups {
@@ -149,10 +149,10 @@ inline const StickyItem &StickyAt(const StickyData &data, int index)
     return data.items[index];
 }
 
-// `read`'s follow-ups (FOLLOUP_UI_PORT §19, the Sticky's follow-ups), built anew at each call and good until the next:
+// `read`'s follow-ups (FOLLOUP_APP §19, the Sticky's follow-ups), built anew at each call and good until the next:
 // the card calls it once, as it opens, and never while one is up.
 const StickyData &Sticky();
-// The follow-up at `index` of the last Sticky()'s whole words, as the card holds them (FOLLOUP_UI_PORT §19, Whole
+// The follow-up at `index` of the last Sticky()'s whole words, as the card holds them (FOLLOUP_APP §19, Whole
 // words), read the first time the card shows it: nullptr when the card cannot give them, and its `words` stand.
 const char *StickyTranscript(int index);
 struct LiveSticky {
@@ -162,13 +162,13 @@ struct LiveSticky {
 void SetLiveSticky(const LiveSticky *live);
 
 // Where Details' whole words come from: the card's, read as a recording opens or its transcript lands, nullptr when the
-// card cannot give them and the list's words stand (FOLLOUP_UI_PORT §19, Whole words). Good until the next read.
+// card cannot give them and the list's words stand (FOLLOUP_APP §19, Whole words). Good until the next read.
 struct LiveWords {
     const char *(*read)(const char *recording_id);
 };
 void SetLiveWords(const LiveWords *live);
 
-// --- Summary (FOLLOUP_UI_PORT §9) ----------------------------------------------------------------------------------------------------
+// --- Summary (FOLLOUP_APP §9) ----------------------------------------------------------------------------------------------------
 
 // The two summaries the screen holds, one a segment each (the earlier firmware's `summary_service::SummaryKind`).
 enum class SummaryKind : uint8_t { kNotes, kTodos };
@@ -207,7 +207,7 @@ bool RequestSummary(SummaryKind kind);
 bool FinishSummary(bool succeeded, SummaryFailure failure = SummaryFailure::kGeneric);
 // The screen has shown the outcome of the current generation as a toast (`told`): once for each outcome, whatever the screen's rebuilds.
 void MarkSummaryTold();
-// The live summaries (FOLLOUP_UI_PORT §19, slice 5 part 3): Summary()'s card, Wi-Fi, Gemini, the two summaries and
+// The live summaries (FOLLOUP_APP §19, Summarize): Summary()'s card, Wi-Fi, Gemini, the two summaries and
 // their sources are `read`'s, and RequestSummary starts the ported summary_service's request through `request`.
 struct LiveSummary {
     void (*read)(SummaryData *data);
@@ -215,7 +215,7 @@ struct LiveSummary {
 };
 void SetLiveSummary(const LiveSummary *live);
 
-// --- Vibe check (FOLLOUP_UI_PORT §10) -------------------------------------------------------------------------------------------------
+// --- Vibe check (FOLLOUP_APP §10) -------------------------------------------------------------------------------------------------
 
 // What the box under an idea's header line says: its transcript, "Transcribing…" while one is made, or "No transcript". An idea with no transcript is
 // audio only — the audio glyph and a Transcribe action (the earlier firmware's `has_transcript`).
@@ -239,9 +239,9 @@ struct TranscribeRequest {
     TranscribePhase phase;
     const char *recording_id;    // the idea it is for; nullptr when idle
     TranscribeFailure failure;   // when the phase is kFailed
-    uint32_t generation;         // changes at each start and each outcome: a screen shows the news once a change. A list's start with an outcome held takes that outcome's, so its wait follows it (FOLLOUP_UI_PORT §11)
+    uint32_t generation;         // changes at each start and each outcome: a screen shows the news once a change. A list's start with an outcome held takes that outcome's, so its wait follows it (FOLLOUP_APP §11)
     bool told;                   // the outcome of this generation has been shown as a toast: a screen built again after it shows nothing and sounds nothing
-    bool after_save = false;     // Record's: the recording was saved a moment ago, so a failure is told as "Saved, no transcript" (FOLLOUP_UI_PORT §14)
+    bool after_save = false;     // Record's: the recording was saved a moment ago, so a failure is told as "Saved, no transcript" (FOLLOUP_APP §14)
 };
 
 // The deck the screen draws from: the ideas still to be checked — recordings of the kind Idea that are not a follow-up (the earlier firmware's
@@ -255,7 +255,7 @@ struct IdeasData {
     bool gemini;               // Gemini is set up and ready: a transcription can be asked for
     TranscribeRequest transcribe;
     bool other_busy;           // another owner's request runs: one runs at a time, so Transcribe waits
-                               // (FOLLOUP_UI_PORT §10)
+                               // (FOLLOUP_APP §10)
 };
 inline const IdeaItem &IdeaAt(const IdeasData &data, int index)
 {
@@ -279,7 +279,7 @@ void MarkTranscribeTold();
 // A session of Vibe check begins: the screen calls it as it is built, so the idea on show reads its words from the
 // card again (the earlier firmware's `PrepareForShow`).
 void BeginIdeas();
-// The live deck (FOLLOUP_UI_PORT §19, Vibe check's deck): Ideas() returns `read`'s deck, and Refresh, Delete and
+// The live deck (FOLLOUP_APP §19, Vibe check's deck): Ideas() returns `read`'s deck, and Refresh, Delete and
 // Follow up go to the card through `another`, `remove` and `follow_up`. Its Wi-Fi, Gemini and Transcribe are the live
 // transcription's (LiveTranscribe), off while none is set.
 struct LiveIdeas {
@@ -291,7 +291,7 @@ struct LiveIdeas {
 };
 void SetLiveIdeas(const LiveIdeas *live);
 
-// --- Notes (FOLLOUP_UI_PORT §11) ---------------------------------------------------------------------------------------------------------
+// --- Notes (FOLLOUP_APP §11) ---------------------------------------------------------------------------------------------------------
 
 // A note's write answers as an idea's does: done, refused for no reason the logic knows, or refused because the card is gone.
 using NoteWrite = IdeaWrite;
@@ -314,11 +314,11 @@ NoteWrite MakeNoteATodo(const char *recording_id);
 // The transcription in flight lands. False when none is in flight. MarkNotesTold: the screen has shown the outcome of the
 // current generation as a toast, once for each outcome, whatever the screen's rebuilds. `transcribe` is the news Notes
 // tells next: an outcome nobody has seen, held when a newer request started on the list, until it is marked, then the
-// list's own request (FOLLOUP_UI_PORT §11).
+// list's own request (FOLLOUP_APP §11).
 bool FinishNoteTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 void MarkNotesTold();
 
-// --- To-dos (FOLLOUP_UI_PORT §12) ----------------------------------------------------------------------------------------------------------
+// --- To-dos (FOLLOUP_APP §12) ----------------------------------------------------------------------------------------------------------
 //
 // To-dos is Follow-ups' list of recordings by day, newest first, of the kind To-do (the earlier firmware's `RecordingTag::kTask`, `todos_page_coordinator.cpp`), with
 // `checked` whether it is done, the state Follow-ups shows too, and `pinned` the follow-up flag, and the transcription of one to-do that has
@@ -346,7 +346,7 @@ TodoWrite DeleteTodo(const char *recording_id);
 bool FinishTodoTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 void MarkTodosTold();
 
-// --- Details (FOLLOUP_UI_PORT §13) ---------------------------------------------------------------------------------------------------------
+// --- Details (FOLLOUP_APP §13) ---------------------------------------------------------------------------------------------------------
 //
 // Details is one recording, opened from Follow-ups', Notes' or To-dos' Open: the date as the title, its header line, the transcript or the empty block, Back and, for audio only,
 // Transcribe. The earlier firmware's `DetailsPageCoordinator` reads the recording by id from the archive; here the id is looked up in the live list that holds it.
@@ -378,7 +378,7 @@ const DetailsData &Details();
 // when no list holds the id.
 bool OpenDetails(const char *recording_id);
 // The list a live recording is opened from, which a recording in more than one list cannot tell: Notes and To-dos say so just before they push `details`, and the next OpenDetails
-// takes it, so a transcription Details starts there is that list's request, its wait and its outcome told on the list in the list's words (FOLLOUP_UI_PORT §13). Any other push —
+// takes it, so a transcription Details starts there is that list's request, its wait and its outcome told on the list in the list's words (FOLLOUP_APP §13). Any other push —
 // Follow-ups', a test's — leaves it kNone: Details' own request. A request already running for the recording is the one Details follows, whichever owner holds it.
 enum class DetailsFrom : uint8_t { kNone, kNotes, kTodos };
 void OpenDetailsFrom(DetailsFrom from);
@@ -391,7 +391,7 @@ bool StartDetailsTranscription();
 bool FinishDetailsTranscription(bool succeeded, TranscribeFailure failure = TranscribeFailure::kGeneric);
 void MarkDetailsTold();
 
-// --- Record (FOLLOUP_UI_PORT §14) ----------------------------------------------------------------------------------------------------------
+// --- Record (FOLLOUP_APP §14) ----------------------------------------------------------------------------------------------------------
 //
 // Holding OK records over any screen. The earlier firmware's `recording_session_service` has phases idle, armed, recording, awaiting the tag, saving, transcribing and done; the
 // port keeps those a person can tell apart: idle, recording (the hold), choosing (the "Save recording as" sheet), saving (the write) — and a transcription after a save is the
@@ -410,9 +410,9 @@ struct RecordData {
 // Record reads this, and Status(), and nothing else: the model's step, with the card from LiveRecord and Gemini from LiveTranscribe.
 const RecordData &Record();
 
-// The hold began. kNotNow: nothing happens — no card, or a recording, a choice, a save or a transcription still under way (the earlier firmware's `EvaluateBlockedReason`,
-// without the lock screen and the storage's busy flag, which this build has no stand-in for). kFailed: the recorder cannot start; the phase stays idle.
-// kMicOff: Settings' Mic is off, so nothing records until it is on again (FOLLOUP_UI_PORT §20).
+// The hold began. kNotNow: nothing happens — no card, or a recording, a choice, a save or a transcription still under way, or what recording_session_service's
+// `EvaluateBlockedReason` refuses: the lock screen up, a card operation under way, a read or a listing included. Record refuses over an overlay itself, before it asks. kFailed: the recorder cannot start; the phase stays idle.
+// kMicOff: Settings' Mic is off, so nothing records until it is on again (FOLLOUP_APP §20).
 enum class RecordStart : uint8_t { kStarted, kNotNow, kFailed, kMicOff };
 RecordStart StartRecording();
 // The hold ended, or hit the clip's cap, after `held_ms` (at most kMaxRecordingMs, 10 s): the clip is checked as the earlier firmware's `ValidateClip` does.
@@ -440,7 +440,7 @@ void MarkRecordTold();
 // The most recent save's recording id, and the tag it was stored with (a to-do is `kTask`): nullptr before the first.
 const char *LastSavedRecording();
 RecordTag LastSavedTag();
-// The live recorder (FOLLOUP_UI_PORT §19, slice 3): Record() takes the card from `card` and Gemini from the live transcription (LiveTranscribe), and the
+// The live recorder (FOLLOUP_APP §19, The recording): Record() takes the card from `card` and Gemini from the live transcription (LiveTranscribe), and the
 // steps go through the ported recording session. `start` arms the capture and starts the clip; `stop` ends it and
 // answers what the clip's check found, with the clip's length in seconds; `discard` throws it away; `save` writes it
 // once the wait is on the glass and lands the outcome through record::LandSave. FinishRecordSave then takes the
@@ -455,7 +455,7 @@ struct LiveRecord {
 };
 void SetLiveRecord(const LiveRecord *live);
 
-// The live transcription (FOLLOUP_UI_PORT §19, slice 5): Vibe check's, Details' and Record's Wi-Fi and Gemini are `link`'s; Vibe check's and Details'
+// The live transcription (FOLLOUP_APP §19, Transcribe): Vibe check's, Details' and Record's Wi-Fi and Gemini are `link`'s; Vibe check's and Details'
 // Transcribe start the ported session's BeginArchivedTranscription through `begin`, false when it did not start; a
 // save tells through `after_save` that its transcription started; and `running` is the transcription service's
 // request in flight. Each request keeps its owner — Vibe check's, Notes' or To-dos' after a save or an Open from
@@ -473,7 +473,7 @@ void SetLiveTranscribe(const LiveTranscribe *live);
 enum class TranscribeOwner : uint8_t { kNone, kIdeas, kNotes, kTodos, kDetails };
 TranscribeOwner RunningTranscription();
 
-// --- Settings (FOLLOUP_UI_PORT §15) ------------------------------------------------------------------------------------------------------------
+// --- Settings (FOLLOUP_APP §15) ------------------------------------------------------------------------------------------------------------
 //
 // Settings is the earlier firmware's page on the kit: the Wi-Fi and Access point toggles (`wifi_service`'s `SetWifiEnabled` and `SetAccessPointEnabled`), the SD card's status and
 // Format SD (`storage_service`) and the Setup guide. The radio and the access point are LiveWifi's and the card LiveSettings'; the access point is Byte 90's, WPA2 with a
@@ -493,7 +493,7 @@ struct FormatRequest {
 
 // The Gemini key's news, told on Settings as a Toast (the person, 2026-12-26): the key stored ("Gemini key saved"), erased ("Gemini key deleted") or turned away by Google
 // ("Gemini didn’t accept the key…", for a 400, 401 or 403 alone). Raised by live_gemini on LVGL's task, one record, the latest: a saved or deleted is told only while Settings is on top,
-// held there while something holds it (a toast standing on it, the lock screen's news, the unlock sound, a press still at work; FOLLOUP_UI_PORT §19, What holds the key's news),
+// held there while something holds it (a toast standing on it, the lock screen's news, the unlock sound, a press still at work; FOLLOUP_APP §19, What holds the key's news),
 // and dropped otherwise; a refusal is held until Settings is on top. `told`: Settings has shown this generation's news (or it was dropped).
 enum class KeyNewsKind : uint8_t { kNone, kSaved, kDeleted, kRefused };
 
@@ -555,7 +555,7 @@ bool StartFormat();
 void MarkFormatTold();
 // A format runs: from the yes in "Format SD card?" until the card's outcome lands, however long, or until one whose card was never asked is given up
 // as failed past its bound. Meanwhile nothing leaves Settings, covers it, locks the Sticky or sleeps it ("This should not be possible during a SD
-// format", the person, 2026-12-28; FOLLOUP_UI_PORT §19, Settings' storage and Format SD): every press is dropped (lvgl_display::HoldInput), and what no
+// format", the person, 2026-12-28; FOLLOUP_APP §19, Settings' storage and Format SD): every press is dropped (lvgl_display::HoldInput), and what no
 // press starts asks NothingResponds, below. Under the display's lock.
 bool Formatting();
 // An Archive runs: from the yes in "Archive recordings?" until its outcome, every press is dropped as for a format.
@@ -603,7 +603,7 @@ bool UnseenCard();
 void MarkUnseenCardTold();
 // The screen has shown the key's current news as a toast, or it was dropped: `told`, once for each news, whatever the screen's rebuilds.
 void MarkKeyTold();
-// The live card (FOLLOUP_UI_PORT §19, Settings' storage and Format SD): Settings() takes the card, its free words, the
+// The live card (FOLLOUP_APP §19, Settings' storage and Format SD): Settings() takes the card, its free words, the
 // bar's fill and the format's request from `storage`; StartFormat asks the card through `start_format` and
 // MarkFormatTold goes to `told`. The card's worker sends the outcome.
 struct LiveSettings {
@@ -630,7 +630,7 @@ struct LiveSettings {
 };
 void SetLiveSettings(const LiveSettings *live);
 
-// --- Voice (FOLLOUP_UI_PORT §20) -------------------------------------------------------------------------------------------------------------
+// --- Voice (FOLLOUP_APP §20) -------------------------------------------------------------------------------------------------------------
 //
 // Settings' Mic and Wake word, and the wake word's listener. Mic off refuses every recording, a hold and the phrase alike, and stops the listener; Wake word
 // off stops the listener alone. Both are kept through restarts; a new Sticky has both on (the person, 2026-12-26).
@@ -641,7 +641,7 @@ struct VoiceData {
 };
 const VoiceData &Voice();
 // The writes Settings makes: each is kept at once, and acts only once it is kept. False when the write was refused: the
-// setting stays as it was, and Settings flips the switch back and says so (FOLLOUP_UI_PORT §20).
+// setting stays as it was, and Settings flips the switch back and says so (FOLLOUP_APP §20).
 bool SetMic(bool on);
 bool SetWakeWord(bool on);
 // The two settings the live voice keeps, each under its own key.
@@ -651,7 +651,7 @@ enum class VoiceSetting : uint8_t { kMic, kWakeWord };
 // (true) or to stop (false),
 // and answers false when it cannot start — no memory; `heard` is true once for each time the phrase was heard; `swing` is the microphone's last
 // block's swing about its mean in raw samples, which a hands-free recording's pause is read from (record_rules::Pause); `release` asks the listener to stop
-// and returns once it has let the microphone go, for a recording about to take it (FOLLOUP_UI_PORT §20).
+// and returns once it has let the microphone go, for a recording about to take it (FOLLOUP_APP §20).
 struct LiveVoice {
     void (*load)(VoiceData *data);
     bool (*store)(VoiceSetting which, bool on);
@@ -668,7 +668,7 @@ bool TakeWakeWord();
 uint16_t MicSwing();
 void ReleaseWakeWordMic();
 
-// --- Wi-Fi (FOLLOUP_UI_PORT §16) ---------------------------------------------------------------------------------------------------------------
+// --- Wi-Fi (FOLLOUP_APP §16) ---------------------------------------------------------------------------------------------------------------
 //
 // The Wi-Fi screen is the earlier firmware's page on the kit: the scan's networks (`wifi_service`'s `GetScanSnapshot`), the one in use (`GetUiState`), `StartNetworkScan`,
 // `ConnectToNetwork` and `DisconnectFromNetwork`. The radio is Settings' Wi-Fi toggle: one state, so a toggle there shows here and the bar follows both.
@@ -726,7 +726,7 @@ bool Disconnect();
 // Forgets `ssid`: its saved password goes first (`ForgetSavedNetwork`), so Connect asks for one again, then it is left
 // when it is in use; a network that dropped is still forgotten, with the radio off too. Noted for the toast as a
 // Forget, one news. False when the erase failed or the service refused the leave. One the Sticky neither joined nor
-// keeps has nothing to forget, and is told as forgotten. The network details page's Forget (FOLLOUP_UI_PORT §16).
+// keeps has nothing to forget, and is told as forgotten. The network details page's Forget (FOLLOUP_APP §16).
 bool Forget(const char *ssid);
 // The screen has shown the outcome of the current join, or the current disconnect, as a toast.
 void MarkConnectTold();
@@ -737,7 +737,7 @@ void MarkDisconnectTold();
 bool WifiSaved(const char *ssid);
 // The Wi-Fi screen opened: the earlier firmware scanned each time its page opened.
 void WifiOpened();
-// The live Wi-Fi (FOLLOUP_UI_PORT §19, slice 4): Wifi() is `read`'s, and Settings()' Wi-Fi toggle `radio`'s; the
+// The live Wi-Fi (FOLLOUP_APP §19, Wi-Fi): Wifi() is `read`'s, and Settings()' Wi-Fi toggle `radio`'s; the
 // screen's scan, join, Disconnect and told marks, WifiSaved, WifiOpened and Settings' SetWifi go to it.
 // `access_point` fills Settings()' access point: its toggle, its name from the board's MAC, its setup address and, while
 // it is on, its password; `set_access_point` is the toggle's write. The service sends the scan's and the join's outcomes.
@@ -757,7 +757,7 @@ struct LiveWifi {
 };
 void SetLiveWifi(const LiveWifi *live);
 
-// --- Time (FOLLOUP_UI_PORT §17) ----------------------------------------------------------------------------------------------------------------
+// --- Time (FOLLOUP_APP §17) ----------------------------------------------------------------------------------------------------------------
 //
 // The Time screen is the earlier firmware's page on the kit: a time zone, the rollers' hour, minute, AM or PM, month, day and year, Save (`timezone_service`'s `ListTimezones`, `GetSnapshot`,
 // `ApplySettingsPatch`), and Sync beside it (`SyncNow`; the person, 2026-12-25). The zone and the clock are LiveClock's, the connection LiveWifi's; the model holds a save's and a sync's request.
@@ -810,7 +810,7 @@ bool SaveTime(int zone, const TimeClock &rollers, bool time_edited);
 // is the sync's failure. With none it lands at once as kOffline and keeps nothing. The rollers' time is never used. A `zone` outside the list writes no zone, as for Save.
 // False, and nothing changes, while a sync is running or before LiveClock is set.
 bool SyncTime(int zone);
-// The live clock (FOLLOUP_UI_PORT §19, slice 2): Time() reads the clock through `read` and the zone through `zone`;
+// The live clock (FOLLOUP_APP §19, The clock): Time() reads the clock through `read` and the zone through `zone`;
 // Save and Sync keep the zone through `write_zone`, which leaves the wall clock as it reads; Save writes the rollers'
 // time through `write` when a roller was edited, and Sync asks the network through `sync`.
 struct LiveClock {
@@ -822,18 +822,18 @@ struct LiveClock {
 };
 void SetLiveClock(const LiveClock *clock);
 // The live clock's sync ended (LiveClock::sync's, or a join's): `asked` lands the outcome of the sync Sync started,
-// and a sync that `succeeded` moves the bars to the clock, the rollers only when `asked` (FOLLOUP_UI_PORT §17). True
+// and a sync that `succeeded` moves the bars to the clock, the rollers only when `asked` (FOLLOUP_APP §17). True
 // when Time's data changed. With the live
 // clock on only; under the display's lock.
 bool LandNetworkTime(bool succeeded, bool asked);
-// The setup page set the zone, the clock or both (FOLLOUP_UI_PORT §17, What follows the setup page): Time's zone field
+// The setup page set the zone, the clock or both (FOLLOUP_APP §17, What follows the setup page): Time's zone field
 // and rollers follow it, each unless the person edited it. No save's or sync's outcome lands. Under the display's lock.
 void LandPageTime();
 // The screen has shown the outcome of the current save, or the current sync, as a toast.
 void MarkTimeSaveTold();
 void MarkTimeSyncTold();
 
-// --- Welcome (FOLLOUP_UI_PORT §18) -------------------------------------------------------------------------------------------------------------
+// --- Welcome (FOLLOUP_APP §18) -------------------------------------------------------------------------------------------------------------
 //
 // Welcome is the earlier firmware's onboarding carousel on the kit: six cards, shown at the first run until they were finished or skipped (the flag the old keeps in NVS, `app_state/onboarded`,
 // read by `OnboardingViewed` and written by `MarkOnboardingViewed`) and again from Settings' Setup guide, which leaves the flag alone (`s_onboarding_from_settings`). The model holds the flag
@@ -851,7 +851,7 @@ const WelcomeData &Welcome();
 void OpenWelcome(bool from_settings);
 // Finishing or skipping Welcome at the first run: the flag is set through LiveWelcome's `mark_seen`, as `MarkOnboardingViewed` sets it. Opened from Settings it changes nothing.
 void MarkWelcomeSeen();
-// The live first-run flag (FOLLOUP_UI_PORT §19, slice 6 part 1): Welcome()'s flag is `seen`'s, and MarkWelcomeSeen at
+// The live first-run flag (FOLLOUP_APP §19, Welcome's first-run flag and the charger): Welcome()'s flag is `seen`'s, and MarkWelcomeSeen at
 // the first run calls `mark_seen`, which keeps it in NVS. How Welcome opened and its card are the model's.
 struct LiveWelcome {
     bool (*seen)();

@@ -1,5 +1,5 @@
 // The transcription service: the earlier firmware's transcription_service, ported with its names kept
-// (FOLLOUP_UI_PORT §19, slice 5 part 2). One transcription at a time, on a task of its own: BeginTranscription hands it
+// (FOLLOUP_APP §19, Transcribe). One transcription at a time, on a task of its own: BeginTranscription hands it
 // a clip, gemini_service::Transcribe uploads it and asks for the words, and the outcome is told to the handler.
 //
 // Every call is safe from any task. The handler runs on the task that changed the state — the caller's for a start or

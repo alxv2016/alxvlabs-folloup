@@ -3,8 +3,8 @@
 // failed, no Gemini, a follow-up — each drawn as the glass draws it, partial and full, to build/host/details/*.pgm for the gate-2 sheet beside the approved mock, and what must hold
 // of them: the column (the date as the title, the header line with the tag at its right end, twelve whole lines of `title`, Back and Transcribe), the walk and where it opens, Open
 // from Follow-ups, Notes and To-dos and Back to the list with its rows following the model, Transcribe and its outcomes, the request that outlives Back, the reasons Transcribe is
-// disabled and where the focus waits, each toast with its sound, and the model's writes (FOLLOUP_UI_PORT §13).
-// Every state is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini, and every outcome the transcription service's end (FOLLOUP_UI_PORT §6, step 3b).
+// disabled and where the focus waits, each toast with its sound, and the model's writes (FOLLOUP_APP §13).
+// Every state is the live model's, drawn from the world's card, clock, gauge, Wi-Fi and Gemini, and every outcome the transcription service's end (FOLLOUP_APP §6).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh details_lvgl
 
@@ -727,7 +727,7 @@ void FailTranscribeByKeys(const std::string &what, bool press_in_wait)
 }
 
 // The error toast over the Transcribe the focus came back to: when it goes, by its 5 s or by a press, the ring is back on Transcribe if the buttons were the input, and
-// after a finger none shows (FOLLOUP_UI_PORT §5; DESIGN → Components → The kit → Toast).
+// after a finger none shows (FOLLOUP_APP §5; DESIGN → Components → The kit → Toast).
 void TestTranscribeRingBack()
 {
     for (const bool press_in_wait : {false, true}) {
@@ -774,7 +774,7 @@ void TestTranscribeLimit()
     Check(!widgets::ToastShowing() && Hidden(P().words.frame) && world::listing[2].snippet.empty(), "no transcription is in flight once it ended: a stray end lands nothing");
 }
 
-// The request is the list's, not the Open's (FOLLOUP_UI_PORT §13): Transcribe on a recording opened from Notes starts Notes' request, so Back shows its wait on the list; Open again
+// The request is the list's, not the Open's (FOLLOUP_APP §13): Transcribe on a recording opened from Notes starts Notes' request, so Back shows its wait on the list; Open again
 // finds it still running, its wait on screen, a second press refused; an outcome that lands while Notes is on top is told there, once, and Details opened after tells nothing.
 void TestRequestSurvivesBack()
 {
@@ -809,7 +809,7 @@ void TestRequestSurvivesBack()
     Check(std::string(row.recording_id) == id && !row.audio_only && row.body == folloup::FollowupBody::kTranscript, "the list's row follows: it has the transcript");
 }
 
-// The list's request is told in the list's words (FOLLOUP_UI_PORT §11, §12): a failure says "Couldn't transcribe. Try again." — never a save's "Saved, no transcript" — and
+// The list's request is told in the list's words (FOLLOUP_APP §11, §12): a failure says "Couldn't transcribe. Try again." — never a save's "Saved, no transcript" — and
 // Gemini's limit says so; Details opened from elsewhere on a recording whose transcription runs follows it, its wait shown and Transcribe disabled.
 void TestListTellsOutcome()
 {
@@ -1025,7 +1025,7 @@ void TestUntoldOutcomeKept()
 }
 
 // A list's outcome nobody has seen is kept when a newer request starts on that list (the person, 2026-12-29: "Keep it
-// until shown"; FOLLOUP_UI_PORT §11): note-03's lands while note-09 is on Details, note-09's Transcribe starts Notes'
+// until shown"; FOLLOUP_APP §11): note-03's lands while note-09 is on Details, note-09's Transcribe starts Notes'
 // request, and Back shows note-03's outcome first, once, then note-09's wait when that toast goes.
 void TestHeldOutcomeToldFirst()
 {
@@ -1093,7 +1093,7 @@ void PastDwell()
 
 // A save starts Notes' request while Notes holds an outcome nobody has seen: the outcome is held, the save's own news
 // is told where it lands and marks only its own request, and Notes tells the older outcome when it is next shown
-// (FOLLOUP_UI_PORT §11).
+// (FOLLOUP_APP §11).
 // note-03's transcription fails with Notes gone, so Notes has not told it; then a Note is saved on Home, which starts
 // Notes' request for it.
 void SaveNoteOverUntoldFailure()
@@ -1149,7 +1149,7 @@ void TestSaveHoldsOutcome()
 }
 
 // The save's transcription lands while Notes shows the outcome it held: the save's news is Notes' next and waits for
-// that toast to go, rather than replacing it (record.cpp's TellRequest; FOLLOUP_UI_PORT §11).
+// that toast to go, rather than replacing it (record.cpp's TellRequest; FOLLOUP_APP §11).
 void TestSaveLandsUnderHeldToast()
 {
     SaveNoteOverUntoldFailure();
@@ -1169,7 +1169,7 @@ void TestSaveLandsUnderHeldToast()
 }
 
 // A save that starts no transcription lands on Notes while Notes holds an outcome nobody has seen: "Recording saved" is
-// told first and the outcome when it goes, never told and covered in one pass (record.cpp's LandSave; FOLLOUP_UI_PORT §11).
+// told first and the outcome when it goes, never told and covered in one pass (record.cpp's LandSave; FOLLOUP_APP §11).
 void TestSavedOverHeldOutcome()
 {
     HoldNote03(false);
@@ -1231,7 +1231,7 @@ void TestSavedOverHeldOutcome()
 }
 
 // An outcome that lands while a write's toast stands on Notes waits for it, through the listing's redraw too, and is
-// told when it goes (timeline_page.cpp's ApplyRecordingsPage; FOLLOUP_UI_PORT §11).
+// told when it goes (timeline_page.cpp's ApplyRecordingsPage; FOLLOUP_APP §11).
 void TestOutcomeWaitsForWriteToast()
 {
     router::PopToRoot();
@@ -1368,7 +1368,7 @@ void TestUnlockBeforeHeldOutcome()
 }
 
 // A held outcome's toast is never cut short: a redraw under it keeps it, and the newer request's outcome landing under
-// it is told only when it goes (FOLLOUP_UI_PORT §11).
+// it is told only when it goes (FOLLOUP_APP §11).
 void TestNewerWaitsForHeldToast()
 {
     HoldNote03(false);
@@ -1455,7 +1455,7 @@ void TestPressLeavesNews()
 
 // A finger resting on the glass as the first outcome's 5 s run out: LVGL reads it pressed pass after pass, and the
 // next outcome waits for the lift without holding LVGL's task (a wait re-posted at once would never reach the read),
-// then is told once (FOLLOUP_UI_PORT §11).
+// then is told once (FOLLOUP_APP §11).
 bool s_finger_down = false;
 
 void TestFingerDownDefersNews()
@@ -1488,7 +1488,7 @@ void TestFingerDownDefersNews()
 
 // A row's actions sheet open as the first outcome goes, the second waiting behind it: the sheet closes before its pick
 // acts, so the list draws its rows then and holds the outcome until the pick has told its own news, and tells it when
-// that toast goes — never under it (FOLLOUP_UI_PORT §11).
+// that toast goes — never under it (FOLLOUP_APP §11).
 void TestSheetPickBeforeNews()
 {
     HoldNote03(true);

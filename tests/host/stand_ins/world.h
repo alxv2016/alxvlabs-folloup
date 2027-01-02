@@ -1,6 +1,6 @@
 // The services the live model reads, stood in for on the computer: the card, the archive, the clock, the gauge and USB,
 // NVS, the recorder and the session, the transcription and summary services, Gemini and Wi-Fi. A screen test drawn from
-// the live model (FOLLOUP_UI_PORT §6, step 3b) sets the world here, boots the live model over it with Boot(), and the
+// the live model (FOLLOUP_APP §6) sets the world here, boots the live model over it with Boot(), and the
 // screens draw what the ported logic makes of it — never a mock's variant. The behaviour of each stand-in is the
 // service's own as live_model_test scripts it; that test keeps its own copies, which also count what the model asked.
 // Every screen test that draws from the live model links tests/host/stand_ins/live.sources, which names this file.

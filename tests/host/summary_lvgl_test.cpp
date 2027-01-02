@@ -6,8 +6,8 @@
 // empty line for each cause in its order and Summarize disabled with that line as its reason, the request a press starts, its busy label with Summarize
 // disabled, the wait toast its reason and the ring leaving and returning, a summary showing with Wi-Fi or Gemini gone (U12, U13: Summarize enabled, a
 // press shows the cause as an error toast), the approved toast strings' lines (three at most), the Toast's
-// life (a wait stays, an outcome leaves on the next press or touch, a screen change takes it, the same news told once) and its sounds (FOLLOUP_UI_PORT §9).
-// Every state is drawn from the live model over the services' stand-ins (FOLLOUP_UI_PORT §6, step 3b): the card's recordings and its summaries, the clock,
+// life (a wait stays, an outcome leaves on the next press or touch, a screen change takes it, the same news told once) and its sounds (FOLLOUP_APP §9).
+// Every state is drawn from the live model over the services' stand-ins (FOLLOUP_APP §6): the card's recordings and its summaries, the clock,
 // the gauge, Wi-Fi and Gemini set in tests/host/stand_ins/world.h, a request started by a press on Summarize and its outcome told by the summary service.
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh summary_lvgl
@@ -1013,7 +1013,7 @@ void TestToastLife()
 }
 
 // An outcome is told once: the screen built again, after Home, shows it quietly with no toast and no sound; a wait shows whenever the screen is built while it
-// lasts; the outcome of a new request is told once again (FOLLOUP_UI_PORT §9).
+// lasts; the outcome of a new request is told once again (FOLLOUP_APP §9).
 void TestToldOnce()
 {
     for (const bool done : {true, false}) {

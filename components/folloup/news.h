@@ -1,4 +1,4 @@
-// The news a screen tells with the kit's Toast, held while the lock screen covers that screen (FOLLOUP_UI_PORT §10, §11, §12): one copy, so the screens cannot drift. Notes and
+// The news a screen tells with the kit's Toast, held while the lock screen covers that screen (FOLLOUP_APP §10, §11, §12): one copy, so the screens cannot drift. Notes and
 // To-dos also share the transcription's news below, one copy of when it shows and in what words. AfterSoundMs is the
 // wait for news told with a sound still playing: Record's stop and the lock screen's unlock.
 
@@ -22,7 +22,7 @@ namespace folloup {
 inline constexpr int32_t kFooterToastLowest = widgets::FooterTilesTop(kGlassH);
 
 // Where a toast stands on a screen whose foot buttons stand `xl` over the footer's tiles (Time's Save, Wi-Fi's Scan and Connect): its foot is the buttons' foot, so the toast covers them
-// whole and no strip of a button shows above it, at one line or three (DESIGN → Exceptions → A recording's news covers a screen's foot buttons; FOLLOUP_UI_PORT §16, §17).
+// whole and no strip of a button shows above it, at one line or three (DESIGN → Exceptions → A recording's news covers a screen's foot buttons; FOLLOUP_APP §16, §17).
 inline constexpr int32_t kFootButtonToastLowest = kFooterToastLowest - design_tokens::kSpacingXl + design_tokens::kSpacingLg;
 
 // What news waiting behind a sound keeps past the sound's end. The notes' sum is the sound's length from the buzzer's
@@ -57,7 +57,7 @@ void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const language::Text &w
 bool ToastSays(const char *words);
 
 // The transcription's news, once, as the Toast in the words the string table gives: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first
-// time any screen is built or open after it, and a screen built again after that shows nothing and sounds nothing (Vibe check's and Summary's rule, FOLLOUP_UI_PORT §9, §10).
+// time any screen is built or open after it, and a screen built again after that shows nothing and sounds nothing (Vibe check's and Summary's rule, FOLLOUP_APP §9, §10).
 // `mark_told` is the model's MarkNotesTold or MarkTodosTold, called when an outcome was shown.
 void TellTranscription(lv_obj_t *screen, int32_t lowest_top, const TranscribeRequest &request, void (*mark_told)());
 // An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again (`[R]`, as Vibe check's does). Nothing with no `screen`.

@@ -29,7 +29,7 @@ constexpr const char *kAlt[kCards] = {
     "FolloUp, by ALXV Labs, with a check",
 };
 
-// The words over each illustration, in `caption` (FOLLOUP_UI_PORT §18): x from the picture's left edge, y the middle of the block. LVGL never wraps a label, so each line break is in the words.
+// The words over each illustration, in `caption` (FOLLOUP_APP §18): x from the picture's left edge, y the middle of the block. LVGL never wraps a label, so each line break is in the words.
 // `TestLabels` fails a label whose ink passes the card's inset, or a gap under `spacing.sm` (card 3's is exactly `spacing.md`); `TestLabelPlaces` measures each against its button or arrow.
 // The words are FillWords', read at each build.
 widgets::CarouselLabel s_record_labels[] = {{"", 210, 106}, {"", 210, 196}};
@@ -56,7 +56,7 @@ constexpr int32_t kLanguageY = 183;
 constexpr int32_t kLanguageW = dt::kSpacingContent - 2 * dt::kSpacingCardInset;
 constexpr int32_t kLanguageH = dt::kTypographyCaption.line_px + dt::kSpacingPairSm + dt::kSpacingTarget;
 
-// The six cards, their words FillWords'. The word on screen is "focus", never "ring" (FOLLOUP_UI_PORT §5, §18).
+// The six cards, their words FillWords'. The word on screen is "focus", never "ring" (FOLLOUP_APP §5, §18).
 widgets::CarouselCard s_cards[kCards];
 
 void FillWords()
@@ -81,7 +81,7 @@ void FillWords()
 }
 
 // The title in `label` and the words in `caption`, `pair-md` between them. Mock 5 set the words in `caption-loose`; at the 26 px scale six lines of it on cards 2 and 3 and five on card 6 leave
-// the illustration no room (`caption-loose` is 40 px a line), so the words take `caption`'s 32 (FOLLOUP_UI_PORT §18, a forced difference for the person's look).
+// the illustration no room (`caption-loose` is 40 px a line), so the words take `caption`'s 32, the person's "Tighter lines, 32 px" (FOLLOUP_APP §5).
 constexpr ui::Type kTitleRole = ui::Type::kLabel;
 constexpr ui::Type kBodyRole = ui::Type::kCaption;
 
@@ -106,7 +106,7 @@ void OnLeave(void *)
 }
 
 // A language picked in card 1's list (language_change.h): one the Sticky saved puts the focus on Next, so OK goes on to
-// card 2 and DOWN does not meet Skip first; the redraw keeps that place (FOLLOUP_UI_PORT §18). A refusal's toast stands
+// card 2 and DOWN does not meet Skip first; the redraw keeps that place (FOLLOUP_APP §18). A refusal's toast stands
 // over Back and Next, the focus left on the field.
 void OnLanguage(lv_event_t *)
 {

@@ -1,5 +1,5 @@
 // The Wi-Fi service's station side, ported from the earlier firmware's wifi_service.cpp with its names and logic kept
-// (FOLLOUP_UI_PORT §19, slice 4), and its access point, Byte 90's (the setup page's slice). What changes is in the header.
+// (FOLLOUP_APP §19, Wi-Fi), and its access point, Byte 90's (FOLLOUP_APP §19, The access point). What changes is in the header.
 
 #include "wifi_service.h"
 
@@ -602,7 +602,7 @@ bool PreloadApConfig()
 constexpr uint8_t kOfferDns = 0x02;
 
 // The access point's DHCP server offers its own address as the DNS, so a phone that joins asks the setup page's DNS
-// and its captive check lands on the page (FOLLOUP_UI_PORT §19, The setup page's server). The option is set only with
+// and its captive check lands on the page (FOLLOUP_APP §19, The setup page's server). The option is set only with
 // the server stopped, and the server is started again whatever else failed, or no phone gets an address. Once a netif.
 void OfferApDns(esp_netif_t *netif)
 {

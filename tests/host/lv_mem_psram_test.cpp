@@ -1,8 +1,8 @@
-// Host test of LVGL's allocator on the Sticky (components/lvgl_display/lv_mem_psram.cpp), slice 4, on the computer:
+// Host test of LVGL's allocator on the Sticky (components/lvgl_display/lv_mem_psram.cpp), on the computer:
 // ESP-IDF's heap is a stand-in (tests/host/stubs/esp_heap_caps.h) that tells the test the caps each block was asked
 // with, and nothing of LVGL is linked. It checks that every block LVGL asks for, and every block it grows, prefers
 // PSRAM and falls back to internal RAM, both 8-bit, so a screen as full as Wi-Fi's with its keyboard leaves the radio
-// its internal RAM (FOLLOUP_UI_PORT §19, Wi-Fi's memory); that a freed block goes back to the heap; and that the pool
+// its internal RAM (FOLLOUP_APP §19, Wi-Fi's memory); that a freed block goes back to the heap; and that the pool
 // calls LVGL's own allocator offers are refused, as the C library's are.
 // host-sources: components/lvgl_display/lv_mem_psram.cpp
 // Build and run: bash tests/host/run.sh lv_mem_psram

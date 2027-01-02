@@ -1,4 +1,4 @@
-# web_portal is the setup page's server (APP_ARCHITECTURE §10; FOLLOUP_UI_PORT §19, The setup page's server), ported
+# web_portal is the setup page's server (APP_ARCHITECTURE §10; FOLLOUP_APP §19, The setup page's server), ported
 # from Byte 90's components/web_portal and trimmed to Wi-Fi, the Gemini key, the time and the language: while the
 # access point is up, an HTTP server on port 80 bound to its interface that serves the page embedded in www/ and the
 # JSON API of web/portal/contract.json, and a captive DNS on its address. A shared component that names no feature: the

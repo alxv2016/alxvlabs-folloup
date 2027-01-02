@@ -1,5 +1,5 @@
 // What the card-detect poll does with each reading: mount, drop or nothing. Pure, so tests/host checks it on the
-// computer (FOLLOUP_UI_PORT §19); storage_service::ReconcileCard acts on it. New to the port: the old noticed a card
+// computer (FOLLOUP_APP §19); storage_service::ReconcileCard acts on it. New to the port: the old noticed a card
 // only at boot (the person's yes of 2026-12-21).
 
 #pragma once

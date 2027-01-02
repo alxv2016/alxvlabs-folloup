@@ -1,4 +1,4 @@
-// The live auto-sleep (FOLLOUP_UI_PORT §19, slice 6): the board's side of auto_sleep — the accelerometer, USB, what keeps the
+// The live auto-sleep (FOLLOUP_APP §19, Auto-sleep): the board's side of auto_sleep — the accelerometer, USB, what keeps the
 // card or the clock busy, and the chip's light sleep until OK — on the device only.
 
 #pragma once

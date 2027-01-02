@@ -46,7 +46,7 @@ name.
    action the same verb.
 7. The flow's neighbours: [APP_ARCHITECTURE §7](../../docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus) — the screen
    stack, overlays, the status line, the footer's moves, going back — and
-   [FOLLOUP_UI_PORT](../../docs/FOLLOUP_UI_PORT.md) for the screen's port, the model it reads and what is marked for removal.
+   [FOLLOUP_APP](../../docs/FOLLOUP_APP.md) for how the screen is built, the model it reads and the decisions behind it.
 
 The docs win over the skills; report a disagreement, never resolve it yourself. The kit records the person's yes on a
 brief with `verify.py approve <flow>_ux<n>.md --kind ux`, and on a string table with `--kind copy`; `verify.py run`

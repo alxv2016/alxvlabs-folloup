@@ -1,5 +1,5 @@
 // Time's rules that need no LVGL: the years the Year roller holds, leap years, how many days a month has, and the status bar's clock in words. Pure, so tests/host checks them on the
-// computer with no board (FOLLOUP_UI_PORT §17).
+// computer with no board (FOLLOUP_APP §17).
 
 #pragma once
 
@@ -19,7 +19,7 @@ constexpr bool IsLeap(int year)
     return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 }
 
-// The days in `month` (1 to 12) of `year`: the Day roller stops here (the person's ruling, FOLLOUP_UI_PORT §5). A month outside 1 to 12 has 31, as the earlier firmware's check allows.
+// The days in `month` (1 to 12) of `year`: the Day roller stops here (the person's ruling, FOLLOUP_APP §5). A month outside 1 to 12 has 31, as the earlier firmware's check allows.
 constexpr int DaysInMonth(int year, int month)
 {
     switch (month) {

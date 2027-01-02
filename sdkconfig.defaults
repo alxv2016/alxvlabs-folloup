@@ -24,7 +24,7 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
 # the scarce internal RAM keeps for the radio (STICKY_HARDWARE_SPECS §2), and any marked EXT_RAM_BSS_ATTR.
 CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
 # The Wi-Fi driver's and lwip's buffers in PSRAM first: malloc gives LVGL's screens internal RAM until it is full, which
-# left the driver 167 bytes with the Wi-Fi screen and its keyboard built on a V1.0 (FOLLOUP_UI_PORT §19, slice 4). What
+# left the driver 167 bytes with the Wi-Fi screen and its keyboard built on a V1.0 (FOLLOUP_APP §19, Wi-Fi's memory). What
 # must be DMA memory is then taken in internal RAM once, at the radio's start, before the screens fill it.
 # The rest is the "Minimum" rank of Espressif's Wi-Fi performance guide for octal PSRAM, about 35 Mbit/s, far above a
 # join, the clock and a short upload (the person, 2026-12-22, "Both: about 31 KB"): the driver's fast paths run from
@@ -90,7 +90,7 @@ CONFIG_LV_BIN_DECODER_RAM_LOAD=y
 CONFIG_LV_USE_TRANSLATION=y
 
 # The card's filesystem: long names, read for the storage test and the archive's ids; volume labels, so Format SD names the card
-# FOLLOUP as the earlier firmware did (FOLLOUP_UI_PORT §19).
+# FOLLOUP as the earlier firmware did (FOLLOUP_APP §19).
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_USE_LABEL=y
 

@@ -3,7 +3,7 @@
 
     speak_record.py [--port PORT] [--phrase "..."] [--ms 5000] [--hold] [--play] [--out DIR]
 
-The walk of slice 3's microphone (FOLLOUP_UI_PORT §19). The phrase is rendered first with `say` and converted to 16 kHz
+The walk of the microphone (FOLLOUP_APP §19). The phrase is rendered first with `say` and converted to 16 kHz
 mono with `afconvert`. Then the board is sent `mic record <ms>`. On its `mic: recording` line the Mac waits --lead-ms
 and plays the phrase through its speaker with `afplay`, so the clip opens on the room and then holds the speech.
 `mic dump` brings the clip back as base64 lines between `@mic begin` and `@mic end <crc32>`. The CRC is checked, and
@@ -11,7 +11,7 @@ the clip is written as a WAV next to the rendered phrase in --out. Each run's li
 of an earlier run still in the port's buffer is never read as this run's; a dump of another run's clip is refused,
 and a garbled one is asked for again. `--selftest` checks all of that, and the judge, against a scripted board.
 
-`--hold` walks Record as a person does (FOLLOUP_UI_PORT §19, Record's hold and save): `mic hold` holds OK for --ms and the 1 s
+`--hold` walks Record as a person does (FOLLOUP_APP §19, Record's hold and save): `mic hold` holds OK for --ms and the 1 s
 that makes a hold, the phrase plays on the recorder's `Recording started` line, the live model's stop line says what
 the session's check found, OK answers "Save recording as" (its first row, Note), and `mic dump <id>` brings the saved
 clip back from the card. The recorder drops its first 200 ms, so the judge looks for the phrase 200 ms sooner.
@@ -102,7 +102,7 @@ def run_id(line):
 def record(s, ms, on_recording):
     """Sends `mic record` and reads this run's lines: its `mic: recording #<seq>` calls `on_recording()`, which
     starts the phrase and returns something to `wait()` on, and only `mic: ready #<seq>` ends it. A ready of an
-    earlier run, still in the port's buffer, ends nothing (FOLLOUP_UI_PORT §19, the microphone's bench words).
+    earlier run, still in the port's buffer, ends nothing (FOLLOUP_APP §19, the microphone's bench words).
     Returns the run's id and its lines."""
     s.reset_input_buffer()
     s.write(("mic record %d\n" % ms).encode())
@@ -256,7 +256,7 @@ def dump(s, seq, timeout_s, word="mic dump"):
 
 def envelope(samples):
     """The RMS of each 20 ms frame about its own mean: the capture holds an offset near 1900 that drifts by hundreds
-    over a clip (FOLLOUP_UI_PORT §19, the microphone), which one mean for the whole clip would count as sound."""
+    over a clip (FOLLOUP_APP §19, the microphone), which one mean for the whole clip would count as sound."""
     out = []
     for i in range(0, len(samples) - FRAME + 1, FRAME):
         frame = samples[i:i + FRAME]

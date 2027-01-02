@@ -1,4 +1,4 @@
-# storage_service is the earlier firmware's storage service, ported with its logic kept (FOLLOUP_UI_PORT §19): the
+# storage_service is the earlier firmware's storage service, ported with its logic kept (FOLLOUP_APP §19): the
 # MicroSD card mounted before the panel and kept mounted, every operation with the shared SPI bus held, Format SD on a
 # worker of its own; sector_cache.cpp keeps the card's sectors through a scan. A shared component the folloup feature
 # requires; it names no feature.

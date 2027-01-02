@@ -1,4 +1,4 @@
-# The sources every screen test drawn from the live model links (FOLLOUP_UI_PORT §6, step 3b): the kit, the router,
+# The sources every screen test drawn from the live model links (FOLLOUP_APP §6): the kit, the router,
 # every FolloUp screen, the live model and its lists, summaries, Wi-Fi and Gemini, and the services' stand-ins in
 # world.cpp. A test names it with `// host-sources: @tests/host/stand_ins/live.sources` and adds only what is its own.
 # folloup.cpp is not here: it installs the board's sleep and the microphone's bench word besides, which folloup_lvgl_test

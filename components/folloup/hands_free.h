@@ -1,4 +1,4 @@
-// Hands-free: "Hey Sticky" starts a recording (FOLLOUP_UI_PORT §20). LVGL's task owns the trigger: a timer asks the
+// Hands-free: "Hey Sticky" starts a recording (FOLLOUP_APP §20). LVGL's task owns the trigger: a timer asks the
 // wake word's listener to listen only while the phrase can be answered at the glass — awake, Mic and Wake word on, no
 // overlay, no lock screen, no recording or its sheet, a card in, no format running — and to stop otherwise, and the phrase heard begins
 // Record's hands-free recording (record::BeginHandsFree), which a clip being written or a transcription running refuses

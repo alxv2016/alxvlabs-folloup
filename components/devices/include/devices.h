@@ -94,7 +94,7 @@ esp_err_t ListenLevel(uint32_t ms, float *rms, int *peak);
 // The same in steps, for a run of levels read with one settling (the console's `sound band`): StartListening powers the
 // microphone and drops at least `settle_ms` of samples — its power-up and its filter's start, never in a level — and
 // ReadLevel reads levels until StopListening powers it off. One listener at a time, and none while a capture holds the
-// microphone: the channel and PDM_EN are microphone_service's (FOLLOUP_UI_PORT §19), this only asks.
+// microphone: the channel and PDM_EN are microphone_service's (FOLLOUP_APP §19), this only asks.
 esp_err_t StartListening(uint32_t settle_ms);
 esp_err_t ReadLevel(uint32_t ms, float *rms, int *peak);
 void StopListening();
@@ -109,7 +109,7 @@ struct Card {
     char name[16] = {};
 };
 // Checks card detect, mounts at /sdcard, reads the size and the root, and unmounts — the shared bus stays up.
-// Never call it while storage_service holds /sdcard (FOLLOUP_UI_PORT §19).
+// Never call it while storage_service holds /sdcard (FOLLOUP_APP §19).
 esp_err_t ProbeCard(Card *out);
 
 }  // namespace devices

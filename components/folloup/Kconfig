@@ -5,7 +5,7 @@ menu "FolloUp bench"
         default n
         help
             Lets the bench console store a Gemini API key (gemini key <key>) and erase it (gemini forget), for testing
-            until the setup page takes the key (FOLLOUP_UI_PORT §19, slice 5). Off in every shipped build: an image
+            without the setup page (FOLLOUP_APP §19, Gemini's key at the bench). Off in every shipped build: an image
             with it on takes a secret over its serial line (SECRETS §7). The bench turns it on in sdkconfig.bench,
             built in build-bench/, and tests/bench/gemini_key.py sends the key from the person's own file.
 
@@ -25,7 +25,7 @@ menu "FolloUp bench"
             Lets the bench console make the setup page's time writes from inside the Sticky (page zone <index>,
             page time phone|hand <YYYY-MM-DDTHH:MM:SS>, page time bad), through the route's own decision, save and
             outcome with only the HTTP hop skipped, so the bench walks them and their cue with no phone on the access
-            point (FOLLOUP_UI_PORT §19, The setup page's writes on the bench). No join, disconnect, forget, scan or
+            point (FOLLOUP_APP §19, The setup page's writes on the bench). No join, disconnect, forget, scan or
             key write: those touch the live network or a secret. Off in every shipped build: the person chose a
             bench-only word (2026-12-27). The bench turns it on in sdkconfig.bench.
 
@@ -35,7 +35,7 @@ menu "FolloUp bench"
         help
             Lets the bench console ask for a check of the card (index forget), as a wake from the chip's light sleep
             does, with USB attached: auto-sleep never sleeps the chip on USB, and a forced sleep needs a hand on OK
-            to wake it (FOLLOUP_UI_PORT §19, Auto-sleep). It erases which cards were told of as not seen before (index
+            to wake it (FOLLOUP_APP §19, Auto-sleep). It erases which cards were told of as not seen before (index
             forget told), so the next boot tells one again. It also counts what Archive would move (index count), runs
             Archive (index archive) and moves the card's archive back to the lists (index restore), the bench's way back.
             And it times one FatFS listing of the card's folders and finding a file in each by name (index scan), and

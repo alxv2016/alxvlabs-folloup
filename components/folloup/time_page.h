@@ -1,4 +1,4 @@
-// Time: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §5, §17). A time zone in a dropdown, the rollers' hour, minute, AM or PM over month, day and year, Sync and Save
+// Time: the earlier firmware's page on the kit, over the model (FOLLOUP_APP §5, §17). A time zone in a dropdown, the rollers' hour, minute, AM or PM over month, day and year, Sync and Save
 // side by side, and the global footer, whose Time tile is its own. Save keeps a picked zone and, when a roller was edited, the rollers' time, with Wi-Fi or without; Sync keeps a picked zone and asks the network
 // for the time, and is disabled with no network joined (the person, 2026-12-25). The save and the sync are told as the kit's Toast. While a sync runs both buttons are disabled.
 
@@ -21,7 +21,7 @@ std::unique_ptr<router::Screen> Make();
 // `generation`, an outcome only once in all (the model's `told`), a sync's wait whenever the screen is built while it lasts. Sync follows `data.connected`: enabled while a network is joined, and
 // disabled when it is lost or none is joined, in the same pass as the status bar's Wi-Fi glyph. The rollers follow `data.clock` when its revision changed, except
 // where the person has edited and not saved, and a roller that is open. When `page_revision` changed, the setup page set the zone or the clock: the zone's field follows unless a zone was
-// picked, and the rollers unless a roller kept a change, each on its own (FOLLOUP_UI_PORT §17). Does nothing when the screen is not up.
+// picked, and the rollers unless a roller kept a change, each on its own (FOLLOUP_APP §17). Does nothing when the screen is not up.
 void Apply(const TimeData &data, const widgets::DeviceStatus &status);
 
 // What the screen holds, for the tests: nullptrs while it is not up.

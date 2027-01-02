@@ -1,7 +1,7 @@
 // The archive of recordings on the MicroSD card: each recording a `<id>.wav`, its metadata `<id>.json` and, once
 // transcribed, its `<id>.txt`, under `recordings/` (Notes and Ideas) or `todos/` (To-dos), a deleted one moved to
 // `trash/<folder>/`; and the counts Home shows, from the index of them. Ported from the earlier firmware's
-// recording_archive_service with its logic kept, so a card it wrote reads as it is (FOLLOUP_UI_PORT §19); its counts
+// recording_archive_service with its logic kept, so a card it wrote reads as it is (FOLLOUP_APP §19); its counts
 // are no longer cached in NVS, and arrive with the boot's check of the card (CheckCard).
 //
 // Archive: the person moves the older recordings to `archive/<YYYY-MM>/`, or `archive/undated/`, which nothing on the
@@ -12,7 +12,7 @@
 // The index: the archive keeps, in PSRAM, the recordings the Sticky lists, each with its metadata, its transcript's
 // snippet (SnippetOf) and its two small files' sizes and dates, never the whole words; and every write (SaveClip,
 // SaveTranscript, DeleteRecording, the Mark* calls, UpdateRecordingTag) brings it in step with what it wrote and takes
-// the counts from it; the old rescanned the card after each write (APP_ARCHITECTURE §12, FOLLOUP_UI_PORT §19 rule 3).
+// the counts from it; the old rescanned the card after each write (APP_ARCHITECTURE §12, FOLLOUP_APP §19, The services' rules, rule 3).
 // Its copy in the flash, one for each of the eight cards used last, outlives a power-off.
 //
 // The check (CheckCard): one listing of the card's folders, no file opened, held against the index. A recording gone
@@ -75,7 +75,7 @@ struct RecordingMetadata {
 // The lists' order, newest first, which Archive keeps the head of. A recording with its instant goes by it. One
 // saved with no clock comes after, by its id, `rec_<seconds>_<microseconds>` since boot read as numbers, so within one
 // boot it is the save order; an id of another form comes after those, by its text. Never by the file's modification
-// time, which the old used: Mark complete rewrites the file, and the row would jump (FOLLOUP_UI_PORT §19, the lists).
+// time, which the old used: Mark complete rewrites the file, and the row would jump (FOLLOUP_APP §19, The lists).
 // The id breaks every tie, so each listing gives one order.
 inline bool Newer(const RecordingMetadata &a, const char *a_id, const RecordingMetadata &b, const char *b_id)
 {
@@ -100,7 +100,7 @@ inline bool Newer(const RecordingMetadata &a, const char *a_id, const RecordingM
 }
 
 // Whether it is done: the one answer the box in Follow-ups, the box in To-dos and Home's tracker give
-// (FOLLOUP_UI_PORT §5). A To-do is done by either flag, as a card may hold one ticked in one list alone; a Note or an
+// (FOLLOUP_APP §5). A To-do is done by either flag, as a card may hold one ticked in one list alone; a Note or an
 // Idea only as a follow-up.
 inline bool Done(const RecordingMetadata &metadata)
 {
@@ -265,7 +265,7 @@ bool DeleteRecording(const std::string &recording_id);
 // Reads a recording's WAV back into a clip (to transcribe it again); nullptr when it cannot be read.
 recording_service::RecordedClipPtr LoadClip(const std::string &recording_id);
 
-// The longest transcript ReadTranscript reads: twice the 32 KB Gemini may answer with (FOLLOUP_UI_PORT §19, Transcribe).
+// The longest transcript ReadTranscript reads: twice the 32 KB Gemini may answer with (FOLLOUP_APP §19, Transcribe).
 constexpr size_t kMaxTranscriptBytes = 64 * 1024;
 // A recording's transcript as its `.txt` on the card holds it, untrimmed: the words a screen or a summary shows whole,
 // read from the card on the caller's task in one hold of the bus, never from the index. The folder the index has it in

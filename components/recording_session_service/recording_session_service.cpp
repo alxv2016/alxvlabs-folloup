@@ -1,5 +1,5 @@
 // The recording session, ported from the earlier firmware's recording_session_service.cpp with its names and logic
-// kept (FOLLOUP_UI_PORT §19, slices 3 and 5).
+// kept (FOLLOUP_APP §19, The recording and Transcribe).
 //
 // What changes from the old: a hold is refused while the caller's Context says a transcription runs as well as while
 // transcription_service has one in flight, since the model's request outlives the service's by the hop to LVGL's
@@ -77,7 +77,7 @@ GuardrailResult ValidateClip(const recording_service::RecordedClip &clip, uint32
 
     // A window's peak is taken from its own mean, not from zero: the capture's slow offset, 1400 to 1900, would pass the
     // old's 700 in every window, silence too. A 15 ms window's mean is the offset; speech is what swings about it
-    // (FOLLOUP_UI_PORT §19, The recording).
+    // (FOLLOUP_APP §19, The recording).
     size_t speech_windows = 0;
     size_t window_fill = 0;
     int64_t window_sum = 0;

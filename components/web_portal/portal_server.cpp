@@ -29,7 +29,7 @@ constexpr const char *kTag = "web_portal";
 // read 1,140 B free at 6,144 B under a heavier handler than any here ([MEAS] in Byte 90's repo); this one holds a
 // request's headers and builds the state on the heap. NoteServerStack logs what the walk measures.
 constexpr size_t kServerStack = 8192;
-// Under LVGL's task (4) and the keys' (5), as the Wi-Fi service's worker (FOLLOUP_UI_PORT §19, The setup page's server).
+// Under LVGL's task (4) and the keys' (5), as the Wi-Fi service's worker (FOLLOUP_APP §19, The setup page's server).
 constexpr unsigned kServerPriority = 3;
 // The API's routes and the catch-all.
 constexpr size_t kMaxUriHandlers = kApiRoutes + 1;
@@ -79,7 +79,7 @@ esp_err_t SendFile(httpd_req_t *req, const WwwFile &file)
 esp_err_t Redirect(httpd_req_t *req)
 {
     char location[40];
-    // The page is plain HTTP on the Sticky's own WPA2 access point (FOLLOUP_UI_PORT §19, The access point).
+    // The page is plain HTTP on the Sticky's own WPA2 access point (FOLLOUP_APP §19, The access point).
     std::snprintf(location, sizeof(location), "http://%s/", g_ap_ip);
     httpd_resp_set_status(req, StatusLine(302));
     httpd_resp_set_hdr(req, "Location", location);

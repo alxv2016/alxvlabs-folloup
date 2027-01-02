@@ -10,7 +10,7 @@
 // most kSettleMs so the answer shows them done. The key's save and delete, the time's zone and clock, and the
 // language run on a task of their own with an internal stack (portal_flash.cpp), waited for, so the answer says
 // whether NVS and the RTC took them. Every write but a scan tells its outcome through SetWriteHandler once the route
-// has decided it, before its answer, or a join started after its 202: the Sticky sounds it (FOLLOUP_UI_PORT §19, The
+// has decided it, before its answer, or a join started after its 202: the Sticky sounds it (FOLLOUP_APP §19, The
 // setup page's cue), and hears of the time's zone and clock, and of the language (APP_ARCHITECTURE §13), through it.
 // The glass follows the services' events, and tells the key's save, delete and refusal from gemini_service's. A
 // password or a key is read from the body, handed to its service and wiped; it is never logged, never part of an
@@ -367,7 +367,7 @@ struct TimeSave {
     bool zone_moved;  // the zone applied is another than before, whether or not the rest landed
 };
 
-// On the save's own task (RunOnInternalStack), as Time's Save does on the glass (FOLLOUP_UI_PORT §17): the zone first,
+// On the save's own task (RunOnInternalStack), as Time's Save does on the glass (FOLLOUP_APP §17): the zone first,
 // keeping the wall clock (SetZone, an NVS write), then the moment read in it: the phone's clock, which leaves network
 // time on and ends an override (SetPhoneDateTime), or a time set by hand, which holds against it (SetManualDateTime).
 // Either writes the RTC, then the override in NVS, then the system clock. A zone alone leaves a set clock running. A
@@ -491,7 +491,7 @@ void SetWriteHandler(WriteHandler handler)
 }
 
 #ifdef CONFIG_WEB_PORTAL_BENCH_WRITE
-// PUT /api/time's work after the HTTP hop, as Write does it for the route (FOLLOUP_UI_PORT §19, The setup page's
+// PUT /api/time's work after the HTTP hop, as Write does it for the route (FOLLOUP_APP §19, The setup page's
 // writes on the bench): the route's limit, the nesting check, the parse, the text wiped, ApplyTime, the parse freed,
 // then the outcome told. A refusal before ApplyTime is no write the page made, and is not told, as the route's is not.
 // There is no Host, type or socket to check: the body comes from the bench, not a phone. Host-tested beside the route

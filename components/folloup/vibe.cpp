@@ -29,7 +29,7 @@ constexpr int32_t kCardY = kTitleY + dt::kTypographyHeadline.line_px + dt::kSpac
 constexpr int32_t kCardH = kGlassH - dt::kSpacingFooter - kCardY;
 constexpr int32_t kFootY = card::FootY(kCardH);
 // The words stand nine whole lines of `title` a page: between the header line and the foot there is room for 9.5, and the half line is left blank under
-// the last, inside the view, so the view ends exactly `card-inset` over the foot (FOLLOUP_UI_PORT §10).
+// the last, inside the view, so the view ends exactly `card-inset` over the foot (FOLLOUP_APP §10).
 constexpr int32_t kWordsLines = 9;
 constexpr int32_t kStep = dt::kSpacingTarget + dt::kSpacingStepGap;  // a foot button and the gap to the next
 // A toast stands in the foot's place, as the approved draft has it: its foot on the card's inner foot, so its own `lg` over `lowest_top` puts that here.
@@ -92,7 +92,7 @@ const char *LineOf(const IdeasData &data)
         return cause;
     }
     // Details' busy line, broken before "it’s done." as the approved draft has it, so no word stands alone on the last line
-    // (FOLLOUP_UI_PORT §5, §10).
+    // (FOLLOUP_APP §5, §10).
     if (data.other_busy) {
         return tr::kVibeAnotherTranscribing;
     }
@@ -100,7 +100,7 @@ const char *LineOf(const IdeasData &data)
 }
 
 // Transcribe is disabled while a transcription is being made, this screen's or another owner's, and while Wi-Fi or
-// Gemini is missing (FOLLOUP_UI_PORT §10).
+// Gemini is missing (FOLLOUP_APP §10).
 bool TranscribeOff(const IdeasData &data, const IdeaItem &idea)
 {
     return AudioOnly(idea) && (Busy(data) || LineOf(data) != nullptr);
@@ -152,7 +152,7 @@ void LinkReason(const IdeasData &data)
 
 // Shows the news. The toast covers what is under it, and a ring left showing round a control it hides would peek out above it, so the ring comes off while a
 // toast covers the focused control, which keeps the focus. An outcome leaves at the next press or after its 5 s, and the ring shows again; a wait stays
-// until its outcome, and the press rings the control over it (FOLLOUP_UI_PORT §10).
+// until its outcome, and the press rings the control over it (FOLLOUP_APP §10).
 void Toast(widgets::ToastKind kind, const char *words)
 {
     ShowNews(s.root, kind, words, kToastLowest);
@@ -178,7 +178,7 @@ void Tell(const TranscribeRequest &request)
 }
 
 // News once: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first time any screen is built or open after it, and a screen
-// built again after that shows nothing and sounds nothing (FOLLOUP_UI_PORT §10). The model keeps `told`, so it outlives the screen.
+// built again after that shows nothing and sounds nothing (FOLLOUP_APP §10). The model keeps `told`, so it outlives the screen.
 void TellNews(const TranscribeRequest &request)
 {
     const bool outcome = request.phase == TranscribePhase::kSucceeded || request.phase == TranscribePhase::kFailed;
@@ -269,7 +269,7 @@ void ShowDeck(const IdeasData &data)
     set_hidden(s.header.line.root, false);
     router::SetHiddenHandingFocus(s.words.frame, false, nullptr);
     lv_label_set_text(s.header.date, idea.date);
-    // The counter is the number of ideas left, the one on show among them: "1" on the last (FOLLOUP_UI_PORT §5).
+    // The counter is the number of ideas left, the one on show among them: "1" on the last (FOLLOUP_APP §5).
     char counter[12];
     std::snprintf(counter, sizeof counter, "%d", data.count);
     card::SetCounter(s.header, counter);
@@ -357,7 +357,7 @@ void OnFollowUp(lv_event_t *)
 }
 
 // Transcribe: the request starts, the box says "Transcribing…" and the wait is the toast. One at a time, as the earlier firmware's guard has it: while one runs
-// Transcribe is disabled and a press never reaches here (FOLLOUP_UI_PORT §10).
+// Transcribe is disabled and a press never reaches here (FOLLOUP_APP §10).
 void OnTranscribe(lv_event_t *)
 {
     const IdeaItem *idea = Shown();
@@ -370,7 +370,7 @@ void OnTranscribe(lv_event_t *)
 }
 
 // An outcome toast that replaced the wait has gone, at a press or after its 5 s, and the transcription still runs: the wait shows again, so a busy Transcribe has its reason on
-// screen (FOLLOUP_UI_PORT §10).
+// screen (FOLLOUP_APP §10).
 void OnToastGone()
 {
     if (s.root != nullptr && Busy(Ideas())) {

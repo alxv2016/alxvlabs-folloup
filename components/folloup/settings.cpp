@@ -70,7 +70,7 @@ static_assert(2 * (kSecondRowY + kRowH) + kStorageH > kPageH, "the page is talle
 struct State {
     Parts p;
     bool active = false;           // Settings is the screen on top: a screen that another covers tells no news, and tells it when it is back (`Enter`)
-    bool stale = false;            // the live card changed under an overlay: shown once on top (FOLLOUP_UI_PORT §19)
+    bool stale = false;            // the live card changed under an overlay: shown once on top (FOLLOUP_APP §19)
     bool generation_seen = false;  // this screen has looked at the format's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     lv_obj_t *parked = nullptr;    // Setup guide, where the ring waits while Format SD is busy; nullptr when it was not ringed on Format SD
@@ -183,7 +183,7 @@ void OnLift()
 }
 
 // An outcome toast has gone, at a press, the focus leaving its raiser or after its 5 s. A format still running shows its wait again, Format SD's
-// linked reason again, so a busy Format SD always has its reason on screen (FOLLOUP_UI_PORT §15 and §10, as Vibe check's). Or, no format running, the
+// linked reason again, so a busy Format SD always has its reason on screen (FOLLOUP_APP §15 and §10, as Vibe check's). Or, no format running, the
 // key's news held while the toast stood — a refusal, a saved or a deleted — is told in its place, once the press that took the toast away has done its
 // own work (TellKeyAfterPress): the toast going and the news coming are one refresh after a button or the 5 s.
 void OnToastGone()
@@ -260,7 +260,7 @@ void DropNotKept(const char *turn_on, const char *turn_off)
     }
 }
 
-// Mic and Wake word are kept at once (FOLLOUP_UI_PORT §20). Mic also says so on the footer's mic of every screen that
+// Mic and Wake word are kept at once (FOLLOUP_APP §20). Mic also says so on the footer's mic of every screen that
 // stands, in the same frame.
 void OnMicToggled(lv_event_t *e)
 {
@@ -392,7 +392,7 @@ void OnLanguage(lv_event_t *)
     }
 }
 
-// Setup guide opens the walkthrough, Welcome, over Settings; leaving it returns here and leaves the first-run flag alone (FOLLOUP_UI_PORT §5, §18).
+// Setup guide opens the walkthrough, Welcome, over Settings; leaving it returns here and leaves the first-run flag alone (FOLLOUP_APP §5, §18).
 void OnSetupGuide(lv_event_t *)
 {
     OpenWelcome(true);
@@ -460,7 +460,7 @@ void ShowStorage(const SettingsData &data)
 }
 
 // Format SD is disabled while a format runs, in the kit's disabled face, reading "Formatting…", the wait toast its linked reason; the ring waits on Setup guide beside it and goes back when the format
-// ends if the person has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §15).
+// ends if the person has not moved it, as Summarize's does (FOLLOUP_APP §9, §15).
 void ShowFormatButton(const SettingsData &data)
 {
     lv_label_set_text(lv_obj_get_child(s.p.format, 0), Busy(data) ? tr::kSettingsFormatting : tr::kSettingsFormatSd);
@@ -533,7 +533,7 @@ void TellArchive(const ArchiveRequest &request)
 }
 
 // The format's news as the Toast, once: a wait shows whenever the screen is built while it lasts; an outcome shows once, the first time any screen is built or open after it, and a screen built again after that
-// shows nothing and sounds nothing (as Summary's, FOLLOUP_UI_PORT §9). The model keeps `told`, so it outlives the screen.
+// shows nothing and sounds nothing (as Summary's, FOLLOUP_APP §9). The model keeps `told`, so it outlives the screen.
 void TellFormat(const FormatRequest &request)
 {
     const bool outcome = request.phase == FormatPhase::kSucceeded || request.phase == FormatPhase::kFailed;
@@ -775,7 +775,7 @@ bool KeyNewsHeld()
 // A recording open, from its start sound to its stop sound, and its save after it — the save sheet and "Saving recording…": the key's news counts
 // Settings covered, so no toast and no sound lands in the clip, and a held refusal is never told just as the sheet closes, to be covered at once by the
 // save's wait. It is told when the save's outcome goes (OnToastGone), or when Settings is next on top with nothing recording ("Fix it",
-// FOLLOUP_UI_PORT §5; §19, The setup page's cue).
+// FOLLOUP_APP §5; §19, The setup page's cue).
 bool Recording()
 {
     return Record().phase != RecordPhase::kIdle;
@@ -786,7 +786,7 @@ bool Recording()
 // (OtherToastShowing): told then it would take that toast's place. Nor while TellKeyAfterPress waits — for the press that took a toast away or closed
 // an overlay (OnCovered's redraw among them) to do its own work, or for the unlock sound to end — whose run tells it. The lock screen's own news is
 // told as that sound ends, before the wait's next run, so it stands first and holds the key's news as any toast does. The news waits, a saved or a
-// deleted as a refusal does ("Show it after", the person, 2026-12-28; FOLLOUP_UI_PORT §19, What holds the key's news), and is told when that toast
+// deleted as a refusal does ("Show it after", the person, 2026-12-28; FOLLOUP_APP §19, What holds the key's news), and is told when that toast
 // goes (OnToastGone), after the press, or the next time Settings is on top ("Show it on return").
 void TellKey(const SettingsData &data)
 {
@@ -846,7 +846,7 @@ bool AccessPointFailed()
         return false;
     }
     // A format's, an Archive's or a scan's outcome standing on the glass keeps it: it is told only once, and the toggle
-    // Off says the rest (FOLLOUP_UI_PORT §19, The access point). So does an Archive's or a scan's wait, the one thing
+    // Off says the rest (FOLLOUP_APP §19, The access point). So does an Archive's or a scan's wait, the one thing
     // that says why nothing responds.
     if (StorageOutcomeShowing() || Moving(Settings()) || Scanning(Settings())) {
         return false;

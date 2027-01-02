@@ -1,4 +1,4 @@
-// The clip (slice 1 of the port); the capture that fills one is capture.cpp (FOLLOUP_UI_PORT §19).
+// The clip; the capture that fills one is capture.cpp (FOLLOUP_APP §19, The recording).
 
 #include "recording_service.h"
 

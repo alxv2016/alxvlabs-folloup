@@ -1,6 +1,6 @@
 // Host test of auto-sleep's board side (components/folloup/live_sleep.cpp), on the computer with no board: the
 // accelerometer, USB, the card, the clock's sync, the display and the light sleep are stand-ins the test sets, and the
-// device table live_sleep gives auto-sleep (FOLLOUP_UI_PORT §19, Auto-sleep) is called as the poll calls it. It checks
+// device table live_sleep gives auto-sleep (FOLLOUP_APP §19, Auto-sleep) is called as the poll calls it. It checks
 // that the accelerometer is read in mg and not read without one; that busy is a card write, a format, a time sync or
 // the access point on;
 // and that the chip's sleep runs in order — the buzzer silenced, LVGL's tick stopped, the touch bus held across the

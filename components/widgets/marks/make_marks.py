@@ -5,7 +5,7 @@ checkbox, the radio, the password field, the dropdown and the Wi-Fi network row 
 FolloUp firmware's icons (GPL-3.0, this repo's licence), the footer's five glyphs, the banner's and the greeting's, and the
 status bar's set, and the follow-up row's and the Sticky's: the transcript, audio and pin glyphs, the previous and next chevrons, and the
 checkbox mark's 16 x 12 check, Vibe check's bin and empty bulb, To-dos' empty mark, and Settings' SD card, and, from BYTE-90's art, the Wi-Fi network line's signal, padlock and check
-(DESIGN → Components → Icons; FOLLOUP_UI_PORT §3, §8, §10, §15, §16).
+(DESIGN → Components → Icons; FOLLOUP_APP §3, §8, §10, §15, §16).
 
     python3 make_marks.py <the agent deck's components/icons/source folder> <BYTE-90's assets/icons folder> <the earlier firmware's assets/icons folder>
 
@@ -154,14 +154,14 @@ OLD_ROW_GLYPHS = [("glyph_transcript", "transcribe", STATUS, "a follow-up with a
                   ("glyph_idea_empty", "idea", PIN_EMPTY, "Vibe check's empty panel's bulb at a 64 px art box"),
                   ("glyph_task_empty", "task-start", PIN_EMPTY, "To-dos' empty page's mark at a 64 px art box")]
 # The earlier firmware's SD card art, cut like Close and Refresh, whose art strokes run 6 px: at about half coverage, so Settings' storage status has the approved
-# mock's 26 x 34 of ink in a 40 px art box (FOLLOUP_UI_PORT §15).
+# mock's 26 x 34 of ink in a 40 px art box (DESIGN → Components → Icons).
 OLD_HALF_GLYPHS = [("glyph_sd_card", "sd_card", SD_CARD, "Settings' storage status: the SD card, at the 40 px art box")]
 
 # The Wi-Fi screen's one-line network row: BYTE-90's signal and padlock, cut by the kit's rule at
 # the 28 px art box ROW_ART. The signals share one box (the union of their ink, so the unlit
 # bars register under the lit ones) and the padlock is trimmed. The check is BYTE-90's check,
 # cropped to its ink and scaled to the signal's width at about half coverage
-# (FOLLOUP_UI_PORT §16; wifi_marks_mock1, option A). (C name, art file, what)
+# (FOLLOUP_APP §16; wifi_marks_mock1, option A). (C name, art file, what)
 ROW_SIGNALS = [("glyph_row_signal_weak", "wifi-1bar", "a network line's signal, weak: the dot"),
                ("glyph_row_signal_fair", "wifi-2bar", "a network line's signal, fair: the dot and one arc"),
                ("glyph_row_signal_strong", "wifi-3bar", "a network line's signal, strong; the unlit bars too")]

@@ -4,10 +4,10 @@
 // approved mock, and what must hold of them: the column and its gaps, the walk (the old Settings' controls and Voice's two, then the footer) and where it opens, the two Network toggles and
 // their coupling, the Voice toggles and what Mic off disables (TestVoice), the page's move by rows, by key and by swipe, with its indicator (TestTurn), the storage status, Format SD
 // and its dialog, its busy button and each outcome with its sound, the Setup guide, touch on the controls, the footer's Settings tile, an outcome that lands under a screen pushed over
-// Settings and is told when Settings is back, and the model's writes (FOLLOUP_UI_PORT §15). The live card: its words
-// and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_UI_PORT §19). The access point's failed start: the toggle Off and the error toast in one refresh,
+// Settings and is told when Settings is back, and the model's writes (FOLLOUP_APP §15). The live card: its words
+// and Format SD, a change drawn on top, held under the dialog, shown on return (FOLLOUP_APP §19). The access point's failed start: the toggle Off and the error toast in one refresh,
 // silent under another screen or a dialog (TestAccessPointFailed).
-// Every state is drawn from the live model over the services' stand-ins (FOLLOUP_UI_PORT §6, step 3b): the card's space
+// Every state is drawn from the live model over the services' stand-ins (FOLLOUP_APP §6): the card's space
 // and a format's steps from the storage stand-in, Wi-Fi's join and the Gemini star from their services' events, the clock
 // and the gauge for the bar; the toggles and Format SD are pressed as a person presses them, and never a mock's variant.
 // host-sources: @tests/host/stand_ins/live.sources
@@ -306,7 +306,7 @@ void SaveFrame(const std::string &name)
 
 // --- Helpers ---------------------------------------------------------------------------------------------------------------------------
 
-// The wait's words for the world's card, 30421 MiB, about 25 s (FOLLOUP_UI_PORT §19).
+// The wait's words for the world's card, 30421 MiB, about 25 s (FOLLOUP_APP §19).
 const std::string kWait25 = "Formatting SD card\xE2\x80\xA6 About 25 seconds. Nothing responds.";
 
 constexpr uint64_t kGiB = 1ULL << 30;
@@ -955,7 +955,7 @@ void TestStorage()
     Ring(p.format);
     SaveFrame("g4_ring_format");
     // The card goes and comes back while Settings stands: the storage status and the footer's mic follow it in one frame
-    // (FOLLOUP_UI_PORT §19).
+    // (FOLLOUP_APP §19).
     Ready();
     Open();
     const fs::Parts q = P();
@@ -1852,7 +1852,7 @@ void TestModel()
     Check(folloup::Settings().format.told, "told once Settings is back on top");
 }
 
-// The live card (FOLLOUP_UI_PORT §19): Settings reads the card the status task read, Format SD asks it, and a change
+// The live card (FOLLOUP_APP §19): Settings reads the card the status task read, Format SD asks it, and a change
 // the status task reads is drawn at once on top, held under the dialog until it closes, and shown on return from a
 // screen pushed over Settings. A 50 GiB card waits about 40 s.
 uint64_t Tenths(int tenths_of_gib) { return static_cast<uint64_t>(tenths_of_gib) * kGiB / 10; }
@@ -1938,7 +1938,7 @@ void TestAccessPointNeedsRadio()
     Settle();
 }
 
-// The access point's start the person asked fails (FOLLOUP_UI_PORT §19, The access point; the approved ap_fail_mock2): Settings on top draws the toggle Off and tells the error toast in
+// The access point's start the person asked fails (FOLLOUP_APP §19, The access point; the approved ap_fail_mock2): Settings on top draws the toggle Off and tells the error toast in
 // the same pass, so the display refreshes once; under another screen or an overlay it stays silent and shows the toggle Off when it is back; an older event tells nothing; a format's
 // wait under it is replaced and comes back, and a format's outcome keeps the glass.
 const std::string kApFailed = "Access point didn\xE2\x80\x99t start. Try again.";
@@ -2120,7 +2120,7 @@ void TestAccessPointFailed()
     TestAccessPointFailedFormat();
 }
 
-// --- The Gemini key's news (FOLLOUP_UI_PORT §19, The Gemini key's news) -------------------------------------------------------------------------------
+// --- The Gemini key's news (FOLLOUP_APP §19, The Gemini key's news) -------------------------------------------------------------------------------
 //
 // The setup page stores or erases the key through gemini_service (its stand-in here is the service's own in what it sets and tells), Google answers the check, and live_gemini raises the news on
 // LVGL's next pass; Settings tells it as the kit's Toast, with the toast's own sound. Everything is driven through those services, never by calling Settings.
@@ -2416,7 +2416,7 @@ void TestKeyNews()
     TestKeyDuringFormat();
 }
 
-// --- The setup page's cue (FOLLOUP_UI_PORT §19, The setup page's cue) ---------------------------------------------
+// --- The setup page's cue (FOLLOUP_APP §19, The setup page's cue) ---------------------------------------------
 // Every write the page makes sounds on the Sticky as its outcome lands — success once it happened, error when it
 // failed — with its words on the page and no toast of its own on the glass. Driven through the live model's real
 // handler (world::PageWrites, as the server's task tells it), live_wifi's real join tracking and live_gemini's real
@@ -2671,7 +2671,7 @@ void TestKeyRefusedInRecording()
 }
 
 // The recording ends on the save sheet: the refusal waits through the sheet and "Saving recording…" (no toast shown there is ever seen), and is told,
-// once and with its sound, when the save's outcome goes ("Fix it", FOLLOUP_UI_PORT §5). Discard on the sheet ends it too: the refusal is told once
+// once and with its sound, when the save's outcome goes ("Fix it", FOLLOUP_APP §5). Discard on the sheet ends it too: the refusal is told once
 // "Recording discarded" goes.
 void TestKeyRefusedAfterSaveSheet()
 {
@@ -2755,7 +2755,7 @@ void Wait(uint32_t ms)
 }
 
 // A redraw of Settings while "Recording saved" stands — the card's free space read again, or a Wi-Fi change — tells no held refusal over it: the
-// save's outcome covers Settings as the format's does. The refusal is told when the outcome goes, once, with its sound ("Fix it", FOLLOUP_UI_PORT §5).
+// save's outcome covers Settings as the format's does. The refusal is told when the outcome goes, once, with its sound ("Fix it", FOLLOUP_APP §5).
 void TestKeyRefusedRedrawDuringSaveOutcome()
 {
     const Marks marks = RefusalHeldBehindSave();
@@ -3208,7 +3208,7 @@ void TestKeyNewsAfterFormat()
     KeyForgotten();
 }
 
-// --- A Mic or Wake word flip whose write is refused (FOLLOUP_UI_PORT §20) ---------------------------------------
+// --- A Mic or Wake word flip whose write is refused (FOLLOUP_APP §20) ---------------------------------------
 
 struct Refusal {
     bool mic_row;  // the Mic row's flip, else Wake word's
@@ -4151,7 +4151,7 @@ void TestArchiveNews()
 }
 
 // The page at boot, its layout and rings, the access point, and the keys' news and refusals.
-// --- Scan files (APP_ARCHITECTURE §12; FOLLOUP_UI_PORT §15) ----------------------------------------------------------
+// --- Scan files (APP_ARCHITECTURE §12; FOLLOUP_APP §15) ----------------------------------------------------------
 
 namespace archive_ns = recording_archive_service;
 using ScanOutcome = archive_ns::ScanOutcome;

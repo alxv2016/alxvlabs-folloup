@@ -312,7 +312,7 @@ void PlaceRows(State *s)
 
 // Draws or clears the line through a built row's words (DESIGN → Components → Timeline). A ticked row's own words carry one object,
 // `spacing.stroke.default` thick, over their ink as LVGL cut them, the three full stops included, on the middle of the font's x-height. The
-// kit draws it: LVGL's `text_decor` takes its thickness from the font, 1 px in these fonts (FOLLOUP_UI_PORT §5).
+// kit draws it: LVGL's `text_decor` takes its thickness from the font, 1 px in these fonts (FOLLOUP_APP §5).
 void ShowStrike(const State *s, Row &row)
 {
     if (s->no_checkbox || !row.item.checked || row.item.state_words) {

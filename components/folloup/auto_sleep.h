@@ -1,4 +1,4 @@
-// Auto-sleep: the earlier firmware's `device_sleep_service` and its runtime, kept in their stages (FOLLOUP_UI_PORT §19,
+// Auto-sleep: the earlier firmware's `device_sleep_service` and its runtime, kept in their stages (FOLLOUP_APP §19,
 // Auto-sleep). After 3 min still and untouched the bar takes the sleep mark, one partial refresh draws it
 // (STICKY_EPAPER_WAVEFORMS §3.7), and the panel sleeps with the frame on the glass; a key, a touch or motion wakes it
 // with a full refresh, OK's waking press doing nothing else. After 30 min from the same start the chip light-sleeps, and
@@ -37,7 +37,7 @@ void Poll(int64_t now_us);
 // The press gate (lvgl_display::SetPressGate): every press and touch is activity; with the panel asleep it wakes it, and
 // OK's press is swallowed; with the chip asleep — its wake still being told — every press is. Awake, a press or touch is
 // swallowed while a hands-free recording runs, which it ends, and while that recording's save sheet closes itself; on the
-// sheet before then it starts the sheet's 5 s again (record::StopOnPress, record::SheetPress; FOLLOUP_UI_PORT §20). From any task.
+// sheet before then it starts the sheet's 5 s again (record::StopOnPress, record::SheetPress; FOLLOUP_APP §20). From any task.
 bool OnPress(lvgl_display::Press press);
 
 }  // namespace folloup::auto_sleep

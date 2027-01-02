@@ -1,6 +1,6 @@
 // Host test of the card-detect poll (components/storage_service/include/card_detect.h), on the computer with no board:
 // a card that goes is dropped, one that arrives is mounted once, one whose mount failed is not tried again on every
-// poll, and a card taken out and put back is mounted again (FOLLOUP_UI_PORT §19). Each sequence drives the CardDetect
+// poll, and a card taken out and put back is mounted again (FOLLOUP_APP §19). Each sequence drives the CardDetect
 // storage_service::ReconcileCard keeps, the mount following each action. Build and run:
 // bash tests/host/run.sh card_detect
 

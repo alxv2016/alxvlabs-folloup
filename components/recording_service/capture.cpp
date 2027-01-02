@@ -1,5 +1,5 @@
 // The capture, ported from the earlier firmware's recording_service.cpp with its names and logic kept
-// (FOLLOUP_UI_PORT §19, slice 3): a task reads the microphone while the recorder is armed or recording, keeps the last
+// (FOLLOUP_APP §19, The recording): a task reads the microphone while the recorder is armed or recording, keeps the last
 // second as a pre-roll, and appends to the clip until Finish, Cancel or the 10 s cap.
 //
 // What changes from the old: Arm skips Enable when the recorder already holds the microphone, and Finish, Cancel and
@@ -30,7 +30,7 @@ constexpr size_t kCaptureChunkSamples = 480;
 constexpr size_t kClipChunkSamples = 4096;
 constexpr uint32_t kReadTimeoutMs = 100;
 // The capture task: its stack holds one 480-sample read, 960 bytes. Its priority is the bench capture's, `mic_record`,
-// above the refresh's scan task and under the input watcher, so a refresh never starves the DMA (FOLLOUP_UI_PORT §19).
+// above the refresh's scan task and under the input watcher, so a refresh never starves the DMA (FOLLOUP_APP §19).
 // The old pinned it to the app core; it is unpinned here, as every task of this firmware is, the archive's worker too.
 constexpr uint32_t kCaptureTaskStackBytes = 4096;
 constexpr UBaseType_t kCaptureTaskPriority = 4;
@@ -507,7 +507,7 @@ void LogDebugStatus()
         std::lock_guard<std::mutex> lock(s_mutex);
         held = s_mic_held;
     }
-    // The port adds the capture task's stack never used, to size kCaptureTaskStackBytes from (FOLLOUP_UI_PORT §19).
+    // The port adds the capture task's stack never used, to size kCaptureTaskStackBytes from (FOLLOUP_APP §19).
     const unsigned stack_free =
         s_capture_task != nullptr ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(s_capture_task)) : 0;
     ESP_LOGI(kTag,

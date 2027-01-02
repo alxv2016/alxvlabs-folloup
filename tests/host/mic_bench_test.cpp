@@ -1,9 +1,9 @@
-// Host test of the microphone's bench words (components/folloup/mic_bench.cpp), slice 3 of the port, on the computer
+// Host test of the microphone's bench words (components/folloup/mic_bench.cpp), on the computer
 // with no board: the `mic` console word against stand-ins for the microphone, the archive and the keys. It checks that
 // `mic record` takes the microphone through its claim, prints its numbered lines and lets the microphone go only when it
 // was granted it; that a microphone held by another is refused; that `mic dump` frames the run it holds and
 // `mic dump <id>` a saved recording or says there is none; that `mic hold` holds OK for its length and refuses one out of
-// bounds; and that `mic` prints the status (FOLLOUP_UI_PORT §19, The microphone's bench words).
+// bounds; and that `mic` prints the status (FOLLOUP_APP §19, The microphone's bench words).
 // host-sources: components/folloup/mic_bench.cpp components/app_hooks/app_hooks.cpp
 // host-sources: components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh mic_bench

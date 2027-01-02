@@ -51,8 +51,8 @@ it, the glass.**
 - **A design the person handed over starts at gate 2** — it is the approved draft.
 - **A new flow, feature or screen starts with a UX brief** — the task, the flow, the states and the behaviour, approved
   by the person before gate 1 (the `ux-designer` skill); the draft follows it, and a change to how it works is a new
-  brief. A change to how an existing screen looks starts at gate 1. A port keeps the old screen's items
-  (FOLLOUP_UI_PORT); an addition is shown as one.
+  brief. A change to how an existing screen looks starts at gate 1. A port keeps the old screen's items;
+  an addition is shown as one.
 - **A token or a principle in DESIGN.md is a draft too** — a specimen of the old and new values on the screens that
   use them, at 480 × 800 on both refreshes, approved before DESIGN.md or the token header changes.
 - **A look only the glass can show is drafted on the glass** — a dither, a refresh mode, a waveform's ghost: the first

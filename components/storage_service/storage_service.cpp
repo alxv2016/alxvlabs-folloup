@@ -46,7 +46,7 @@ constexpr uint32_t kWorkerStackBytes = 6144;
 constexpr UBaseType_t kWorkerPriority = 2;
 constexpr UBaseType_t kQueueDepth = 4;
 
-// The folders the earlier firmware makes on a freshly formatted card (FOLLOUP_UI_PORT §19), each after its parent.
+// The folders the earlier firmware makes on a freshly formatted card (FOLLOUP_APP §19), each after its parent.
 constexpr const char *kDefaultDirectories[] = {
     "recordings", "todos", "summaries", "files", "trash", "trash/recordings", "trash/todos",
 };
@@ -293,7 +293,7 @@ void Dispatch(const Notice &notice)
 
 // Each folder is made below the mount point, one mkdir each, its parents listed before it. The old walked the whole
 // path from "/", making the mount point too; ESP-IDF 6.1's FAT driver answers a mkdir of its volume's root with
-// EINVAL, not EEXIST, which failed every format after the card was wiped (FOLLOUP_UI_PORT §19, the V1.0 walk).
+// EINVAL, not EEXIST, which failed every format after the card was wiped (FOLLOUP_APP §19, Settings' storage and Format SD).
 bool EnsureDefaultDirectories()
 {
     for (const char *directory : kDefaultDirectories) {
@@ -376,7 +376,7 @@ void RefreshMountedSnapshotAndNotify(esp_err_t error)
         RefreshSnapshotStorageLocked();
         if (s_snapshot.mode == Mode::kFormatting) {
             // An operation that ended beside a format: only CompleteOperation ends the format, or the Sticky could
-            // power off, sleep or start another in the middle of it (FOLLOUP_UI_PORT §19).
+            // power off, sleep or start another in the middle of it (FOLLOUP_APP §19).
             return;
         }
         s_snapshot.mode = CardMounted() ? Mode::kAppMounted : Mode::kError;
@@ -649,7 +649,7 @@ esp_err_t RunOnCard(MountedFilesystemHandler handler, void *context, SectorCache
             }
         }
     }
-    // How long the card held the bus: a refresh waits this long (FOLLOUP_UI_PORT §19, the walk).
+    // How long the card held the bus: a refresh waits this long (FOLLOUP_APP §19, Settings' storage and Format SD).
     const int64_t held_ms = (esp_timer_get_time() - started_us) / 1000;
     if (held_ms >= 100) {
         ESP_LOGI(kTag, "the card held the bus %lld ms", static_cast<long long>(held_ms));

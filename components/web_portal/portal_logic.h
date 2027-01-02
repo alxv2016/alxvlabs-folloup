@@ -594,7 +594,7 @@ void Note(Halves &halves, const char *half, int err, int *last)
     *last = err;
 }
 
-// One Start, the same on the Wi-Fi service's task and the retry timer's (FOLLOUP_UI_PORT §19, The setup page's
+// One Start, the same on the Wi-Fi service's task and the retry timer's (FOLLOUP_APP §19, The setup page's
 // server): nothing when both halves run; else, once the access point's interface is found, each half that is down
 // started, the DNS first, and a half already up left alone. Answers 0 when both run, else the first failure: the
 // interface not found (`not_found`), the DNS's, the server's. `Halves` gives bool Find(), bool DnsUp(), bool ServerUp(),

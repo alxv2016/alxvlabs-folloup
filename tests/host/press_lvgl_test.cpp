@@ -6,7 +6,7 @@
 // and writes the event order of a tap — touch, pressed frame, act — to build/host/press/order.txt.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below, against stand-ins
 // for the ESP-IDF headers (tests/host/stubs).
-// Home is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_UI_PORT §6, step 3b).
+// Home is drawn from the live model over the services' stand-ins (tests/host/stand_ins/world.h; FOLLOUP_APP §6).
 // host-sources: @tests/host/stand_ins/live.sources
 // Build and run: bash tests/host/run.sh press
 

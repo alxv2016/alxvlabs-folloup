@@ -4,7 +4,7 @@
 // and built into every image (WAKE_WORD §7.4).
 //
 // The listener runs it: the microphone through the detector on a task of its own, asked to start and stop from
-// LVGL's task, which owns the trigger (FOLLOUP_UI_PORT §20). Start(), Feed() and Stop() are the detector's own, for
+// LVGL's task, which owns the trigger (FOLLOUP_APP §20). Start(), Feed() and Stop() are the detector's own, for
 // one owner on one task — the listener, or the bench's trial with the listener held. GetStats(), TakePeak() and
 // TakePeakMean() from any task.
 #pragma once

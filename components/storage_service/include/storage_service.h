@@ -1,6 +1,6 @@
 // The MicroSD card as FolloUp uses it: mounted once at boot, before the panel, and kept mounted
 // (STICKY_HARDWARE_SPECS §7), every operation on it run with the shared SPI bus held, and Format SD on a worker task of
-// its own. Ported from the earlier firmware's storage_service with its logic kept (FOLLOUP_UI_PORT §19); the card's
+// its own. Ported from the earlier firmware's storage_service with its logic kept (FOLLOUP_APP §19); the card's
 // layout is the old's, so a card it wrote reads as it is.
 //
 // Threads: Init() from one task at boot; the rest from any task but an interrupt. RunWithMountedFilesystem holds the
@@ -96,12 +96,12 @@ public:
 private:
     std::unique_ptr<SectorCache> cache_;
 };
-// The SDSPI card and the shared bus lose their state across light sleep: unmounts and mounts again (slice 6 calls it).
+// The SDSPI card and the shared bus lose their state across light sleep: unmounts and mounts again (only tests call it).
 esp_err_t RecoverAfterLightSleep();
 // Matches the mount to card detect: tries once to mount a card put in after boot, unmounts one taken out. True when
 // it acted, false when nothing came or went or a format is running; a card whose mount failed is tried again only
 // once it is taken out and put back. Cheap when nothing changed (one GPIO read); the caller polls it. New to the
-// port: the old noticed a card only at boot (FOLLOUP_UI_PORT §19, the person's yes of 2026-12-21).
+// port: the old noticed a card only at boot (FOLLOUP_APP §19, the person's yes of 2026-12-21).
 bool ReconcileCard();
 
 // Queues Format SD on the worker, which the first call starts; its start and outcome come as events.

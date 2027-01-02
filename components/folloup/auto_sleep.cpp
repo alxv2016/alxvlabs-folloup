@@ -56,7 +56,7 @@ const char *HeldBy(bool busy)
         return "a recording";
     }
     // A format or an Archive from its yes, or a Scan files from its press, before the card is asked too: the panel's
-    // sleep would take AfterNextFrame's one slot, and it would never start (FOLLOUP_UI_PORT §19, Nothing leaves
+    // sleep would take AfterNextFrame's one slot, and it would never start (FOLLOUP_APP §19, Nothing leaves
     // Settings while a format runs).
     if (busy || NothingResponds()) {
         return "the card or a time sync";
@@ -270,14 +270,14 @@ bool OnPress(lvgl_display::Press press)
         return false;
     }
     // Asleep, OK only wakes. So does any press while a toast that landed on the held glass waits unseen: it never reaches the toast, which keeps its
-    // whole 5 s from the wake's frame, whichever of the wake and LVGL's read runs first ("Keep it for 5 s", FOLLOUP_UI_PORT §5). Else UP, DOWN and a
+    // whole 5 s from the wake's frame, whichever of the wake and LVGL's read runs first ("Keep it for 5 s", FOLLOUP_APP §5). Else UP, DOWN and a
     // touch act. Read before the press is stored: the poll may take a stored press and wake at once, and that wake releases the toast's hold, which
     // this press must not see.
     const bool unseen = widgets::ToastUnseen();
     s_pressed_us = esp_timer_get_time();
     if (stage == Stage::kAwake) {
         // Any press or touch ends a hands-free recording, and is swallowed whole; on its save sheet it starts the 5 s again, and while that sheet
-        // closes itself it is swallowed (FOLLOUP_UI_PORT §20). A touch's move is no press.
+        // closes itself it is swallowed (FOLLOUP_APP §20). A touch's move is no press.
         return press != lvgl_display::Press::kTouchMove && (record::StopOnPress() || record::SheetPress());
     }
     if (s_task != nullptr) {

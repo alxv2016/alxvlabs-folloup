@@ -1,7 +1,7 @@
 // Host test of the recording archive (components/recording_archive_service) against a real folder on the computer,
 // with no board: the storage service is stood in for by a mkdtemp folder as the card's mount point, and the archive's
 // own code writes, checks, scans, lists, marks, loads and moves to the trash there with cJSON's real source
-// (FOLLOUP_UI_PORT §19). It checks that a save lands in recordings/ or todos/ by its tag, that the counts follow each
+// (FOLLOUP_APP §19). It checks that a save lands in recordings/ or todos/ by its tag, that the counts follow each
 // save, mark and delete, that a delete moves the files to trash/<folder>/ and never overwrites one there, that a
 // corrupt metadata file is skipped, that an absent folder lists as empty with ESP_OK, that a failed check keeps the
 // index it had, and that the event handler fires when the lists change. TestIndex holds the index to its promise: each
@@ -432,7 +432,7 @@ void TestMarks(const std::string &note_id, const std::string &task_id, const std
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "the follow-up count follows the mark");
     Check(s_events.back().follow_up_recording_count == 1, "the handler hears the follow-up");
     // A completed follow-up stays a row of Follow-ups, so it is still counted; a Note's is no To-do done
-    // (FOLLOUP_UI_PORT §5).
+    // (FOLLOUP_APP §5).
     Check(archive::MarkRecordingCompleted(note_id, true), "a Note's follow-up is completed");
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 1), "still counted in Follow-ups, and not as a to-do done");
     Check(archive::MarkRecordingCompleted(note_id, false), "and made open again");
@@ -441,7 +441,7 @@ void TestMarks(const std::string &note_id, const std::string &task_id, const std
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 0, 1), "the to-do is open again");
 
     // A To-do that is a follow-up has one done state: marked done it counts in the tracker, and the pin coming or going
-    // leaves it as it is (FOLLOUP_UI_PORT §5).
+    // leaves it as it is (FOLLOUP_APP §5).
     Check(archive::MarkRecordingFollowUp(task_id, true) && archive::MarkRecordingCompleted(task_id, true),
           "a To-do is made a follow-up and marked done");
     Check(Counts(archive::GetSnapshot(), 3, 2, 1, 1, 2), "the tracker counts it done, and Follow-ups still has it");

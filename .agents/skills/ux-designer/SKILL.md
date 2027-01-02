@@ -43,8 +43,8 @@ key and touch does and the sound it gives the `input-and-feedback` skill's.
 
 ## When to use
 
-- A new flow, feature or screen — before its screen is drafted: the UX brief. FolloUp's screens are ported in the
-  order [FOLLOUP_UI_PORT](../../../docs/FOLLOUP_UI_PORT.md) sets; a port keeps the old screen's items and nothing more.
+- A new flow, feature or screen — before its screen is drafted: the UX brief. FolloUp's own screens and their
+  routes are in [FOLLOUP_APP](../../../docs/FOLLOUP_APP.md); a port keeps the old screen's items and nothing more.
 - Deciding how something should work: the interaction model, the steps, the defaults, what can be undone.
 - Structuring the product: Home's rows, the footer's five tiles, what is an overlay and what is a screen, what things
   are called.
@@ -109,7 +109,7 @@ key and touch does and the sound it gives the `input-and-feedback` skill's.
   a status, a wait, a dialog and a held recording's sheet stay (DESIGN → Motion; DESIGN → Exceptions → The toast's
   outcome leaves by itself, The hands-free save sheet saves as Note).
 - **Fold an addition into a port** — a ported screen holds the old screen's items; anything new is shown to the person
-  as new (FOLLOUP_UI_PORT).
+  as new.
 - **Take a request to build, a silence or a judge's pass as the person's yes on a brief.**
 
 ## Procedure
@@ -119,8 +119,9 @@ key and touch does and the sound it gives the `input-and-feedback` skill's.
 Input: a feature, a flow or a screen to design. Everything here is written in the scratchpad.
 
 1. **Read what exists** — DESIGN.md's principles and its Focus and input; the screens round this one and how they are
-   reached (Home, the footer, the overlays); for a port, the old screen's code and FOLLOUP_UI_PORT's row for it; the
-   person's own words; and the Learned table in `.agents/rubrics/ux-designer.md` — the brief repeats none of it.
+   reached (Home, the footer, the overlays); for one of FolloUp's screens, its section in FOLLOUP_APP; for a
+   port, the old screen's code; the person's own words; and the Learned table in `.agents/rubrics/ux-designer.md` —
+   the brief repeats none of it.
 2. **Name the outcome, the person, their job and context** — where the Sticky is, the distance, how often; mark each as
    research or assumption (UX_METHODS §3).
 3. **List the top tasks with their frequency and risk** (UX_METHODS §4).
@@ -213,7 +214,7 @@ product). The rest is read.
 | How a UX review is scored | [references/rubric.md](references/rubric.md) |
 | The UX brief | [templates/ux-brief.md](templates/ux-brief.md) |
 | FolloUp's principles, focus and input, motion, sound, accessibility | [DESIGN.md](../../../DESIGN.md) |
-| The screens' port order and each screen's status | [FOLLOUP_UI_PORT](../../../docs/FOLLOUP_UI_PORT.md) |
+| FolloUp's own screens, their routes and how each is built | [FOLLOUP_APP](../../../docs/FOLLOUP_APP.md) |
 | Heuristics, mental models, errors, research methods, testing, severity | Nielsen Norman Group |
 | The golden rules; direct manipulation | Ben Shneiderman, "The Eight Golden Rules of Interface Design"; *Designing the User Interface* |
 | Affordances, signifiers, mapping, the seven stages, the gulfs | Don Norman, *The Design of Everyday Things* |

@@ -63,7 +63,7 @@ each press, and queues each change for LVGL to replay (§11.1; `components/lvgl_
   (`HoldInput`; `PressDrop` and `InputHold` in `key_rules.h`). A dropped press makes no tick and queues nothing, up to
   its release, and a bench `key` word presses only what the hold lets through. A press already down when the hold began still ends, and a held
   UP or DOWN stops stepping. The hold is for a wait. Format SD's and Archive's name no control, so nothing cuts through.
-  Scan files' names its Stop, once "Stop" is on the glass (FOLLOUP_UI_PORT §15 and §19).
+  Scan files' names its Stop, once "Stop" is on the glass (FOLLOUP_APP §15 and §19).
 - **The control let through takes a finger inside it, and the keys the router would use** (`HeldControl`): with no ring,
   one first UP, DOWN or OK, which rings it; with the ring, OK. The screen hands its place over again whenever the
   layout or the ring changes. OK with UP down never passes, and no double press is read under a hold.
@@ -179,7 +179,7 @@ single-pointer path, and EN 301 549 §5 the same of a closed device (`ACCESSIBIL
 | --- | --- |
 | A swipe up or down on a list, a text or a section view | DOWN and UP turn the same page, or move a section view by its items |
 | A held UP or DOWN | Single presses, one step each |
-| OK and UP held together, to turn off | None: Settings has no Turn off (FOLLOUP_UI_PORT §5), though DESIGN → Focus and input says it can — a chord with no single-key path, for the person to decide |
+| OK and UP held together, to turn off | None: Settings has no Turn off (FOLLOUP_APP §5), though DESIGN → Focus and input says it can — a chord with no single-key path, for the person to decide |
 | OK held, to record | Press-to-start recording is an open decision (DESIGN → Open items) |
 | OK twice, to lock | — the lock screen's open decisions are DESIGN's |
 | A horizontal drag on a slider | The slider opened by OK, stepped by UP and DOWN |
@@ -252,8 +252,8 @@ a check, a host test or a build log never passes a walk.**
 - **The bench walks the keys through the real input path** — `python3 tests/bench/console_word.py key up|down|ok|hold
   [n]` presses a button n times (1 to 20). Each press lasts 80 ms and never repeats, and each waits out a full refresh
   before the next, so no OK lands inside one. `key hold` holds OK past the hold, which records and presses nothing.
-  `key chord` presses OK while UP is held, once: the power chord, which asks "Shut down device?" (FOLLOUP_UI_PORT §19).
-  `key double` presses OK twice, 80 ms down and 80 ms between: the lock screen's toggle (FOLLOUP_UI_PORT §19, The
+  `key chord` presses OK while UP is held, once: the power chord, which asks "Shut down device?" (FOLLOUP_APP §19).
+  `key double` presses OK twice, 80 ms down and 80 ms between: the lock screen's toggle (FOLLOUP_APP §19, The
   lock screen). Where a double press is live a single `key ok` acts 180 ms after its release, so a walk that reads the
   glass waits that long.
   With no ring on the glass the first `key` press only rings, so count one extra press per fresh screen. The
@@ -311,7 +311,7 @@ Motion → Press; §1).**
 - **The tick sounds at once during a full refresh** `[SEEN]`.
 - **A hold of OK is taken once, at 1 s, whether or not LVGL saw the press begin**, so its release presses nothing
   (`OkHold` in `key_rules.h`). `OkHold::EndsAt` says whether a release ends a hold, and whether this release is the
-  first to see it. What a hold does is DESIGN → Focus and input's; how its edges reach a recording is FOLLOUP_UI_PORT
+  first to see it. What a hold does is DESIGN → Focus and input's; how its edges reach a recording is FOLLOUP_APP
   §14's.
 - **A held UP or DOWN steps by `KeyRepeat` in `key_rules.h`, at the glass's pace** — 600 ms, then every 500 ms, and
   every step ticks. Each step is a release and a press. The release of the key stops it at once, with nothing queued.

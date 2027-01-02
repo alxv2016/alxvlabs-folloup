@@ -19,7 +19,7 @@ namespace {
 
 constexpr const char *kTag = "TimezoneService";
 // A clock before it was never set: a local date before 2020, the first year Time's rollers offer and where they start
-// on a clock never set (FOLLOUP_UI_PORT §5), so that start saves in every zone. The old's floor was an epoch,
+// on a clock never set (FOLLOUP_APP §5), so that start saves in every zone. The old's floor was an epoch,
 // 2020-09-13 (1600000000), which refused it; an epoch would also refuse 2020-01-01 in a zone east of UTC.
 constexpr int kMinYear = 2020;
 
@@ -27,7 +27,7 @@ constexpr int kMinYear = 2020;
 constexpr const char *kNvsNamespace = "timezone";
 constexpr const char *kTimezoneNameKey = "tz_name";
 // The override beside it, 1 while a time set by hand holds against the network: FolloUp's own, the old had none
-// (FOLLOUP_UI_PORT §19, The time set by hand).
+// (FOLLOUP_APP §19, The time set by hand).
 constexpr const char *kOverrideKey = "time_override";
 
 struct Zone {
@@ -53,12 +53,12 @@ constexpr Zone kZones[kZoneCount] = {
     {"Australia_Western", "AWST-8"},
 };
 
-// The network's time (slice 4): the old's servers, chosen by the zone as its PickDefaultNtpServer did.
+// The network's time: the old's servers, chosen by the zone as its PickDefaultNtpServer did.
 constexpr const char *kDefaultNtpServer = "pool.ntp.org";
 constexpr const char *kChinaNtpServer = "cn.pool.ntp.org";
 // How long a sync waits for the network's answer. The old waited 2 s, but lwIP's SNTP sends its first request after a
 // random delay of up to 5 s (CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY), so most of its syncs ended unanswered while the
-// answer still set the clock later; 15 s covers that delay, the server's name and the answer (FOLLOUP_UI_PORT §19).
+// answer still set the clock later; 15 s covers that delay, the server's name and the answer (FOLLOUP_APP §19).
 constexpr uint32_t kSyncTimeoutMs = 15000;
 // The old's sync worker's 6 KB: its note says SNTP's path overflowed a 4 KB task. In internal RAM for a sync's length
 // only, as the task ends with it; the handler draws nothing on it, so the stack holds SNTP, the RTC write, the
@@ -412,7 +412,7 @@ namespace {
 // the network; from the phone's clock it leaves the network on, and ends an override that held.
 bool SetLocalDateTime(const std::tm &local, bool by_hand)
 {
-    // Its seconds kept (FOLLOUP_UI_PORT §19, The setup page's server: the time's writes): the page sends them, Time's
+    // Its seconds kept (FOLLOUP_APP §19, The setup page's server: the time's writes): the page sends them, Time's
     // Save and `clock set` send 0.
     std::tm value = local;
     value.tm_isdst = -1;

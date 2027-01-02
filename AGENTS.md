@@ -10,8 +10,8 @@ a To-do or a Note, which Gemini transcribes and summarises and the microSD card 
 e-paper panel (SSD1677 on V1.0, SSD2677 on V2.0, one image for both), GT911 touch, the UP, DOWN and OK keys, a buzzer,
 a microphone, a fuel gauge and an RTC ([STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md)). It is built with
 ESP-IDF 6.1.1 and LVGL 9, flashed over USB or from the browser ([APP_ARCHITECTURE §8](docs/APP_ARCHITECTURE.md#8-browser-flashing)).
-FolloUp's screens are being ported onto the e-ink UI kit over the live model, with the old logic kept
-([FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md)); `bench_console`, the bench's serial console, is the second feature. This is the entry point for any
+FolloUp's own screens and services are the `folloup` feature, drawn with the e-ink UI kit over the live model
+([FOLLOUP_APP](docs/FOLLOUP_APP.md)); `bench_console`, the bench's serial console, is the second feature. This is the entry point for any
 coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI…): where knowledge lives, which skills and agents exist,
 and the rules for every change.
 
@@ -28,7 +28,7 @@ and the code: find out which is intended before changing either
 | Path | Holds |
 | --- | --- |
 | [`main/`](main/), [`components/`](components/) | The ESP-IDF firmware: `main` composes, `app_shell` sequences, `board` brings the hardware up, `devices`, `lvgl_display`, `ui` and `widgets` serve it, `language` holds every word the glass and the setup page say, in English and Chinese, in one table ([APP_ARCHITECTURE §13](docs/APP_ARCHITECTURE.md#13-language)), `router` stacks the screens and their routes ([APP_ARCHITECTURE §7](docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus)), features such as `folloup` and `bench_console` plug in, and `hw_test`, the hardware test kept as the hardware skill's reference, is the bench build's alone (`main/bench_features.def`, `sdkconfig.bench`) — [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) |
-| [`components/folloup`](components/folloup/) | FolloUp's own screens, a feature, each ported over the live model — [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) |
+| [`components/folloup`](components/folloup/) | FolloUp's own screens, a feature, each drawn over the live model the services fill — [FOLLOUP_APP](docs/FOLLOUP_APP.md) |
 | [`components/epaper`](components/epaper/), [`ssd1677`](components/ssd1677/), [`ssd2677`](components/ssd2677/) | The display drivers: the panel interface and bus, and each controller — how the glass is refreshed is [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) |
 | [`web/portal`](web/portal/), [`components/web_portal`](components/web_portal/) | The setup page a phone opens on the Sticky's access point: the page's source, contract, mock, stills and `embed.py` in `web/portal`, Byte 90's web look kept outside DESIGN.md; its gzipped build in `components/web_portal/www`, and the shared component that serves it with a captive DNS — [APP_ARCHITECTURE §10](docs/APP_ARCHITECTURE.md#10-the-setup-page) |
 | [`DESIGN.md`](DESIGN.md) | FolloUp's design system for e-ink, to Google's DESIGN.md spec: principles, and every token in its front matter — its code side is the token header in [`components/design_tokens`](components/design_tokens/) |
@@ -195,7 +195,7 @@ settings: [`.agents/project.py`](.agents/project.py); the whole of it: [HARNESS]
 
 - **Naming** — a component is `components/<snake_case>/`; in C++, namespaces are snake_case, types and functions
   PascalCase, constants `kPascalCase`; Seeed's vendored drivers keep their own names. A doc is
-  `docs/UPPER_SNAKE.md`, the board's own prefixed `STICKY_` and FolloUp's screens' `FOLLOUP_`. A design token is named
+  `docs/UPPER_SNAKE.md`, the board's own prefixed `STICKY_` and the app's `FOLLOUP_`. A design token is named
   by its role in DESIGN.md's front matter.
 - **Code comments explain local mechanics in place, and cite `DOC §n` for a decision, a value's provenance or a rule
   shared across files** — never a bare `§` or a line number in code; the anchor check fails a stale one
@@ -282,7 +282,7 @@ the product: the target and the person's sign-off are what show it works.
 | [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) | How the firmware is put together: the parts, the layering rules, boot order, adding a feature, versions |
 | [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the glass is refreshed on each controller: the waveforms, the SSD1677's scans, the presets, the refresh policy (what counts, what draws full, what waits), their measured times, the panel's safety rules |
 | [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) | The reTerminal Sticky board: constraints, firmware facts, pins, buses, power, sleep and wake, bring-up order, traps |
-| [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | The port of FolloUp's own screens onto the kit with the old logic kept: the rules, the port order, each screen's status, how Home is built, the model, what is kept on purpose |
+| [FOLLOUP_APP](docs/FOLLOUP_APP.md) | How the app works: the rules, FolloUp's own screens and their routes, how each is built, the model, the services, the decisions, what each build holds, the open items |
 
 Sync rules: a doc changes in the same commit as the code it describes, and a heading keeps its number (DESIGN.md's,
 its name). Every product doc is listed in [README.md](README.md#documentation); the kit's own are in the table above.

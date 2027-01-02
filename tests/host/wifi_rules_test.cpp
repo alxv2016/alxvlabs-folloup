@@ -1,7 +1,7 @@
 // Host test of wifi_service's drop rule (components/wifi_service/wifi_rules.h), on the computer with no radio: the
 // person's join stops at its first failure, its leave of the network it was on is no failure, the saved network that
 // drops is retried up to ten times and then left, and a scan, a Disconnect or the radio off stands the retrying down
-// (FOLLOUP_UI_PORT §19, Wi-Fi); and the access point's password, made from random bytes in its alphabet and taken back
+// (FOLLOUP_APP §19, Wi-Fi); and the access point's password, made from random bytes in its alphabet and taken back
 // from NVS only in its shape.
 // Build and run: bash tests/host/run.sh wifi_rules
 

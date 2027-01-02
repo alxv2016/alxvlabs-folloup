@@ -89,7 +89,7 @@ void Open()
     }
     ESP_LOGW(kTag, "chord: UP held while OK pressed");
     widgets::DialogConfig dialog{};
-    // The earlier firmware's words, the action "Ok" by the person's word (FOLLOUP_UI_PORT §19).
+    // The earlier firmware's words, the action "Ok" by the person's word (FOLLOUP_APP §19).
     dialog.title = tr::kPowerTitle;
     dialog.message = tr::kPowerMessage;
     dialog.action = tr::kCommonOk;

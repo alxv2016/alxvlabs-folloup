@@ -39,7 +39,7 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 #   ESP-IDF with LVGL: ("components/app_shell/screen_*", "components/ui_*/", "components/<feature>/*_screen.cpp")
 # components/router/ holds focus, touch and the overlays, which the accessibility, motion and input checks read.
 # FolloUp's screens, widgets and words, file by file: its model and logic — live_*, model.*, *_rules.h,
-# CMakeLists.txt — draw nothing, and the port of the old logic changes them alone, with no UI judge (the person,
+# CMakeLists.txt — draw nothing, so a change to them alone asks no UI judge (the person,
 # 2026-12-21: "stop doing ui ux work, focus on the logic port"). A new screen's files are added here.
 FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
     "archive_news.*", "card.*", "details.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",

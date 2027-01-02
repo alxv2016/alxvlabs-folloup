@@ -1,4 +1,4 @@
-// Details: one recording, opened from the Open action of Follow-ups, Notes or To-dos — the earlier firmware's Details page on the kit, over the model (FOLLOUP_UI_PORT §3, §13).
+// Details: one recording, opened from the Open action of Follow-ups, Notes or To-dos — the earlier firmware's Details page on the kit, over the model (FOLLOUP_APP §3, §13).
 // The date is the title; under it the header line (what the recording holds, its time and length, the pin of a follow-up, the recording's kind as the tag at its right end); then the
 // transcript in a text view that opens for reading, or, for audio only, the empty block; Back, alone or beside Transcribe; and the global footer. A transcription's news — the wait, the
 // outcome — comes as the kit's Toast over the foot.

@@ -1,12 +1,12 @@
-// Host test of the transcription service (components/transcription_service/transcription_service.cpp), slice 5 part 2
-// of the port, on the computer with no board and no network: gemini_service is a stand-in the test sets, and the worker
+// Host test of the transcription service (components/transcription_service/transcription_service.cpp),
+// on the computer with no board and no network: gemini_service is a stand-in the test sets, and the worker
 // task is held until the test runs it. It checks the old's guard and messages — no start while Gemini is not ready
 // (`provider_not_ready`, or `not_configured` with no key), for an empty clip, or while one runs (the running request
 // kept) — that a start is told at once and runs on a task named `transcription`; that the outcome is told once with
 // the transcript, or with Google's error and the transcript cleared, and Google's RESOURCE_EXHAUSTED kept as the code;
 // that the clip is let go before the handler hears the outcome; that a task that cannot start ends the request; that
 // the handler may read the snapshot, no lock held; and that no line logged holds the transcript's words
-// (FOLLOUP_UI_PORT §19).
+// (FOLLOUP_APP §19).
 // host-sources: components/transcription_service/transcription_service.cpp
 // host-sources: components/recording_service/recording_service.cpp
 // Build and run: bash tests/host/run.sh transcription_service

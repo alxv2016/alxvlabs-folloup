@@ -1,4 +1,4 @@
-// Wi-Fi: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §5, §16). The title, the networks a page of five — each a one-line row, the one in use marked by its
+// Wi-Fi: the earlier firmware's page on the kit, over the model (FOLLOUP_APP §5, §16). The title, the networks a page of five — each a one-line row, the one in use marked by its
 // check — or, when none is listed, the empty block that says why; the count under the list; Scan, and Connect or Disconnect for the chosen network; and the global footer, whose Wi-Fi
 // tile is its own. Choosing a secured network opens the kit's keyboard with the password input and its Connect joins at once; an open one is chosen with no keyboard, and Connect joins
 // it. A join and a Disconnect are told as the kit's Toast.

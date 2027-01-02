@@ -171,7 +171,7 @@ void MakeFoot(Card *c)
 void Open()
 {
     // Checked before Sticky() is read: the live model builds it anew at each read, into the data a card that is up
-    // still points at, so this guard is what keeps that card's words (FOLLOUP_UI_PORT §19, the Sticky's follow-ups).
+    // still points at, so this guard is what keeps that card's words (FOLLOUP_APP §19, the Sticky's follow-ups).
     if (s_open != nullptr) {
         return;
     }

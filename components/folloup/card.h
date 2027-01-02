@@ -1,7 +1,7 @@
 // The card the Sticky and Vibe check are both made of: a white surface, `rounded.2xl`, its edge the light dither at 2 px, one inset (`card-inset`, 20)
 // all round, and in it from the top the day with a counter, the record line, the words as whole lines of `title`, and a foot of icon buttons. Each part is placed
 // from the card's own top-left corner; the Sticky floats the card over a screen with an offset, Vibe check stands it flat in its page (DESIGN → Components →
-// Sticky; FOLLOUP_UI_PORT §8, §10).
+// Sticky; FOLLOUP_APP §8, §10).
 
 #pragma once
 

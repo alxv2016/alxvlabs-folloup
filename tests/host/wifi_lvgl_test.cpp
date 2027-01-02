@@ -3,9 +3,9 @@
 // the wait, the joined and the refused toasts, Disconnect, and each empty state with its Connect disabled — drawn as the glass draws it, partial and full, to build/host/wifi/*.pgm for the
 // gate-2 sheet beside the approved mock, and what must hold of them: the column and its gaps, the rows' marks, the walk and where it opens, five a page, the keyboard's one step (Cancel
 // discards, Connect joins at once), an open network, each toast with its sound, Connect's disabled reason, the long name's pass, news that lands under a covering screen, the shared radio,
-// the footer's tile and the live model's Wi-Fi (FOLLOUP_UI_PORT §16).
+// the footer's tile and the live model's Wi-Fi (FOLLOUP_APP §16).
 // Every state is drawn from the live model (live_wifi.cpp) over the services' stand-ins (tests/host/stand_ins/world.h,
-// FOLLOUP_UI_PORT §6, step 3b): the scan the service hears, the network it joined, the one it keeps, and its events — a
+// FOLLOUP_APP §6): the scan the service hears, the network it joined, the one it keeps, and its events — a
 // scan landing, a join starting and landing or refused, a drop — told as its handlers' task tells them; the person's
 // presses go through the screens, and the radio through Settings' toggle.
 // host-sources: @tests/host/stand_ins/live.sources

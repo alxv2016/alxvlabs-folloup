@@ -158,7 +158,7 @@ Walk the steps the changed files reach; each names the rules it reads against.
 12. **The board and the docs in step** — a change that touches a pin, the shared bus, the panel, the latch or sleep
     keeps the `sticky-hardware` skill's Never and Do; a deeper driver question goes to the `sticky-hardware` agent in
     review mode. A new component has its row in APP_ARCHITECTURE §1, a new phase or kind of step its line in §3, a new
-    router call its row in §7; a FolloUp screen's change is in step with FOLLOUP_UI_PORT. A comment cites a decision as
+    router call its row in §7; a FolloUp screen's change is in step with FOLLOUP_APP. A comment cites a decision as
     `DOC §n`, never a bare `§`. Report a missing row; do not write it.
 13. **Script checks** — run each and record its count:
     - `python3 .agents/skills/esp-idf-app/scripts/esp_idf.py check` — E1–E5, baseline 0.

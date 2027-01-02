@@ -102,8 +102,8 @@ build's greyscale refresh paints four levels (STICKY_EPAPER_WAVEFORMS §3.7).
 1. **Read first** — DESIGN.md (its principles, tokens, components and the screens nearby), the brief the mock follows
    (a UX brief for a new flow), and the skills its parts call for: `design-system` with its layout and typography
    rules, `accessibility`, `ux-content`; what a change redraws goes to the `motion` skill, how a key or touch behaves to
-   `input-and-feedback` (INPUT §8, the input spec). For a port, the old FolloUp screen's code and its items
-   (FOLLOUP_UI_PORT).
+   `input-and-feedback` (INPUT §8, the input spec). For one of FolloUp's screens, its section in
+   FOLLOUP_APP; for a port, the old screen's code and its items.
 2. **Render it on the host, where it costs nothing** — from a scratch copy of the repo in the scratchpad, never as a
    change to the product: a host program on LVGL that builds the screen from the kit's real widgets and DESIGN.md's
    tokens in Bitcount compiled at one bit a pixel, and writes the frame at 480 × 800, one to one, as the glass would

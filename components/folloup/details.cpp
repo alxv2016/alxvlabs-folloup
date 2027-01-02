@@ -18,7 +18,7 @@ namespace dt = design_tokens;
 namespace {
 
 // The column is the glass less Home's `md` either side, as Follow-ups', Summary and Vibe check are. From the top: the title `md` under the bar, the header line `md` under the
-// title, the words `step-gap` under the line, Back `lg` under the words, standing on the footer's room (FOLLOUP_UI_PORT §13).
+// title, the words `step-gap` under the line, Back `lg` under the words, standing on the footer's room (FOLLOUP_APP §13).
 constexpr int32_t kColumnX = widgets::ColumnX(widgets::SideMargin::kPort);
 constexpr int32_t kColumnW = card::kW;
 // The header line is the kit's record line, `spacing.xl` high (record_line.h).
@@ -54,14 +54,14 @@ bool Busy(const DetailsData &data)
     return data.transcribe.phase == TranscribePhase::kStarted;
 }
 
-// Transcribe is disabled while this recording's transcription is being made, while another recording's is (one runs at a time) and while Gemini is not ready (FOLLOUP_UI_PORT §13).
+// Transcribe is disabled while this recording's transcription is being made, while another recording's is (one runs at a time) and while Gemini is not ready (FOLLOUP_APP §13).
 bool TranscribeOff(const DetailsData &data)
 {
     return AudioOnly(data) && (Busy(data) || data.other_busy || !data.gemini);
 }
 
 // The empty block's line: "No transcript yet", or the cause that disables Transcribe when there is one and no toast says it. One cause line for a missing key and
-// a rejected one; it is also Transcribe's linked reason (never a toast). Another recording being transcribed is the other cause (FOLLOUP_UI_PORT §5).
+// a rejected one; it is also Transcribe's linked reason (never a toast). Another recording being transcribed is the other cause (FOLLOUP_APP §5).
 const char *EmptyLine(const DetailsData &data)
 {
     if (!data.gemini) {
@@ -135,7 +135,7 @@ void ShowRecording(const DetailsData &data)
         lv_obj_add_flag(s.p.empty, LV_OBJ_FLAG_HIDDEN);
         if (s.audio_shown && FocusIsDetails()) {
             // A transcript arrives on a page that showed none: the focus moves to the words and the ring shows on them, as the approved draw has it, but only from Details' own
-            // controls: a footer tile the person moved to keeps its focus (FOLLOUP_UI_PORT §5, §13).
+            // controls: a footer tile the person moved to keeps its focus (FOLLOUP_APP §5, §13).
             router::Ring(s.p.words.root);
         }
     } else {

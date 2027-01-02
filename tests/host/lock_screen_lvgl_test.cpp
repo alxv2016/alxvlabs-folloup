@@ -1,5 +1,5 @@
 // Host test of the lock screen (components/folloup/lock_screen.cpp) on LVGL's real objects, the real router, the real status row and Home, over the live model on the services' stand-ins, on
-// the computer with no board (FOLLOUP_UI_PORT §19, slice 8): OK pressed twice locks and unlocks, and the press that does it is the display's double-press hook; the glass shows the hour
+// the computer with no board (FOLLOUP_APP §19, The lock screen): OK pressed twice locks and unlocks, and the press that does it is the display's double-press hook; the glass shows the hour
 // over the minute in 160 px figures, the weekday and the date at the places the approved mock draws them (its ink, by the pixel: the figures 147 to 331 across, 232 to 337 and 342 to 447
 // down, the weekday 499 to 521 and the date 535 to 557), the status row's right group on white with no clock, and "--" over "--" while the clock is not set; the minute's tick redraws the
 // figures and nothing else; UP, DOWN, a single OK and a touch do nothing, a hold of OK records nothing; unlocking returns to the screen the lock covered with its ring as it was; the

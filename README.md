@@ -244,7 +244,7 @@ Each doc below owns one topic of how FolloUp is built; read the one that matches
 | [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) | How the firmware is put together: the parts, the layering rules, boot order, the features, versions, browser flashing |
 | [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) | The reTerminal Sticky as the firmware sees it: the ESP32-S3R8, the e-paper panel, every pin, the buses and devices, power, sleep and wake, traps |
 | [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the e-paper is refreshed on V1.0 (SSD1677) and V2.0 (SSD2677): the waveforms, the speed presets, the refresh policy (what counts, what draws full, what waits), their measured times, the panel's safety rules |
-| [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) | FolloUp's own screens on the kit: the port order, each screen's status, how Home is built, the model the screens read, what is temporary |
+| [FOLLOUP_APP](docs/FOLLOUP_APP.md) | How the app works: FolloUp's own screens and how each is built, the model they read, the services behind it, the decisions, the open checks |
 
 ## License
 

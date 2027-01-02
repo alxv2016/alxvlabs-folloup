@@ -15,7 +15,7 @@ namespace {
 using widgets::IconAction;
 using widgets::NavItem;
 
-// Settings, Wi-Fi and Time replace what is above Home, so they never stack. Settings goes to its route once it is registered (FOLLOUP_UI_PORT §15); a footer built where it is not is a stop
+// Settings, Wi-Fi and Time replace what is above Home, so they never stack. Settings goes to its route once it is registered (FOLLOUP_APP §15); a footer built where it is not is a stop
 // that ticks and opens nothing, and so for Wi-Fi and Time.
 void OpenSettings(lv_event_t *)
 {
@@ -24,7 +24,7 @@ void OpenSettings(lv_event_t *)
     }
 }
 
-// Wi-Fi goes to its route once it is registered (FOLLOUP_UI_PORT §16), as Settings does.
+// Wi-Fi goes to its route once it is registered (FOLLOUP_APP §16), as Settings does.
 void OpenWifi(lv_event_t *)
 {
     if (router::FindRoute("settings.wifi") != nullptr) {
@@ -32,7 +32,7 @@ void OpenWifi(lv_event_t *)
     }
 }
 
-// Time goes to its route once it is registered (FOLLOUP_UI_PORT §17), as Settings and Wi-Fi do.
+// Time goes to its route once it is registered (FOLLOUP_APP §17), as Settings and Wi-Fi do.
 void OpenTime(lv_event_t *)
 {
     if (router::FindRoute("settings.time") != nullptr) {
@@ -51,7 +51,7 @@ void OnHome(lv_event_t *)
     }
 }
 
-// Sticky opens its overlay over the screen the footer is on (FOLLOUP_UI_PORT §8).
+// Sticky opens its overlay over the screen the footer is on (FOLLOUP_APP §8).
 void OnSticky(lv_event_t *)
 {
     sticky::Open();
@@ -66,7 +66,7 @@ constexpr NavItem kItems[widgets::kNavItems] = {
 };
 
 // The footers that stand, each with the mic state its screen says is true: the root and the screens above it, and room for one more. A recording runs over every screen, so
-// its black tile is drawn on each footer, and a footer made while it runs is made with it (FOLLOUP_UI_PORT §14). A footer that goes leaves its place.
+// its black tile is drawn on each footer, and a footer made while it runs is made with it (FOLLOUP_APP §14). A footer that goes leaves its place.
 constexpr size_t kFooters = router::kMaxDepth + 2;
 struct Standing {
     lv_obj_t *footer;
@@ -76,7 +76,7 @@ Standing s_footers[kFooters] = {};
 bool s_recording = false;
 
 // What the mic shows: the recording's tile over a ready mic. With no card recording cannot happen, and the slashed mic says so; with Settings' Mic off
-// nothing records either, and the same slash says so on every screen (FOLLOUP_UI_PORT §20). A recording under way keeps its tile until it ends, Mic
+// nothing records either, and the same slash says so on every screen (FOLLOUP_APP §20). A recording under way keeps its tile until it ends, Mic
 // turned off meanwhile or not.
 widgets::MicState Shown(widgets::MicState base)
 {

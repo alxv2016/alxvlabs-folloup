@@ -1,6 +1,6 @@
 // The live summaries (live_summary.h): the summary service's events land on LVGL's task, where the summaries' words are
 // kept for the model to point at and a request's outcome lands through FinishSummary
-// (FOLLOUP_UI_PORT §19, slice 5 part 3).
+// (FOLLOUP_APP §19, Summarize).
 
 #include "live_summary.h"
 

@@ -1,9 +1,9 @@
-// The recording session, ported from the earlier firmware's with its names and logic kept (FOLLOUP_UI_PORT §19, slice
-// 3): a press arms the recorder, the long press starts the clip, the release ends it, the clip is checked
+// The recording session, ported from the earlier firmware's with its names and logic kept (FOLLOUP_APP §19, The
+// recording): a press arms the recorder, the long press starts the clip, the release ends it, the clip is checked
 // (ValidateClip: under 500 ms is too short, fewer than three loud windows is no speech), and the chosen tag saves it to
 // the archive or Discard throws it away. With Gemini ready the saved clip is transcribed at once, a recording already
 // on the card is transcribed by BeginArchivedTranscription, and HandleTranscriptionEvent writes the transcript beside
-// it (slice 5). Record (components/folloup/record.cpp) drives it through the model.
+// it (FOLLOUP_APP §19, Transcribe). Record (components/folloup/record.cpp) drives it through the model.
 
 #ifndef RECORDING_SESSION_SERVICE_H_
 #define RECORDING_SESSION_SERVICE_H_

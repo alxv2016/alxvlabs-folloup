@@ -141,5 +141,5 @@ No script reads a principle; these are read.
 | --- | --- |
 | Every principle, its test and its sources | [references/principles.md](references/principles.md) |
 | What a change could break outside its diff, and its proof | [references/blast-radius.md](references/blast-radius.md) |
-| The firmware's shape, the hardware, the refresh, the tokens and the screens the examples come from | [APP_ARCHITECTURE](../../../docs/APP_ARCHITECTURE.md), [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md), [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md), [CONTRAST](../design-system/references/contrast.md), [FOLLOUP_UI_PORT](../../../docs/FOLLOUP_UI_PORT.md) |
+| The firmware's shape, the hardware, the refresh, the tokens and the screens the examples come from | [APP_ARCHITECTURE](../../../docs/APP_ARCHITECTURE.md), [STICKY_HARDWARE_SPECS](../../../docs/STICKY_HARDWARE_SPECS.md), [STICKY_EPAPER_WAVEFORMS](../../../docs/STICKY_EPAPER_WAVEFORMS.md), [CONTRAST](../design-system/references/contrast.md), [FOLLOUP_APP](../../../docs/FOLLOUP_APP.md) |
 | Principles as named rules an agent cites | pstack, a Cursor plugin by Lauren Tan (MIT licence) |

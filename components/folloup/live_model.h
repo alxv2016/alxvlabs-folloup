@@ -1,4 +1,4 @@
-// The live model: the ported logic's data behind the screens (FOLLOUP_UI_PORT §19). It fills the HomeData and
+// The live model: the ported logic's data behind the screens (FOLLOUP_APP §19). It fills the HomeData and
 // DeviceStatus the model's screens read and hands them to SetLive, with the model's other `SetLive...` tables, so no
 // screen changes; the host builds it over the services' stand-ins.
 

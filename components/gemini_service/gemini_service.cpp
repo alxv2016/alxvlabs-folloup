@@ -1,5 +1,5 @@
 // The Gemini service (gemini_service.h): the earlier firmware's key store and its check with Google, ported with their
-// names, NVS keys, model and request kept (FOLLOUP_UI_PORT §19, slice 5). What changed from the old's, and why: the
+// names, NVS keys, model and request kept (FOLLOUP_APP §19, Gemini). What changed from the old's, and why: the
 // key lives in one fixed buffer wiped where it stands, never a std::string (SECRETS §5); text no key could be is
 // refused before it is stored, and Google judges the rest (SECRETS §4); the old's Kconfig key, its last four
 // characters and the setup page's routes are gone (SECRETS §1, §3; the portal is deferred); and a key Google refused
@@ -41,7 +41,7 @@ constexpr int kAuthTimeoutMs = 15000;
 // A minute between checks Google turned away for no fault of the key.
 constexpr int64_t kRetryFloorUs = 60LL * 1000 * 1000;
 // The check's task runs one TLS handshake with the certificate bundle and parses a short answer: the old's 8192 bytes,
-// its room never used logged at each check (FOLLOUP_UI_PORT §19).
+// its room never used logged at each check (FOLLOUP_APP §19).
 constexpr uint32_t kAuthStackBytes = 8192;
 constexpr UBaseType_t kAuthPriority = 2;  // under LVGL's task and the input watcher, as the time sync's
 constexpr size_t kKeyBytes = kApiKeyMax + 1;

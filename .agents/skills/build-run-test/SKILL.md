@@ -53,7 +53,7 @@ win if this skill and a doc disagree — fix the skill.
     model, with stand-ins only for the hardware and the outside services (the card, the archive, Gemini, Wi-Fi, the
     clock), kept in one shared world, `tests/host/stand_ins/world.cpp`; a screen test lists its sources as
     `@tests/host/stand_ins/live.sources`, sets the world, then calls `world::Boot()` before `app_hooks::Seal()`;
-    the person's rule, 2026-12-23 (FOLLOUP_UI_PORT §1, §6).
+    the person's rule, 2026-12-23 (FOLLOUP_APP §1, §6).
 
 ### Never
 
@@ -151,7 +151,7 @@ with `verify.py signoff` in their words.
 the ink: ghosting, contrast and pixels left part-way are seen only on the glass, by the person or a photo. A grey frame
 is not sent. Each refresh logs its kind and time, `eink_display: <kind> refresh: <n> ms`, which a walk's `--listen`
 catches. The glass shows the live data the card and the services give: no word puts variant data on it
-(FOLLOUP_UI_PORT §6). For a photo of the glass in motion, the bench build's `anim` holds the benchmark's bar moving
+(FOLLOUP_APP §6). For a photo of the glass in motion, the bench build's `anim` holds the benchmark's bar moving
 until `stop`; for ghosting, its `pages 40` walks the hardware test's screens forty times (The bench build, below). The bench scripts need pyserial, which ESP-IDF's Python carries: activate ESP-IDF first, or they
 stop on `ModuleNotFoundError: serial` before they open the port.
 
@@ -170,7 +170,7 @@ with `afplay`. `mic dump` then brings the clip back, and the script checks its C
   it after any change to the script, to the `mic` words' lines or to the `live: record:` lines.
 - **Keep the setup fixed**: the Mac's volume, and its speaker within a hand's width of the board's microphone, on the
   bottom edge (STICKY_HARDWARE_SPECS §9). Change `--phrase` and `--voice` (`say -v '?'` lists them) to vary the test.
-- **`--hold` walks Record as a person does** (FOLLOUP_UI_PORT §19, Record's hold and save). It sends `mic hold`, for `--ms`
+- **`--hold` walks Record as a person does** (FOLLOUP_APP §19, Record's hold and save). It sends `mic hold`, for `--ms`
   and the 1 s that makes a hold, and plays the phrase on the recorder's `Recording started` line. It answers "Save
   recording as" with OK, sending a second when the first only showed the ring, and reads the saved Note back from the
   card with `mic dump <id>`. The session's check must open the sheet; the judge then runs on the card's clip. Walk it
@@ -219,7 +219,7 @@ python tests/bench/console_word.py speed [n]   # lists the partial refresh's tun
 It also carries `wifi ap on|off` and `page`, each behind its own switch in `components/folloup/Kconfig`
 (APP_ARCHITECTURE §4). `page` makes the setup page's time writes inside the Sticky, through the route's own work with
 the HTTP hop skipped, so the page's time and its cue are walked with no phone and the access point need not be up
-(FOLLOUP_UI_PORT §19, The setup page's writes on the bench):
+(FOLLOUP_APP §19, The setup page's writes on the bench):
 
 ```sh
 python tests/bench/console_word.py --listen 3 page zone 3                    # the zone alone, index 0 to 14
@@ -280,7 +280,7 @@ tests/bench/gemini_key.py` from their own terminal; it asks for the key without 
 Google's answer. It never judges the key's shape (`secrets-handling` skill).
 An agent may run its `--selftest`, which needs no board and no key, after changing the script.
 Flash the shipping build back from `build/` before the hand-over. NVS keeps the key through every later flash that
-erases nothing. `console_word.py gemini` reads its state, never the key (FOLLOUP_UI_PORT §19, Gemini).
+erases nothing. `console_word.py gemini` reads its state, never the key (FOLLOUP_APP §19, Gemini).
 
 The clip records the room, so keep it in `build/`, which git ignores, and never commit it.
 
@@ -354,9 +354,9 @@ The clip records the room, so keep it in `build/`, which git ignores, and never 
   saved ids in the report.
 - **A silent `--hold` control exits 1 with "the session's check refused the clip: failed recording_too_quiet"** →
   that is the control passing: the speech check takes each window's peak from its mean, so the capture's offset is no
-  speech (FOLLOUP_UI_PORT §19, The recording) → read the refusal, and the glass's "No speech heard" toast, as the pass.
+  speech (FOLLOUP_APP §19, The recording) → read the refusal, and the glass's "No speech heard" toast, as the pass.
 - **"no save after OK 1 of 2" in a `--hold` walk** → the hold-opened sheet came up with no ring → a regression: a hold
-  opens "Save recording as" ringed on Note, so the first OK saves (FOLLOUP_UI_PORT §19, Record's hold and save).
+  opens "Save recording as" ringed on Note, so the first OK saves (FOLLOUP_APP §19, Record's hold and save).
 
 ## Sources
 
