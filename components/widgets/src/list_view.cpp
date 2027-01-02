@@ -7,6 +7,7 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 
 namespace widgets {
@@ -124,7 +125,7 @@ void ShowPage(lv_obj_t *band, int page, bool tell)
     UpdateScrollIndicator(s->indicator, page, pages, whole, pages * whole);
     if (s->words != nullptr) {
         char words[32];
-        std::snprintf(words, sizeof words, "%d of %d", page + 1, pages);
+        language::Format(words, sizeof words, tr::kCommonPageCount, {{"at", page + 1}, {"all", pages}});
         lv_label_set_text(s->words, words);
     }
     ShowStops(band, first, page);

@@ -8,9 +8,10 @@
 // forget's wait for the service, bounded at half a second; the forget's name decoded from the query; and the Gemini
 // key's save and delete run on a task of their own (portal_flash.cpp, real), the key handed on and never logged, with
 // their refusals; and the time's zone and moment, over a stand-in of timezone_service, on that same task, the zone
-// first, a refusal leaving the zone as it was. Every write but a scan tells its outcome through SetWriteHandler, on the
-// server's task, once the route decided it — done, a join started with its count, or failed — and a request refused
-// before the route read it tells nothing (TestOutcomes).
+// first, a refusal leaving the zone as it was; and the language, kept on that same task, anything but en or zh_CN
+// refused (TestLanguage, over stand_ins/language_choice). Every write but a scan tells its outcome through
+// SetWriteHandler, on the server's task, once the route decided it — done, a join started with its count, or failed —
+// and a request refused before the route read it tells nothing (TestOutcomes).
 // host-sources: components/web_portal/portal_api.cpp components/web_portal/portal_flash.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Run: bash tests/host/run.sh portal_api
 
@@ -28,6 +29,8 @@
 #include "esp_log.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
+#include "language/language.h"
+#include "stand_ins/language_choice.h"
 #include "timezone_service.h"
 #include "web_portal.h"
 #include "wifi_service.h"
@@ -941,6 +944,55 @@ void TestOutcomesKeyAndTime()
     OutcomesEnd();
 }
 
+// The language: "en" or "zh_CN" kept, on the save's own task as the flash write needs, told once on the server's task
+// before the answer; anything else bad_value and nothing kept; a refused NVS write, or no task for it, save_failed.
+void TestLanguage()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    OutcomesBegin();
+    language::Choose(language::Language::kEnglish);
+    size_t n = s_outcomes.size();
+    Call("/api/language", HTTP_PUT, "{\"language\":\"zh_CN\"}");
+    Check(Answered(200) && language::Chosen() == language::Language::kChinese &&
+              ToldOne(n, PageWrite::kLanguage, WriteResult::kDone) && !s_told_after_answer.back() &&
+              s_outcomes_on_server,
+          "zh_CN: kept, 200, told as done on the server's task before the answer");
+    n = s_outcomes.size();
+    Call("/api/language", HTTP_PUT, "{\"language\":\"en\"}");
+    Check(Answered(200) && language::Chosen() == language::Language::kEnglish &&
+              ToldOne(n, PageWrite::kLanguage, WriteResult::kDone),
+          "en: kept, 200, told as done");
+
+    bool refused = true;
+    for (const char *body : {"{}", "{\"language\":\"zh\"}", "{\"language\":\"zh-Hans\"}", "{\"language\":\"fr\"}",
+                             "{\"language\":3}", "{\"language\":null}"}) {
+        n = s_outcomes.size();
+        Call("/api/language", HTTP_PUT, body);
+        refused = refused && Refused("bad_value", false) && ToldOne(n, PageWrite::kLanguage, WriteResult::kFailed);
+    }
+    Check(refused && language::Chosen() == language::Language::kEnglish,
+          "none of a language the Sticky speaks: bad_value, told as failed, the language left as it was");
+
+    n = s_outcomes.size();
+    CallWith("/api/language", HTTP_PUT, std::string(65, ' '), [](Request &) {});
+    Check(Refused("too_large", true) && s_outcomes.size() == n, "a body over 64 bytes: too_large, closed, not told");
+
+    host_language::refuse = true;
+    Call("/api/language", HTTP_PUT, "{\"language\":\"zh_CN\"}");
+    host_language::refuse = false;
+    Check(Refused("save_failed", false) && language::Chosen() == language::Language::kEnglish &&
+              ToldOne(n, PageWrite::kLanguage, WriteResult::kFailed),
+          "NVS refused: save_failed, told as failed, the language left as it was");
+
+    s_task_fails = true;
+    Call("/api/language", HTTP_PUT, "{\"language\":\"zh_CN\"}");
+    s_task_fails = false;
+    Check(Refused("save_failed", false) && language::Chosen() == language::Language::kEnglish,
+          "no task for the save: save_failed, and nothing kept from the server's task");
+    OutcomesEnd();
+}
+
 // Every write but a scan tells the Sticky its outcome once the route decided it, on the server's task: done, a join
 // started with the service's count, or failed for any refusal the route made (FOLLOUP_UI_PORT §19, The setup page's
 // cue).
@@ -1246,6 +1298,7 @@ int main()
     TestTimeRefused();
     TestTimeFailed();
     TestOutcomes();
+    TestLanguage();
 #ifdef PORTAL_API_BENCH_TEST
     TestBenchTime();
     TestPageWord();

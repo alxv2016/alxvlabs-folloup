@@ -41,10 +41,22 @@ bool Asleep();
 
 // --- The live data (FOLLOUP_UI_PORT §19) -----------------------------------------------------------------------------
 // Home() and Status() return these once set: live_model sets them at kBoardUp. The pointers outlive the screens
-// (live_model's statics).
-void SetLive(const HomeData *home, const widgets::DeviceStatus *status);
+// (live_model's statics). `word`, when the data holds words, writes them in the language shown before Home() and
+// Status() answer (APP_ARCHITECTURE §13).
+void SetLive(const HomeData *home, const widgets::DeviceStatus *status, void (*word)() = nullptr);
 
 // --- Follow-ups (FOLLOUP_UI_PORT §8) --------------------------------------------------------------------------------------------------
+
+// A recording's kind, the model's mirror of the archive's `RecordingTag`, which the card keeps as "note", "task" and
+// "idea". Logic decides on this; the word is only drawn (APP_ARCHITECTURE §13). A to-do is stored as `kTask` and drawn
+// "To-do".
+enum class RecordTag : uint8_t { kNote, kTask, kIdea };
+
+// The kind's word, in the language shown when it is drawn.
+inline const language::Text &KindWords(RecordTag kind)
+{
+    return kind == RecordTag::kTask ? tr::kKindTodo : kind == RecordTag::kIdea ? tr::kKindIdea : tr::kKindNote;
+}
 
 // What a recording's line under its header says: its transcript, that it is being transcribed, or that it has none.
 enum class FollowupBody : uint8_t { kTranscript, kTranscribing, kNone };
@@ -54,12 +66,12 @@ struct FollowupItem {
     const char *recording_id;  // for Open, Mark complete and Delete; never drawn
     const char *time;          // the caller formats it in the person's 12 or 24-hour setting: "9:15 AM"
     const char *duration;      // "1 s" to "10 s": a recording runs 10 s at most (the earlier firmware's `kMaxRecordingMs`)
-    const char *tag;           // the recording's kind: "To-do", "Idea", "Note"
     const char *words;         // the transcript, whole; the screen cuts it (body == kTranscript)
     bool audio_only;           // the audio glyph until a transcript arrives (and when none will)
     FollowupBody body;
     bool checked;              // the box ticked, the row kept in its place: done, one state a to-do shows in Follow-ups and To-dos alike (FOLLOUP_UI_PORT §5); Notes has no box
     bool pinned = false;       // Notes' and To-dos' rows only (FOLLOUP_UI_PORT §11, §12): the recording is also a follow-up, so its pin shows; every Follow-ups row is one and Follow-ups ignores it
+    RecordTag kind = RecordTag::kNote;  // drawn as KindWords(kind)
 };
 
 struct FollowupDay {
@@ -344,10 +356,10 @@ struct DetailsItem {
     const char *date;      // the title, as a day's label: "Today", "Yesterday", "Sat 28 Nov", "Wed 26 Nov 2025"; nullptr: the recording has no date, and the title reads "Details"
     const char *time;      // "4:20 PM", or "16:20" on the 24-hour setting; nullptr: the recording has no time, and the line reads "Time not set"
     const char *duration;  // "1 s" to "10 s": a recording is 10 s at most
-    const char *tag;       // the recording's kind: "To-do", "Idea", "Note"
     const char *words;     // the transcript, trimmed; used when `has_transcript`
     bool has_transcript;   // false: audio only (the earlier firmware's `has_transcript` and a non-empty transcript), with a Transcribe button
     bool pinned;           // a follow-up (the earlier firmware's `follow_up`)
+    RecordTag kind;        // drawn as KindWords(kind)
 };
 
 struct DetailsData {
@@ -386,8 +398,6 @@ void MarkDetailsTold();
 // request of the list the recording went to (Notes' or To-dos'), so the one-at-a-time guard of Notes, To-dos, Vibe check and Details sees it.
 
 enum class RecordPhase : uint8_t { kIdle, kRecording, kChoosing, kSaving };
-// What a recording is stored as (the earlier firmware's `RecordingTag`): a to-do is stored as `kTask` and drawn "To-do".
-enum class RecordTag : uint8_t { kNote, kTask, kIdea };
 
 struct RecordData {
     RecordPhase phase;
@@ -753,7 +763,8 @@ void SetLiveWifi(const LiveWifi *live);
 // `ApplySettingsPatch`), and Sync beside it (`SyncNow`; the person, 2026-12-25). The zone and the clock are LiveClock's, the connection LiveWifi's; the model holds a save's and a sync's request.
 
 inline constexpr int kTimeZoneCount = 15;
-// The zones the dropdown lists, in the earlier firmware's order, the names `time_strings2.md` gives; they outlive the program.
+// The zones the dropdown lists, in the earlier firmware's order, the names `time_strings2.md` gives, in the language shown at the call: ask again
+// after a change. Each name lives in flash for good.
 const char *const *TimeZoneNames();
 
 // The clock as the rollers show it, the 12-hour way: the hour is 1 to 12, 12 AM being just past midnight.

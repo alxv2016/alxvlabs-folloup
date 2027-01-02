@@ -90,7 +90,7 @@ void TestBottomRow()
           "the second slot is 123 on the letters and ABC beside them");
     Check(lower.keys[2].kind == KeyKind::kSpace && numbers.keys[2].kind == KeyKind::kSpace && symbols.keys[2].kind == KeyKind::kSpace,
           "Space is the last key of every page");
-    Check(std::strcmp(lower.keys[0].label, "Shift") == 0, "Shift is the word alone, no glyph in its label");
+    Check(lower.keys[0].label == nullptr && lower.keys[0].word == &tr::kKeyShift, "Shift is the word alone, no glyph in its label");
 }
 
 // How many keys on `page` type `c`.
@@ -166,7 +166,9 @@ void TestPad()
     for (int r = 0; r < kPadRows; ++r) {
         order = order && rows[r].count == kPadColumns;
         for (int c = 0; c < kPadColumns && c < rows[r].count; ++c) {
-            order = order && std::strcmp(rows[r].keys[c].label, want[r][c]) == 0;
+            // The word a key draws, in English (the plain tests' words): its label, or its translated word.
+            const KeyDef &key = rows[r].keys[c];
+            order = order && std::strcmp(key.word != nullptr ? static_cast<const char *>(*key.word) : key.label, want[r][c]) == 0;
             columns = columns && rows[r].keys[c].slot == c;
             one_wide = one_wide && rows[r].keys[c].slots == 1;
         }
@@ -213,7 +215,7 @@ void TestDigitsOnly()
             const KeyDef &key = rows[r].keys[c];
             const bool off = !KeyEnabled(key, true);
             disabled += off;
-            const char l = key.label[0];
+            const char l = key.label != nullptr ? key.label[0] : '\0';
             right_ones = right_ones && (off == (l == '-' || l == '+' || l == '.' || l == ','));
             right_ones = right_ones && KeyEnabled(key, false);
         }

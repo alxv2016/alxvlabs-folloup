@@ -28,9 +28,10 @@ void Stop();
 bool Running();
 
 // The page's writes the Sticky answers (FOLLOUP_UI_PORT §19, The setup page's cue). A scan is never one.
-enum class PageWrite : uint8_t { kJoin, kDisconnect, kForget, kKeySave, kKeyDelete, kTime };
+enum class PageWrite : uint8_t { kJoin, kDisconnect, kForget, kKeySave, kKeyDelete, kTime, kLanguage };
 enum class WriteResult : uint8_t {
-    kDone,     // its outcome has happened: a network left or forgotten, a key stored or erased, a zone or clock kept
+    kDone,     // its outcome has happened: a network left or forgotten, a key stored or erased, a zone, clock or
+               // language kept (language::Chosen, which the glass does not show yet)
     kStarted,  // a join answered 202: its outcome comes later, on the Wi-Fi service's events
     kFailed,   // the route refused it (busy, unavailable, bad_value, not_found), or the service did not take it: a
                // forget still saved, or a disconnect still joined, at the half second's end

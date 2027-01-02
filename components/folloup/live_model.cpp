@@ -30,6 +30,7 @@
 #include "followups.h"
 #include "gemini_service.h"
 #include "home.h"
+#include "language_change.h"
 #include "live_gemini.h"
 #include "live_lists.h"
 #include "live_rules.h"
@@ -58,7 +59,8 @@
 #include "vibe.h"
 #include "web_portal.h"
 #include "widgets/status_bar.h"
-#include "words.h"
+#include "language/language.h"
+#include "language/strings.h"
 
 namespace folloup::live_model {
 namespace {
@@ -87,9 +89,14 @@ HomeData s_home = {.weekday = "", .date = "", .todos_done = 0, .todos_total = 0,
 // the gauge's level and at each poll. The clock points at s_clock_words while it is set, and Home's date line at s_weekday and
 // s_date.
 widgets::DeviceStatus s_status = {nullptr, widgets::WifiState::kOff, false, -1, false};
-char s_clock_words[12] = "";
-char s_weekday[12] = "";
-char s_date[20] = "";
+char s_clock_words[time_rules::kClockWordsSize] = "";
+char s_weekday[16] = "";  // "星期日" takes 9 bytes, "Wednesday" 9
+char s_date[24] = "";     // "2026年11月29日" takes 17 bytes
+// The clock as last read, which those words are written from (WordClock), and the language they are in.
+std::tm s_local = {};
+bool s_local_set = false;
+bool s_clock_worded = false;
+language::Language s_clock_language = language::Language::kEnglish;
 // Whether the warning that a mounted card's archive was not read has been logged since it last was.
 std::atomic<bool> s_unread_logged = false;
 // Whether the archive's counts are the mounted card's: false from a boot or a card coming or going until its index is
@@ -181,16 +188,6 @@ constexpr int kFollowupsList = static_cast<int>(live_lists::Kind::kFollowups);
 constexpr int kNotesList = static_cast<int>(live_lists::Kind::kNotes);
 constexpr int kTodosList = static_cast<int>(live_lists::Kind::kTodos);
 constexpr int kIdeasList = static_cast<int>(live_lists::Kind::kIdeas);  // Vibe check's deck is drawn from it
-
-// The rows of a list, across its days.
-int RowCount(const FollowupsData &list)
-{
-    int rows = 0;
-    for (int d = 0; d < list.day_count; ++d) {
-        rows += list.days[d].count;
-    }
-    return rows;
-}
 
 // Each list the screens read and the one the status task builds into; which is which changes under the display's lock.
 struct LiveList {
@@ -501,8 +498,7 @@ IdeaWrite SetFollowUpFrom(int list, const char *recording_id, bool pinned)
     if (const IdeaWrite may = MayWrite(list, recording_id); may != IdeaWrite::kDone) {
         return may;
     }
-    const char *tag = Front(list).TagOf(recording_id);
-    const bool idea = tag != nullptr && std::strcmp(tag, words::kRecordIdea) == 0;
+    const bool idea = Front(list).TagOf(recording_id) == archive::RecordingTag::kIdea;
     const uint32_t events = s_list_events;
     if (!archive::MarkRecordingFollowUp(recording_id, pinned)) {
         return Refused();
@@ -661,31 +657,41 @@ struct ClockChange {
     bool date = false;
 };
 
-// The clock's words and Home's date line from the clock now, or "--:--" and "not set" while it is not set. Under the
-// display's lock, or at boot before Home is built.
+// The clock and Home's date from the clock now, or "--:--" and "not set" while it is not set. The words are WordClock's.
+// Under the display's lock, or at boot before Home is built.
 ClockChange FillClock()
 {
-    char clock[sizeof s_clock_words] = "";
-    char weekday[sizeof s_weekday] = "";
-    char date[sizeof s_date] = "";
     std::tm local = {};
     const bool set = timezone_service::ReadLocalTime(&local);
-    if (set) {
-        time_rules::ClockWords(clock, sizeof clock, live_rules::Hour12(local.tm_hour), local.tm_min,
-                               live_rules::IsPm(local.tm_hour));
-        live_rules::DateWords(local, weekday, sizeof weekday, date, sizeof date);
-    }
     ClockChange change;
-    change.clock = (s_status.clock != nullptr) != set || std::strcmp(clock, s_clock_words) != 0;
-    change.date = s_home.date_set != set || std::strcmp(date, s_date) != 0 || std::strcmp(weekday, s_weekday) != 0;
-    std::memcpy(s_clock_words, clock, sizeof clock);
-    std::memcpy(s_weekday, weekday, sizeof weekday);
-    std::memcpy(s_date, date, sizeof date);
+    change.clock = s_local_set != set || (set && (local.tm_hour != s_local.tm_hour || local.tm_min != s_local.tm_min));
+    change.date = s_local_set != set || (set && (local.tm_yday != s_local.tm_yday || local.tm_year != s_local.tm_year));
+    s_local = local;
+    s_local_set = set;
+    s_clock_worded = false;
     s_status.clock = set ? s_clock_words : nullptr;
     s_home.weekday = s_weekday;
     s_home.date = s_date;
     s_home.date_set = set;
     return change;
+}
+
+// The bar's clock and Home's date line in the language shown, written again only after the clock was read or the language
+// changed. Home() and Status() ask before they answer (SetLive), so it runs under the display's lock and never at boot,
+// before LVGL is up (APP_ARCHITECTURE §13).
+void WordClock()
+{
+    if (s_clock_worded && s_clock_language == language::Shown()) {
+        return;
+    }
+    s_clock_words[0] = s_weekday[0] = s_date[0] = '\0';
+    if (s_local_set) {
+        time_rules::ClockWords(s_clock_words, sizeof s_clock_words, live_rules::Hour12(s_local.tm_hour), s_local.tm_min,
+                               live_rules::IsPm(s_local.tm_hour));
+        live_rules::DateWords(s_local, s_weekday, sizeof s_weekday, s_date, sizeof s_date);
+    }
+    s_clock_worded = true;
+    s_clock_language = language::Shown();
 }
 
 // The minute the clock is on, as one number, or -1 while it is not set: the status task ticks when it turns.
@@ -866,6 +872,9 @@ void LandPageWrite(void *outcome)
         return;  // Settings' toast sounded for it: one sound
     }
     PageCue(!failed);
+    if (write == PageWrite::kLanguage && !failed) {
+        language_change::Apply();  // the choice is kept: the screens follow
+    }
 }
 
 // A page write decided (web_portal::SetWriteHandler), on the server's task, or in a bench build on the console's for
@@ -900,11 +909,12 @@ static_assert(kTimeZoneCount == timezone_service::kZoneCount, "Time lists the se
 // What Settings shows of the card, under the display's lock, or at boot before any screen.
 struct StorageReading {
     bool card = false;  // in, mounted and its space read: the old's `has_sd_card`
-    char free_words[24] = "";
+    live_rules::FreeAmount free{};  // the figure and its unit: the words are made as Settings reads it, under the lock
     int8_t used_percent = 0;
     uint16_t wait_seconds = 0;  // a format's estimate from the card's size (live_rules::FormatWaitSeconds)
 };
 StorageReading s_storage;
+char s_free_words[48] = "";  // the free space in the language shown, written as Settings() reads it
 // The format's request Settings tells, under the display's lock: started on LVGL's task, ended on the status task.
 FormatRequest s_format = {FormatPhase::kIdle, FormatFailure::kGeneric, 0, false};
 // The outcome the card's worker sent, for the status task to end the request with; the error before the flag.
@@ -916,7 +926,7 @@ std::atomic<int64_t> s_format_start_us = 0;
 bool SameReading(const StorageReading &a, const StorageReading &b)
 {
     return a.card == b.card && a.used_percent == b.used_percent && a.wait_seconds == b.wait_seconds &&
-           std::strcmp(a.free_words, b.free_words) == 0;
+           a.free.words == b.free.words && std::strcmp(a.free.figure, b.free.figure) == 0;
 }
 
 // The card's space, off LVGL's task: GetStorageStats holds the shared bus. Not while a write or a format holds the
@@ -933,12 +943,16 @@ bool ReadStorage(StorageReading *out)
     *out = {};
     out->card = card.inserted && card.mounted && storage_service::GetStorageStats(&stats);
     if (out->card) {
-        live_rules::FreeWords(stats.free_bytes, out->free_words, sizeof out->free_words);
+        out->free = live_rules::AmountOf(stats.free_bytes);
         out->used_percent = static_cast<int8_t>(stats.used_percent < 0 ? 0 : std::min(stats.used_percent, 100));
         out->wait_seconds = live_rules::FormatWaitSeconds(stats.total_bytes);
     }
-    ESP_LOGI(kTag, "storage: %s, %d%% used, read in %lld ms", out->card ? out->free_words : "no card",
-             out->used_percent, static_cast<long long>((esp_timer_get_time() - start) / 1000));
+    char free[48] = "no card";
+    if (out->card) {
+        std::snprintf(free, sizeof free, "%s %s free", out->free.figure, out->free.unit);
+    }
+    ESP_LOGI(kTag, "storage: %s, %d%% used, read in %lld ms", free, out->used_percent,
+             static_cast<long long>((esp_timer_get_time() - start) / 1000));
     return true;
 }
 
@@ -951,7 +965,8 @@ FileScanRequest s_file_scan = {FileScanPhase::kIdle, false, 0, 0, 0, 0, 0};
 void ReadSettingsStorage(SettingsData *data)
 {
     data->card = s_storage.card;
-    data->free_words = s_storage.card ? s_storage.free_words : nullptr;
+    live_rules::FreeWords(s_storage.free, s_free_words, sizeof s_free_words);
+    data->free_words = s_storage.card ? s_free_words : nullptr;
     data->used_percent = s_storage.card ? s_storage.used_percent : 0;
     data->format = s_format;
     data->key = live_gemini::News();
@@ -1662,8 +1677,8 @@ bool Draw(const Listing &listing, bool tick, bool read_battery)
         drawn |= (changed & (1u << list)) != 0 ? ShowChanged(list) : ShowIfStale(list);
     }
     // What the log gives of each list: its days, and the deck's ideas.
-    const int sizes[kLists] = {ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
-                               RowCount(Front(kIdeasList).View())};
+    const int sizes[kLists] = {Front(kFollowupsList).Days(), Front(kNotesList).Days(), Front(kTodosList).Days(),
+                               Front(kIdeasList).Rows()};
     lvgl_display::Unlock();
     if (listing.built) {
         ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, Vibe check's ideas %d, listed in "
@@ -1754,7 +1769,7 @@ void StartCard()
              mounted ? "mounted" : "absent", counts.recording_count, counts.notes_recording_count,
              counts.todo_recording_count, counts.completed_todo_count, counts.follow_up_recording_count,
              checked ? "checked" : "not checked", static_cast<long long>((esp_timer_get_time() - start) / 1000));
-    SetLive(&s_home, &s_status);
+    SetLive(&s_home, &s_status, WordClock);
     ListAtBoot();
     // Settings' card, read here too so its first build has the card's space; a card busy now is read at a poll.
     if (!ReadStorage(&s_storage)) {
@@ -1793,8 +1808,8 @@ void ListAtBoot()
     s_lists_day = today;
     s_lists_dated = dated;
     ESP_LOGI(kTag, "lists: Follow-ups %d days, Notes %d days, To-dos %d days, Vibe check's ideas %d, listed in %lld ms",
-             ReadFollowups().day_count, ReadNotes().day_count, ReadTodos().day_count,
-             RowCount(Front(kIdeasList).View()), static_cast<long long>((esp_timer_get_time() - listed) / 1000));
+             Front(kFollowupsList).Days(), Front(kNotesList).Days(), Front(kTodosList).Days(),  // no words before LVGL
+             Front(kIdeasList).Rows(), static_cast<long long>((esp_timer_get_time() - listed) / 1000));
 }
 
 // --- Recording (slice 3) --------------------------------------------------------------------------------------------
@@ -2382,6 +2397,7 @@ void ConsoleClock(const char *arg)
     // The bar's words are copied under the display's lock: the status task may be writing them.
     char bar[sizeof s_clock_words] = "--:--";
     if (lvgl_display::Lock()) {
+        WordClock();
         if (s_status.clock != nullptr) {
             std::memcpy(bar, s_clock_words, sizeof bar);
         }

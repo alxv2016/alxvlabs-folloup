@@ -5,12 +5,12 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "lock_screen.h"
 #include "lvgl_display.h"
 #include "news.h"
 #include "router/router.h"
 #include "ui.h"
-#include "words.h"
 
 namespace folloup {
 namespace dt = design_tokens;
@@ -25,10 +25,10 @@ const char *BodyWords(const FollowupItem &item)
 {
     switch (item.body) {
     case FollowupBody::kTranscript:   return item.words;
-    case FollowupBody::kTranscribing: return words::kTranscribing;
+    case FollowupBody::kTranscribing: return tr::kCommonTranscribing;
     case FollowupBody::kNone:         break;
     }
-    return words::kNoTranscript;
+    return tr::kCommonNoTranscript;
 }
 
 }  // namespace
@@ -38,7 +38,7 @@ TimelinePage MakeTimelinePage(lv_obj_t *root, bool no_checkbox, widgets::Timelin
     TimelinePage page;
     const int32_t glass = lv_display_get_horizontal_resolution(lv_obj_get_display(root));
     widgets::TimelineConfig config{};
-    config.continued_word = words::kContinued;
+    config.continued_word = tr::kCommonContinued;
     config.no_checkbox = no_checkbox;
     page.timeline = widgets::MakeTimeline(root, config);
     lv_obj_add_flag(page.timeline.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
@@ -61,7 +61,7 @@ void ShowTimelinePage(const TimelinePage &page, const FollowupsData &data, int f
     for (int d = 0; data.card && d < data.day_count; ++d) {
         for (int i = 0; i < data.days[d].count; ++i) {
             const FollowupItem &it = data.days[d].items[i];
-            items.push_back({it.audio_only, it.time, it.duration, it.tag, every_row_pinned || it.pinned, it.checked, BodyWords(it),
+            items.push_back({it.audio_only, it.time, it.duration, KindWords(it.kind), every_row_pinned || it.pinned, it.checked, BodyWords(it),
                              it.body != FollowupBody::kTranscript});  // "No transcript" and "Transcribing…" are never struck
         }
         days.push_back({data.days[d].label, items.data() + first, data.days[d].count});
@@ -73,7 +73,7 @@ void ShowTimelinePage(const TimelinePage &page, const FollowupsData &data, int f
         lv_obj_add_flag(page.empty, LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(page.timeline.frame, LV_OBJ_FLAG_HIDDEN);
     } else {
-        widgets::SetEmptyStateWords(page.empty, data.card ? empty_words : words::kNoCard);
+        widgets::SetEmptyStateWords(page.empty, data.card ? empty_words : tr::kCommonNoSdCard);
         lv_obj_remove_flag(page.empty, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(page.timeline.frame, LV_OBJ_FLAG_HIDDEN);
     }
@@ -101,8 +101,8 @@ void OpenDeleteDialog(const char *title, void (*done)(bool accepted, void *user)
 {
     widgets::DialogConfig dialog{};
     dialog.title = title;
-    dialog.message = words::kDeleteMessage;
-    dialog.action = words::kDelete;
+    dialog.message = tr::kDeleteMessage;
+    dialog.action = tr::kCommonDelete;
     dialog.destructive = true;  // opens on Cancel
     dialog.done = done;
     dialog.user = user;
@@ -110,6 +110,17 @@ void OpenDeleteDialog(const char *title, void (*done)(bool accepted, void *user)
 }
 
 namespace {
+
+// Everything but `entered` and `top`, which outlive a build: router::Rebuild builds a screen again that Details covers,
+// and the pop back to it is a return still, to the page it showed.
+void Reset(RecordingsPage &page)
+{
+    const bool entered = page.entered;
+    const int top = page.top;
+    page = RecordingsPage{};
+    page.entered = entered;
+    page.top = top;
+}
 
 // The screen is deleted: its own toast callback goes (only its own: the next screen may have set its callback already) and the page is reset.
 void OnPageDelete(lv_event_t *e)
@@ -120,7 +131,8 @@ void OnPageDelete(lv_event_t *e)
         if (page->tell_timer != nullptr) {
             lv_timer_delete(page->tell_timer);
         }
-        *page = RecordingsPage{};
+        page->top = widgets::TimelineTop(page->timeline);  // the root goes before what it holds, so the list still stands
+        Reset(*page);
     }
 }
 
@@ -145,7 +157,8 @@ void CreateRecordingsPage(RecordingsPage &page, lv_obj_t *root, const char *titl
     if (page.tell_timer != nullptr) {  // the screen before it is deleted late, after this one is built
         lv_timer_delete(page.tell_timer);
     }
-    page = RecordingsPage{};
+    Reset(page);
+    page.rebuilt = page.entered;
     page.root = root;
     page.toast_gone = toast_gone;
     widgets::SetToastGone(toast_gone);
@@ -160,9 +173,9 @@ void CreateRecordingsPage(RecordingsPage &page, lv_obj_t *root, const char *titl
     page.footer = MakeFooterAtFoot(root);
 }
 
-void FocusFirstRow(const RecordingsPage &page)
+void FocusFirstRow(const widgets::Timeline &timeline)
 {
-    if (lv_obj_t *first = widgets::TimelineRow(page.timeline, 0); first != nullptr) {
+    if (lv_obj_t *first = widgets::TimelineRow(timeline, widgets::TimelineTop(timeline)); first != nullptr) {
         lv_group_focus_obj(first);
     }
 }
@@ -177,6 +190,7 @@ bool ReturnedTo(RecordingsPage &page)
         return false;
     }
     widgets::SetToastGone(page.toast_gone);
+    page.rebuilt = false;
     page.generation_seen = false;
     page.outcome_up = false;  // a screen that covered it took its toast away
     return true;
@@ -340,7 +354,7 @@ void ApplyRecordingsPage(RecordingsPage &page, const FollowupsData &list, const 
     RowIds(list, page.row_ids);
     page.stale = false;  // the list as it is now is drawn: an overlay closing need not draw it again
     SetFooterMic(page.footer, list.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);
-    if (!page.generation_seen || transcribe.generation != page.generation) {
+    if (!page.rebuilt && (!page.generation_seen || transcribe.generation != page.generation)) {
         // Under an overlay, a toast shown with it would be covered in the pass: its close tells it (TellAfterOverlay).
         const bool covered = lv_screen_active() == page.root && router::OverlayOpen();
         if (UntoldOutcome(transcribe) && (page.hold_news || covered || ToastToWaitFor(page))) {
@@ -395,9 +409,16 @@ const FollowupItem *BeginActing(RecordingsPage &page, const FollowupsData &data,
     return &it;
 }
 
+std::string SheetTitle(const char *day, const char *time)
+{
+    char title[64];
+    language::Format(title, sizeof title, tr::kFollowupsSheetTitle, {{"day", day}, {"time", time}});
+    return title;
+}
+
 void OpenRecordingActions(const FollowupsData &data, int day, const FollowupItem &item, const char *const *options, void (*picked)(int index, void *user))
 {
-    const std::string title = std::string(data.days[day].label) + ", " + item.time;
+    const std::string title = SheetTitle(data.days[day].label, item.time);
     widgets::ActionsSheet sheet{};
     sheet.title = title.c_str();
     sheet.options = options;

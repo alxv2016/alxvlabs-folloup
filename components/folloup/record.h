@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "language/text.h"
 #include "model.h"
 #include "widgets/toast.h"
 
@@ -43,6 +44,7 @@ bool SheetPress();
 // News told on the screen on top, where that screen's news stands: what the lock screen held while it stood
 // (FOLLOUP_UI_PORT §19, slice 8), and the threshold toast (archive_news.h). Under the lock.
 void TellHeld(widgets::ToastKind kind, const char *words);
+void TellHeld(widgets::ToastKind kind, const language::Text &words);
 
 // Shows the state the model is in over the screen on top, as the live model leaves it: the mic's tile while recording, the sheet while choosing, the wait while saving or
 // transcribing; and nothing at rest. Under the lock.

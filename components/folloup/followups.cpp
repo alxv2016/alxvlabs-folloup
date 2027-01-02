@@ -6,23 +6,17 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "timeline_page.h"
 #include "ui.h"
 #include "widgets/widgets.h"
-#include "words.h"
 
 namespace folloup::followups {
 namespace dt = design_tokens;
 
 namespace {
-
-// The words only Follow-ups says (followups_strings3); the ones the Sticky shares are words.h's.
-constexpr const char *kTitle = "Follow-ups";
-constexpr const char *kMarkComplete = "Mark complete";
-constexpr const char *kMarkIncomplete = "Mark incomplete";
-constexpr const char *kDeleteTitle = "Delete follow-up?";
 
 struct Parts {
     lv_obj_t *root = nullptr;
@@ -34,11 +28,14 @@ struct Parts {
     std::string acting;
     int acting_at = -1;
     bool acting_checked = false;  // its box as the sheet showed it, so a write on a recording gone since is refused in the words of the option that was picked
-    bool entered = false;  // the router has entered the screen once; an entry after that is a return from Details
     std::vector<std::string> row_ids;  // the recording each row shows, across every day, as last applied
     bool stale = false;                // the model's list changed while the screen was covered: shown when it is not
 };
 Parts s;
+// The router has entered the screen once; an entry after that is a return from Details. Make clears it, and a build does
+// not: a change of language builds a covered screen again.
+bool s_entered = false;
+int s_top = -1;  // the first recording of the page the list showed when it was taken down (RecordingsPage::top)
 
 // Delete was answered. The recording goes only if the model took it; if it did not, the screen is as it was and an error toast says why, as Notes' and To-dos' do (AnswerWrite; FOLLOUP_UI_PORT §5):
 // refused for no reason the logic knows, the Delete's own words; the card gone, the sentence the other screens say for it.
@@ -47,7 +44,7 @@ void OnDeleted(bool accepted, void *)
     if (!accepted || s.root == nullptr) {
         return;
     }
-    if (!AnswerWrite(s.root, DeleteFollowup(s.acting.c_str()), words::kDeleteFollowupFailed, words::kDeleteNoCard)) {
+    if (!AnswerWrite(s.root, DeleteFollowup(s.acting.c_str()), tr::kDeleteFollowupFailed, tr::kDeleteNoCard)) {
         return;
     }
     const FollowupsData &data = Followups();
@@ -78,7 +75,7 @@ void ToggleCompleted()
 {
     const FollowupItem *item = Find(s.acting.c_str());
     const bool want = item != nullptr ? !item->checked : !s.acting_checked;
-    if (AnswerWrite(s.root, SetFollowupCompleted(s.acting.c_str(), want), want ? words::kCompleteFailed : words::kIncompleteFailed, words::kNothingChanged)) {
+    if (AnswerWrite(s.root, SetFollowupCompleted(s.acting.c_str(), want), want ? tr::kFollowupCompleteFailed : tr::kFollowupIncompleteFailed, tr::kCommonNoCardUnchanged)) {
         widgets::SetTimelineChecked(s.timeline, RowOf(Followups(), s.acting), want);
         if (want) {
             lvgl_display::PlayCue(lvgl_display::Cue::kComplete);
@@ -101,7 +98,7 @@ void OnPicked(int index, void *)
     } else if (index == 1) {
         ToggleCompleted();
     } else if (index == 2) {
-        OpenDeleteDialog(kDeleteTitle, OnDeleted);
+        OpenDeleteDialog(tr::kFollowupsDeleteTitle, OnDeleted);
     }
 }
 
@@ -116,8 +113,8 @@ void OnOpen(int day, int item, void *)
     s.acting = it.recording_id;
     s.acting_at = AcrossDays(data, day, item);
     s.acting_checked = it.checked;
-    const std::string title = std::string(data.days[day].label) + ", " + it.time;
-    const char *options[3] = {words::kOpen, it.checked ? kMarkIncomplete : kMarkComplete, words::kDelete};
+    const std::string title = SheetTitle(data.days[day].label, it.time);
+    const char *options[3] = {tr::kCommonOpen, it.checked ? tr::kActionMarkIncomplete : tr::kActionMarkComplete, tr::kCommonDelete};
     widgets::ActionsSheet sheet{};
     sheet.title = title.c_str();
     sheet.options = options;
@@ -129,6 +126,7 @@ void OnOpen(int day, int item, void *)
 void OnRootDelete(lv_event_t *e)
 {
     if (lv_event_get_target_obj(e) == s.root) {
+        s_top = widgets::TimelineTop(s.timeline);
         s = Parts{};
     }
 }
@@ -139,8 +137,8 @@ void OnEnter(void *)
     if (s.root == nullptr) {
         return;
     }
-    if (!s.entered) {
-        s.entered = true;
+    if (!s_entered) {
+        s_entered = true;
         return;
     }
     Reload();
@@ -164,27 +162,26 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     s.bar = widgets::MakeStatusBar(root);
 
     // The title `md` under the bar, in the port's side margin.
-    MakeTitle(root, kTitle);
+    MakeTitle(root, tr::kHomeFollowups);
 
     // The timeline, or in its place the empty state: both in the window under the title.
-    const TimelinePage page = MakeTimelinePage(root, false, OnOpen, widgets::Glyph::kPinEmpty, words::kNoFollowups);
+    const TimelinePage page = MakeTimelinePage(root, false, OnOpen, widgets::Glyph::kPinEmpty, tr::kFollowupsEmpty);
     s.timeline = page.timeline;
     s.empty = page.empty;
 
     // The footer at the glass's foot: nothing is its own tile, so all five act.
     s.footer = MakeFooterAtFoot(root);
 
-    Apply(Followups(), Status());
-    // The screen opens on its first recording, with no ring: the footer was made before the rows were placed ahead of it, so the group named a tile.
-    if (lv_obj_t *first = widgets::TimelineRow(s.timeline, 0); first != nullptr) {
-        lv_group_focus_obj(first);
-    }
+    Apply(Followups(), Status(), s_top);
+    FocusFirstRow(s.timeline);
 }
 
 }  // namespace
 
 std::unique_ptr<router::Screen> Make()
 {
+    s_entered = false;
+    s_top = -1;
     return router::MakeScreen(Create, OnEnter, nullptr, OnCovered);
 }
 
@@ -194,7 +191,7 @@ void Apply(const FollowupsData &data, const widgets::DeviceStatus &status, int f
         return;
     }
     widgets::SetStatusBar(s.bar, status);
-    ShowTimelinePage({s.timeline, s.empty}, data, focus, true, words::kNoFollowups);
+    ShowTimelinePage({s.timeline, s.empty}, data, focus, true, tr::kFollowupsEmpty);
     RowIds(data, s.row_ids);
     // The mic says what is true: with no card recording cannot happen.
     SetFooterMic(s.footer, data.card ? widgets::MicState::kReady : widgets::MicState::kUnavailable);

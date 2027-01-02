@@ -57,25 +57,26 @@ int main()
     Check(folloup::Lines(font, line_space, "Got an idea?", width) == 1, "a short greeting measures one");
 
     for (size_t i = 0; i < folloup::kGreetingCount; ++i) {
-        const int lines = folloup::Lines(font, line_space, folloup::kGreetings[i], width);
+        const char *greeting = *folloup::kGreetings[i];
+        const int lines = folloup::Lines(font, line_space, greeting, width);
         Check(lines >= 1 && lines <= folloup::kMaxGreetingLines,
-              std::string("\"") + folloup::kGreetings[i] + "\" takes " + std::to_string(lines) + " lines, at most two");
+              std::string("\"") + greeting + "\" takes " + std::to_string(lines) + " lines, at most two");
     }
     // The list's shape, from the brief: seven greetings, three of them one line.
     int one_line = 0;
     for (size_t i = 0; i < folloup::kGreetingCount; ++i) {
-        one_line += folloup::Lines(font, line_space, folloup::kGreetings[i], width) == 1;
+        one_line += folloup::Lines(font, line_space, *folloup::kGreetings[i], width) == 1;
     }
     Check(folloup::kGreetingCount == 7 && one_line == 4, "seven greetings, four on one line (" + std::to_string(one_line) + ")");
 
     // The pick: random among the fitting, skipping any that measure more; the first when none fits.
     const auto fits = [&](const char *text) { return folloup::Lines(font, line_space, text, width) <= folloup::kMaxGreetingLines; };
     Check(folloup::PickGreeting(0, fits) == 0 && folloup::PickGreeting(3, fits) == 3, "with all fitting, the pick is the random number's");
-    const auto only_third = [&](const char *text) { return std::strcmp(text, folloup::kGreetings[2]) == 0; };
+    const auto only_third = [&](const char *text) { return std::strcmp(text, *folloup::kGreetings[2]) == 0; };
     Check(folloup::PickGreeting(41, only_third) == 2, "any random number lands on the one that fits");
     const auto none = [](const char *) { return false; };
     Check(folloup::PickGreeting(5, none) == 0, "with none fitting, the first");
-    const auto skip_first = [&](const char *text) { return std::strcmp(text, folloup::kGreetings[0]) != 0; };
+    const auto skip_first = [&](const char *text) { return std::strcmp(text, *folloup::kGreetings[0]) != 0; };
     bool never_first = true;
     for (uint32_t r = 0; r < 20; ++r) {
         never_first = never_first && folloup::PickGreeting(r, skip_first) != 0;

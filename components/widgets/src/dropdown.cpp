@@ -58,8 +58,9 @@ Dropdown *MakeDropdown(lv_obj_t *parent, const char *name, const char *const *op
     // `rounded.xl`; disabled, the row's light dither has no edge (DitherWhenDisabled).
     detail::Outline(row.root, dt::kSpacingStrokeDefault);
     lv_obj_set_style_radius(row.root, dt::kRoundedXl, 0);
-    if (above) {
-        // The name above says what the field is, so the row's own name goes and the value has the row, left, in the name's ink.
+    if (where != DropdownName::kBeside) {
+        // The name above, or the page's heading, says what the field is, so the row's own name goes and the value has the row, left, in the
+        // name's ink.
         lv_obj_set_hidden(row.label, true);
         lv_obj_set_style_text_align(row.value, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_style_text_color(row.value, ui::Level(dt::kColorTextPrimary), 0);

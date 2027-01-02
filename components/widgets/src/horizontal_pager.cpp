@@ -6,6 +6,7 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 
 namespace widgets {
@@ -54,7 +55,7 @@ void ShowPage(lv_obj_t *band, int page, bool tell)
     lv_obj_scroll_to_x(band, page * kView, LV_ANIM_OFF);
     if (s->words != nullptr) {
         char words[24];
-        std::snprintf(words, sizeof words, "%d of %d", page + 1, Pages(band));
+        language::Format(words, sizeof words, tr::kCommonPageCount, {{"at", page + 1}, {"all", Pages(band)}});
         lv_label_set_text(s->words, words);
     }
     const bool changed = page != s->page;

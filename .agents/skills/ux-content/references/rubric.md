@@ -29,7 +29,7 @@ new one takes the next free number.
 - **blocking** — a string check hit on a changed line. Also a glyph that carries meaning with no word on the glass and no
   exception in DESIGN → Exceptions: with no screen reader, the visible word is its only name. Also an error or a status
   that says nothing the person can act on, or claims success before it happened. Also a string cut off, or drawn with a
-  glyph Bitcount Single is not compiled with. Also a key legend or an instruction on any screen but Welcome, and words
+  glyph neither Bitcount Single nor, for Chinese, Noto Sans SC is compiled with. Also a key legend or an instruction on any screen but Welcome, and words
   shipped without the person's yes where the words are the change.
 - **pass** — every item passes, is n/a or unsure; a should-fix finding or a note does not block.
 - **Never blocking** — a decision the person recorded (`verify.py status`); FolloUp's voice, case and word list as
@@ -58,7 +58,7 @@ new one takes the next free number.
 | C3 | The element's pattern: a button one verb for its result, an error that says what happened and what to do, an empty state that names what is empty and never how to fill it, success said only once it happened, a wait that says what is happening (UX_CONTENT §5) | 2 |
 | C4 | Consistency: one name for one thing, one verb for one action, across FolloUp and DESIGN's word list — Record, never "capture"; Follow-up, Sticky, Vibe check, Summary as DESIGN names them (UX_CONTENT §4) | 3 |
 | C5 | Accessible content: every glyph that carries meaning has a word or its exception, every status and toast read alone with the outcome first and its sound by its kind, no key legend or instruction outside Welcome, inclusive words (UX_CONTENT §6) | 4 |
-| C6 | Room: the string fits its element's room in Bitcount at its role's size — a button's 22, 10 or 6 characters of `label`, the status line's 54 of `caption`, the toast's three lines of 23 — and wraps rather than cuts; every character in the compiled glyph ranges (UX_CONTENT §2.4, §3.4) | 4 |
+| C6 | Room: the string fits its element's room at its role's size — in Bitcount, a button's 22, 10 or 6 characters of `label`, the status line's 54 of `caption`, the toast's three lines of 23; in Chinese, set in Noto Sans SC, the room its host frame shows — and wraps rather than cuts; every character in the compiled glyph ranges (UX_CONTENT §2.4, §3.4) | 4 |
 
 ## 4. The report
 

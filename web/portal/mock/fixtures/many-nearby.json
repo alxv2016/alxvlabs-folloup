@@ -1,6 +1,7 @@
 {
   "GET /api/state": {
-    "api": 1,
+    "api": 2,
+    "language": "en",
     "time": {
       "known": true,
       "local": "2026-12-20T14:32:00",
@@ -8,64 +9,49 @@
       "zone": "North_America_Pacific",
       "zones": [
         {
-          "name": "North_America_Pacific",
-          "label": "Pacific"
+          "name": "North_America_Pacific"
         },
         {
-          "name": "North_America_Mountain",
-          "label": "Mountain"
+          "name": "North_America_Mountain"
         },
         {
-          "name": "North_America_Central",
-          "label": "Central"
+          "name": "North_America_Central"
         },
         {
-          "name": "North_America_Eastern",
-          "label": "Eastern"
+          "name": "North_America_Eastern"
         },
         {
-          "name": "North_America_Alaska",
-          "label": "Alaska"
+          "name": "North_America_Alaska"
         },
         {
-          "name": "North_America_Hawaii",
-          "label": "Hawaii"
+          "name": "North_America_Hawaii"
         },
         {
-          "name": "UTC",
-          "label": "UTC"
+          "name": "UTC"
         },
         {
-          "name": "UK",
-          "label": "UK"
+          "name": "UK"
         },
         {
-          "name": "Central_Europe",
-          "label": "Central Europe"
+          "name": "Central_Europe"
         },
         {
-          "name": "Eastern_Europe",
-          "label": "Eastern Europe"
+          "name": "Eastern_Europe"
         },
         {
-          "name": "Japan",
-          "label": "Japan"
+          "name": "Japan"
         },
         {
-          "name": "China",
-          "label": "China"
+          "name": "China"
         },
         {
-          "name": "Australia_Eastern",
-          "label": "Australia East"
+          "name": "Australia_Eastern"
         },
         {
-          "name": "Australia_Central",
-          "label": "Australia Central"
+          "name": "Australia_Central"
         },
         {
-          "name": "Australia_Western",
-          "label": "Australia West"
+          "name": "Australia_Western"
         }
       ],
       "earliest_year": 2024,

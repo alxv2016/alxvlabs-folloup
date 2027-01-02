@@ -23,8 +23,8 @@ failed state shows, and that success is said only once it happened, is the `inpu
 and `FEEDBACK §5`. A destructive action's dialog and its first focus are `DESIGN_BRIEF §13`'s and DESIGN → Components →
 The kit → Dialog's. This doc does not restate them; it says how the words are written.
 
-**The device.** A 3.97-inch glass read in a glance from a fridge, a desk or a wall. Its font, Bitcount Single, is compiled at one bit
-a pixel and holds only the glyphs it is converted with. Input is touch on the GT911 and three keys, UP, DOWN and OK;
+**The device.** A 3.97-inch glass read in a glance from a fridge, a desk or a wall. Its fonts, Bitcount Single and
+Noto Sans SC for Chinese, are compiled at one bit a pixel and hold only the glyphs they are converted with. Input is touch on the GT911 and three keys, UP, DOWN and OK;
 a buzzer has a few set sounds and no speaker; there is no screen reader. Every refresh costs time and battery, so a word that changes is a refresh.
 LVGL names are LVGL 9's.
 
@@ -34,7 +34,7 @@ LVGL names are LVGL 9's.
 | --- | --- | --- |
 | 1 | [Voice and tone](#1-voice-and-tone) | FolloUp's one voice, a tone set by the moment; you, not the user; no "we" |
 | 2 | [Clear and short](#2-clear-and-short) | The four tests, front-loading, cutting, plain words, the reason before the request, the room each element has on the glass |
-| 3 | [Mechanics](#3-mechanics) | Sentence case, punctuation, numbers and units, dates from the RTC, abbreviations, the glyphs Bitcount holds |
+| 3 | [Mechanics](#3-mechanics) | Sentence case, punctuation, numbers and units, dates from the RTC, abbreviations, the glyphs the fonts hold |
 | 4 | [Names and consistency](#4-names-and-consistency) | One name per thing, DESIGN's word list, naming a feature or a setting, verbs for the keys and touch |
 | 5 | [Patterns by element](#5-patterns-by-element) | Titles, buttons, rows that go somewhere, fields, settings, dialogs, errors, empty states, success, waits, news, Welcome, hints |
 | 6 | [Accessible content](#6-accessible-content) | The criteria that govern words, the visible word as the name, status lines and toasts, cognitive accessibility, inclusive language, translation |
@@ -152,7 +152,7 @@ DESIGN → Components, measured in Bitcount at the role's size, and the table gi
 | A toast | `caption`, three lines of about 23 | Three lines; no approved string takes a fourth |
 | Words people read | `body` | 24 characters a line across the content, wrapped |
 
-- **The room is a label's width in pixels, in Bitcount at one bit a pixel, on a glass that never scrolls sideways.**
+- **The room is a label's width in pixels, in the compiled fonts at one bit a pixel, on a glass that never scrolls sideways.**
   Measure the longest string in the host build at the role's real size (`tests/host`), or count it against the table;
   [ux_proxies.py](../scripts/ux_proxies.py) measures each sized element's strings against these rooms.
 - **A string that does not fit wraps, or the element is rethought; it is never cut to the box** — cut words are wrong
@@ -211,7 +211,7 @@ lowercase letters as well as the capitals (§3.4).
   the smallest refresh (DESIGN → Typography → Reading).
 - **No false precision** — a battery percentage in the steps the BQ27220 can support; a time left only when it is
   honest.
-- **Every symbol a string writes is a glyph Bitcount must hold** (§3.4).
+- **Every symbol a string writes is a glyph the compiled fonts must hold** (§3.4).
 
 ### 3.4 Abbreviations, symbols and glyphs
 
@@ -222,7 +222,8 @@ lowercase letters as well as the capitals (§3.4).
 - **A glyph never carries meaning alone, and never stands in a sentence for a word** (§6.2); the glyphs that stand
   without a word are DESIGN → Exceptions' closed set — the icon button's, the signal, the check and the lock, the
   status glyphs.
-- **Every character a string uses is a glyph Bitcount is compiled with** — a missing glyph draws as a box or nothing
+- **Every character a string uses is a glyph the compiled fonts hold: Bitcount's, or Noto Sans SC's for Chinese**
+  (`TYPOGRAPHY §18`) — a missing glyph draws as a box or nothing
   (`DESIGN_BRIEF §6`; `LV_USE_FONT_PLACEHOLDER` decides which). The rules here call for "…" (U+2026), "’" (U+2019) and
   "–" (U+2013) beside ASCII, so the glyph ranges list them; dropping a rule because its character is missing is the
   wrong fix — add the glyph.
@@ -602,9 +603,12 @@ patterns for usable content (§7.3), applied as the rules below.
 
 ### 6.6 Ready for translation
 
-**FolloUp ships in English; its words are written so a translation is a glyph range and a table, not a rewrite.** The
-shorter the English, the more it grows — plan for the W3C guide's figures, gathered from IBM's; a heuristic, as the
-growth depends on the language and the words. The table gives the figures.
+**FolloUp ships in two languages, English and Simplified Chinese, from one table
+([APP_ARCHITECTURE §13](../../../../docs/APP_ARCHITECTURE.md#13-language)).** The person approved all 407 texts in both,
+"Approve them all" (`[P]` 2027-01-01). A new or changed text is written in both.
+
+For a further language, the shorter the English, the more it grows. Plan by the W3C guide's figures, gathered from
+IBM's: a heuristic, as the growth depends on the language and the words.
 
 | English length | Plan for a translation of |
 | --- | --- |
@@ -618,13 +622,13 @@ growth depends on the language and the words. The table gives the figures.
 - **A layout wraps a string; it never fixes a label's width to the English** — on the glass that means a second line
   for words people read, and a shorter word for a button, which never wraps (§2.4).
 - **Never build a sentence from fragments** — "Couldn’t connect to " + name works in English only; one whole string
-  with a placeholder the translator can move ("Couldn’t connect to %s"), and a note saying what it holds.
+  with a placeholder the translator can move ("Couldn’t connect to {name}"), and a note saying what it holds.
 - **Plurals by the language's rules, or worded to avoid them** — "3 of 5".
 - **Dates, times and numbers by rule** (§3.3), never assembled by hand.
 - **No idioms, puns or culture-bound references; one word per concept.**
 - **No text baked into images** — the glyphs and art carry no words.
-- **A second language needs its glyphs compiled into Bitcount** at a flash cost the design brief records (§3.4), and
-  its strings kept in a table apart from the code (LVGL's `lv_tr`, `LV_USE_TRANSLATION`).
+- **A language Bitcount cannot draw needs a fallback font** at a flash cost, as Chinese has
+  ([TYPOGRAPHY §18](../../design-system/references/typography.md#18-compiled-fonts-and-glyph-ranges)).
 
 ---
 

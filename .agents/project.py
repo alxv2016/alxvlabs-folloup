@@ -44,9 +44,11 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 FOLLOUP_UI = tuple(f"components/folloup/{name}" for name in (
     "archive_news.*", "card.*", "details.*", "folloup.cpp", "followups.*", "footer.*", "greetings.h", "home.*",
     "network_details.*", "news.*", "notes.*", "power_off.*", "record.*", "request_button.*", "scan_files.*",
-    "settings.*", "sticky.*", "summary.*", "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*", "words.h"))
+    "settings.*", "sticky.*", "summary.*", "time_page.*", "timeline_page.*", "todos.*", "vibe.*", "welcome.*", "wifi.*"))
+# Every word the glass and the setup page say is in one table (APP_ARCHITECTURE §13), so a change to it is a UI change.
+WORDS_TABLE = "components/language/strings.json"
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
-            "components/router/") + FOLLOUP_UI
+            "components/router/", WORDS_TABLE) + FOLLOUP_UI
 
 # The design brief at the repo root: the product's principles and every design token by role, with its value per
 # theme (DESIGN.md is the template's demo). The ui-designer and design-system skills read it first; the design check
@@ -65,8 +67,15 @@ DESIGN_FILE = "DESIGN.md"
 #   ESP-IDF: {"paths": ("components/ui_*/", "main/"), "names": ("<Product>",)}
 # The kit's widgets take their words through their own factories, which LVGL's calls do not name: MakeX / NewX (a
 # button's, row's, card's, dialog's, field's words), detail::Line / Words, and the setters that take a reason.
-UX_STRINGS = {"paths": (), "baseline": 0,
-              "names": ("English", "United Kingdom", "Sam", "Priya", "Thursday", "Saturday", "Gemini"),
+# "paths" repeats UI_PATHS because the check reads a .json file only when the paths are named here.
+# The baseline is the table's three "Ok" and "OK", words the person approved (2027-01-01): the shut-down dialog's button,
+# the number pad's action key, and the OK key's name in a label of Welcome's picture.
+UX_STRINGS = {"paths": UI_PATHS, "baseline": 3,
+              "names": ("English", "United Kingdom", "Sam", "Priya", "Thursday", "Saturday", "Gemini",
+                        # the time zones' names, and the three choices of the save sheet
+                        "Eastern Time", "Central Time", "Mountain Time", "Pacific Time", "Alaska Time", "Hawaii Time",
+                        "Central Europe Time", "Eastern Europe Time", "Japan Time", "China Time", "Australia Eastern",
+                        "Australia Central", "Australia Western", "Note, To-do or Idea"),
               "calls": (
     # LVGL's own text calls (the check's defaults for LVGL), kept since these replace the defaults
     r"\blv_label_set_text(?:_fmt|_static)?", r"\blv_checkbox_set_text(?:_static)?",
@@ -80,8 +89,10 @@ UX_STRINGS = {"paths": (), "baseline": 0,
     r"\b(?:ui::|widgets::|detail::)?(?:Make|New)[A-Z]\w*",
     r"\b(?:Line|Words)(?=\s*\()",
     r"\bSet\w*(?:Enabled|Reason)(?=\s*\()",
-    # a screen's words kept as named constants (settings.cpp, words.h): the literal after the `=` is read
+    # a screen's words kept as named constants: the literal after the `=` is read
     r"\bconstexpr const char \*k\w{1,40}\s*=",
+    # the table's English; the rules are for English, so the Chinese beside it is not read
+    r'"en"\s*:',
 )}
 
 # Where the design tokens live in code — the values DESIGN.md decides, in the platform's format. A screen takes its
@@ -96,7 +107,8 @@ TOKEN_FILES = ("components/design_tokens/include/design_tokens.h",)
 # not one: the browser release is committed, written by the launchpad-dist skill's make_dist.py and served from `main`
 # (APP_ARCHITECTURE §8).
 GENERATED = ("build/", "build-bench/", "out/", "coverage/", ".cache/", ".venv/", "__pycache__/",
-             "managed_components/", "sdkconfig", "sdkconfig.old")  # these four: ESP-IDF's (build-bench/: SECRETS §7)
+             "managed_components/", "sdkconfig", "sdkconfig.old",  # ESP-IDF's, as build-bench/ is (SECRETS §7)
+             "web/portal/src/strings.gen.ts")  # the setup page's words, from the one table (APP_ARCHITECTURE §13)
 
 # Files a tool manages that ARE committed. An agent may edit one by hand, and git shows it; the tool's next run writes
 # over the edit, so change the manifest (main/idf_component.yml) too.

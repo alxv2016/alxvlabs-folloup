@@ -6,6 +6,7 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
@@ -13,37 +14,12 @@
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
-#include "words.h"
+#include "widgets/wrap.h"
 
 namespace folloup::vibe {
 namespace dt = design_tokens;
 
 namespace {
-
-// The words only Vibe check says (vibe_strings1); the ones other screens share are words.h's. A curly apostrophe is \xE2\x80\x99 and the ellipsis \xE2\x80\xA6.
-constexpr const char *kTitle = "Vibe check";
-constexpr const char *kNoIdeas = "No ideas to check";
-constexpr const char *kDeleteTitle = "Delete this idea?";
-constexpr const char *kDeleteAction = "Delete";
-constexpr const char *kIdeaDeleted = "Idea deleted";
-constexpr const char *kDeleteFailed = "Couldn\xE2\x80\x99t delete the idea. Try again.";
-// The news every screen tells the same way is words.h's.
-using words::kDeleteMessage;
-using words::kDeleteNoCard;
-using words::kFollowed;
-using words::kFollowFailed;
-using words::kFollowNoCard;
-using words::kTranscribeFailed;
-using words::kTranscribeLimit;
-using words::kTranscribing;
-using words::kTranscriptSaved;
-// Why Transcribe cannot work, under "No transcript", half a line below it: its linked reason (the approved strings'
-// words box table).
-constexpr const char *kNeedsGemini = "To transcribe it, add Gemini\xE2\x80\x99s key on the FolloUp setup page.";
-constexpr const char *kNeedsWifi = "To transcribe it, connect to Wi-Fi.";
-// Details' busy line word for word (FOLLOUP_UI_PORT §5), broken before "it’s done." as the approved draft has it, so no
-// word stands alone on the last line (FOLLOUP_UI_PORT §10).
-constexpr const char *kOtherBusy = "Another recording is being transcribed. Try again when\nit\xE2\x80\x99s done.";
 
 // The page: the card stands where the glass has room between the title and the footer, `lg` under the title, down to the footer's top, as the approved draft
 // has it. Coordinates inside it are the card's own, its top-left corner the origin (card.h).
@@ -95,13 +71,17 @@ bool Busy(const IdeasData &data)
     return data.transcribe.phase == TranscribePhase::kStarted;
 }
 
-// Why Transcribe cannot work, in the words the box says under "No transcript": no Wi-Fi first, as Summary's causes are ordered, then no Gemini. nullptr when it can.
+// Why Transcribe cannot work, in the words the box says under "No transcript", half a line below it, its linked reason: no Wi-Fi first, as Summary's causes are
+// ordered, then no Gemini. nullptr when it can.
 const char *CauseOf(const IdeasData &data)
 {
     if (!data.wifi) {
-        return kNeedsWifi;
+        return tr::kVibeNeedsWifi;
     }
-    return data.gemini ? nullptr : kNeedsGemini;
+    if (!data.gemini) {
+        return tr::kVibeNeedsKey;
+    }
+    return nullptr;
 }
 
 // The line under "No transcript" while Transcribe cannot work: Wi-Fi or Gemini missing, then another owner's request.
@@ -111,7 +91,12 @@ const char *LineOf(const IdeasData &data)
     if (const char *cause = CauseOf(data); cause != nullptr) {
         return cause;
     }
-    return data.other_busy ? kOtherBusy : nullptr;
+    // Details' busy line, broken before "it’s done." as the approved draft has it, so no word stands alone on the last line
+    // (FOLLOUP_UI_PORT §5, §10).
+    if (data.other_busy) {
+        return tr::kVibeAnotherTranscribing;
+    }
+    return nullptr;
 }
 
 // Transcribe is disabled while a transcription is being made, this screen's or another owner's, and while Wi-Fi or
@@ -129,11 +114,11 @@ const char *WordsOf(const IdeaItem &idea)
     case IdeaWords::kTranscript:
         return idea.words;
     case IdeaWords::kPending:
-        return words::kTranscribing;
+        return tr::kCommonTranscribing;
     case IdeaWords::kNone:
         break;
     }
-    return words::kNoTranscript;
+    return tr::kCommonNoTranscript;
 }
 
 bool Showing(const IdeasData &data)
@@ -181,13 +166,13 @@ void Tell(const TranscribeRequest &request)
     case TranscribePhase::kIdle:
         break;
     case TranscribePhase::kStarted:
-        Toast(widgets::ToastKind::kWait, kTranscribing);
+        Toast(widgets::ToastKind::kWait, tr::kCommonTranscribing);
         break;
     case TranscribePhase::kSucceeded:
-        Toast(widgets::ToastKind::kDone, kTranscriptSaved);
+        Toast(widgets::ToastKind::kDone, tr::kTranscribeSaved);
         break;
     case TranscribePhase::kFailed:
-        Toast(widgets::ToastKind::kError, request.failure == TranscribeFailure::kLimit ? kTranscribeLimit : kTranscribeFailed);
+        Toast(widgets::ToastKind::kError, request.failure == TranscribeFailure::kLimit ? tr::kTranscribeLimit : tr::kTranscribeFailed);
         break;
     }
 }
@@ -265,7 +250,7 @@ void ShowDeck(const IdeasData &data)
         }
     };
     if (!any) {
-        widgets::SetEmptyStateWords(s.empty, data.card ? kNoIdeas : words::kNoCard);
+        widgets::SetEmptyStateWords(s.empty, data.card ? tr::kVibeEmpty : tr::kCommonNoSdCard);
         router::SetHiddenHandingFocus(s.words.frame, true, FirstTile());
         set_hidden(s.header.date, true);
         set_hidden(s.header.counter, true);
@@ -289,7 +274,7 @@ void ShowDeck(const IdeasData &data)
     std::snprintf(counter, sizeof counter, "%d", data.count);
     card::SetCounter(s.header, counter);
     set_hidden(s.header.counter, false);
-    widgets::SetRecordLine(s.header.line, {.audio_only = AudioOnly(idea), .time = idea.time, .duration = idea.duration, .tag = "Idea", .pinned = false});
+    widgets::SetRecordLine(s.header.line, {.audio_only = AudioOnly(idea), .time = idea.time, .duration = idea.duration, .tag = tr::kKindIdea, .pinned = false});
     // The words say what is true in a weight of their own: a transcript is `title`, and "No transcript" and "Transcribing…" the lighter `body` (the approved draw
     // sets its "Audio only note" lighter than the transcript).
     const bool body = idea.words_state != IdeaWords::kTranscript;
@@ -298,14 +283,14 @@ void ShowDeck(const IdeasData &data)
         widgets::SetTextViewRole(s.words, body ? widgets::TextRole::kBody : widgets::TextRole::kTitle);
     }
     // Set only when they change: setting them pages from the top, and a redraw for another owner's request must leave a
-    // person reading where they are.
-    if (std::strcmp(lv_label_get_text(s.words.label), WordsOf(idea)) != 0) {
+    // person reading where they are. The view's words, not its label's, which also holds where Chinese lines end.
+    if (std::strcmp(widgets::TextViewWords(s.words), WordsOf(idea)) != 0) {
         widgets::SetTextView(s.words, WordsOf(idea));
     }
     // Under "No transcript", while Transcribe cannot work, why stands as a block of its own.
     const char *line = idea.words_state == IdeaWords::kNone ? LineOf(data) : nullptr;
     if (line != nullptr) {
-        lv_label_set_text(s.reason, line);
+        widgets::SetWrappedWords(s.reason, line);
     }
     set_hidden(s.reason, line == nullptr);
     ShowFoot(true, AudioOnly(idea));
@@ -330,7 +315,7 @@ void OnDeleteAnswered(bool accepted, void *)
     if (!accepted || s.root == nullptr || s.acting.empty()) {
         return;
     }
-    TellWrite(DeleteIdea(s.acting.c_str()), kIdeaDeleted, kDeleteFailed, kDeleteNoCard);
+    TellWrite(DeleteIdea(s.acting.c_str()), tr::kVibeDeleted, tr::kVibeDeleteFailed, tr::kDeleteNoCard);
 }
 
 void OnDelete(lv_event_t *)
@@ -340,9 +325,9 @@ void OnDelete(lv_event_t *)
         return;
     }
     widgets::DialogConfig dialog{};
-    dialog.title = kDeleteTitle;
-    dialog.message = kDeleteMessage;
-    dialog.action = kDeleteAction;
+    dialog.title = tr::kVibeDeleteTitle;
+    dialog.message = tr::kDeleteMessage;
+    dialog.action = tr::kCommonDelete;
     dialog.destructive = true;  // opens on Cancel
     dialog.done = OnDeleteAnswered;
     s.acting = idea->recording_id;  // read back by OnDeleteAnswered, while the screen is up
@@ -368,7 +353,7 @@ void OnFollowUp(lv_event_t *)
         return;
     }
     s.acting = idea->recording_id;  // the write takes the idea out of the deck, and its id with it
-    TellWrite(FollowUpIdea(s.acting.c_str()), kFollowed, kFollowFailed, kFollowNoCard);
+    TellWrite(FollowUpIdea(s.acting.c_str()), tr::kFollowupAdded, tr::kFollowupAddFailed, tr::kFollowupAddNoCard);
 }
 
 // Transcribe: the request starts, the box says "Transcribing…" and the wait is the toast. One at a time, as the earlier firmware's guard has it: while one runs
@@ -389,7 +374,7 @@ void OnTranscribe(lv_event_t *)
 void OnToastGone()
 {
     if (s.root != nullptr && Busy(Ideas())) {
-        Toast(widgets::ToastKind::kWait, kTranscribing);
+        Toast(widgets::ToastKind::kWait, tr::kCommonTranscribing);
     }
 }
 
@@ -418,7 +403,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.bar = widgets::MakeStatusBar(root);
 
-    s.title = MakeTitle(root, kTitle);
+    s.title = MakeTitle(root, tr::kHomeVibeCheck);
 
     // The card, flat in its page: the Sticky's surface, with no offset and no touch catch. Not a stop, and it takes no touch.
     s.surface = card::MakeSurface(root, kCardX, kCardY, kCardH);
@@ -427,7 +412,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_t *inner = s.surface.inner;
 
     // The empty panel keeps the card whole: the bulb and its one line centred in it.
-    s.empty = widgets::MakeEmptyState(inner, card::kInnerW, kCardH - 2 * card::kInset, widgets::Glyph::kIdeaEmpty, kNoIdeas);
+    s.empty = widgets::MakeEmptyState(inner, card::kInnerW, kCardH - 2 * card::kInset, widgets::Glyph::kIdeaEmpty, tr::kVibeEmpty);
     lv_obj_set_pos(s.empty, card::kInset, card::kInset);
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
 

@@ -53,9 +53,11 @@ constexpr size_t kMaxLoggedMessage = 96;
 // file. Google keeps the file 48 hours, as it did the old's.
 constexpr const char *kUploadUrl = "https://generativelanguage.googleapis.com/upload/v1beta/files";
 constexpr const char *kAudioMimeType = "audio/wav";
+// In the language spoken, whichever FolloUp is set to; Simplified, as the glass's font has no other Chinese
+// (TYPOGRAPHY §18).
 constexpr const char *kTranscriptPrompt =
     "Generate a verbatim transcript of the speech in this audio. Respond with transcript text only. Do not add "
-    "commentary or formatting.";
+    "commentary or formatting. Keep the language spoken, and write any Chinese in Simplified characters.";
 constexpr int kTranscribeTimeoutMs = 30000;
 constexpr int kGenerateTimeoutMs = 60000;  // the old's: text generation can be slow
 constexpr size_t kHttpUploadChunkSamples = 2048;  // only counts the upload's chunks for the log, as the old's did

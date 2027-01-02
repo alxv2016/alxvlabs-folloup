@@ -9,6 +9,7 @@
 
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/text.h"
 #include "lvgl.h"
 #include "model.h"
 #include "widgets/layout.h"
@@ -46,6 +47,10 @@ constexpr uint32_t AfterSoundMs(const design_tokens::SoundNote (&notes)[N])
 // `sound_delay_ms` and `sound` are ShowToast's, for this call alone: held news is told later with its kind's sound at once.
 // Under the LVGL lock.
 void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const char *words, int32_t lowest_top,
+              uint32_t sound_delay_ms = 0, widgets::ToastSound sound = widgets::ToastSound::kNone);
+// The same for words from the string table: held on the lock screen, what they say is kept, so they are told in the
+// language shown when they are told (APP_ARCHITECTURE §13).
+void ShowNews(lv_obj_t *screen, widgets::ToastKind kind, const language::Text &words, int32_t lowest_top,
               uint32_t sound_delay_ms = 0, widgets::ToastSound sound = widgets::ToastSound::kNone);
 
 // Whether the toast standing says `words`, for a screen that keeps or clears the news it told. Under the LVGL lock.

@@ -45,10 +45,11 @@
 #include "../../components/folloup/vibe.h"
 #include "../../components/folloup/time_page.h"
 #include "../../components/folloup/wifi.h"
-#include "../../components/folloup/words.h"
+#include "language/language.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -669,7 +670,7 @@ void TestNoteRow()
     Check(Phase() == RecordPhase::kIdle && world::listing.size() == on_card + 1, "the write lands: the card holds the recording");
     Check(ToastWords() == "Transcribing\xE2\x80\xA6" && folloup::TranscriptionRunning(), "with Gemini the toast says Transcribing\xE2\x80\xA6 and a transcription runs (" + ToastWords() + ")");
     world::Poll();  // the lists' next listing takes the saved row
-    Check(folloup::LastSavedTag() == RecordTag::kNote && folloup::Notes().list.day_count > 0 && folloup::Notes().list.days[0].items[0].tag == std::string("Note") &&
+    Check(folloup::LastSavedTag() == RecordTag::kNote && folloup::Notes().list.day_count > 0 && folloup::Notes().list.days[0].items[0].kind == RecordTag::kNote &&
               std::string(folloup::Notes().list.days[0].items[0].recording_id) == folloup::LastSavedRecording(),
           "a note stands first in Notes' list once the card is listed again");
     Check(folloup::Home().notes == 12, "Home counts the saved note (" + N(folloup::Home().notes) + ")");
@@ -744,13 +745,13 @@ void TestKinds()
     Check(folloup::LastSavedTag() == RecordTag::kTask && world::listing.back().metadata.tag == RecordingTag::kTask && folloup::TotalRows(folloup::Todos().list) == todos0 + 1 &&
               folloup::TotalRows(folloup::Notes().list) == notes0,
           "a to-do is stored as a task, in To-dos' list");
-    Check(folloup::Todos().list.days[0].items[0].tag == std::string("To-do"), "and its tag reads To-do");
+    Check(folloup::Todos().list.days[0].items[0].kind == RecordTag::kTask, "and it is listed as a to-do");
     Transcribed("Call the bank.");
     Fresh(Card::kHome);
     SaveAs(2);
     Land();
     world::Poll();
-    Check(folloup::LastSavedTag() == RecordTag::kIdea && world::listing.back().metadata.tag == RecordingTag::kIdea && folloup::Notes().list.days[0].items[0].tag == std::string("Idea"),
+    Check(folloup::LastSavedTag() == RecordTag::kIdea && world::listing.back().metadata.tag == RecordingTag::kIdea && folloup::Notes().list.days[0].items[0].kind == RecordTag::kIdea,
           "an idea stands in Notes' list, tagged Idea");
     Transcribed("A reading corner.");
 }
@@ -2329,6 +2330,42 @@ void TestHoldKeepsWait()
     HoldClearsOutcome();
 }
 
+// A recording in Chinese: the sheet as language_save_zh_mock1 draws it, and the news that follows (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    const auto whole = [](const char *what) {
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(what) + " is whole in Chinese" + faults);
+    };
+    Fresh(Card::kHome);
+    Hold(3000);
+    Check(widgets::SelectSheetOpen() && OptionWords(0) == "笔记" && OptionWords(1) == "待办" && OptionWords(2) == "灵感" && OptionWords(3) == "丢弃",
+          "in Chinese the rows are the table's");
+    whole("the save sheet");
+    lv_obj_add_state(lv_group_get_obj_by_index(G(), 0), LV_STATE_FOCUS_KEY);
+    SaveFrame("zh_sheet");
+    Click(lv_group_get_obj_by_index(G(), 0));
+    whole("the saving news");
+    Land();
+    whole("the saved news");
+    widgets::ClearToast();
+    Fresh(Card::kHome);
+    Hold(100);
+    whole("a recording too short to keep");
+    SaveFrame("zh_too_short");
+    widgets::ClearToast();
+    Fresh(Card::kHome);
+    s_quiet = true;
+    Hold(3000);
+    whole("no speech heard");
+    widgets::ClearToast();
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 void RunChecks()
 {
     TestMic();
@@ -2362,6 +2399,7 @@ void RunChecks()
     TestOverTimeAndWifi();
     TestSavedIds();
     TestArchiveWhileSaving();
+    TestChinese();
 }
 
 // LVGL, its display, the keypad and its group, ui and the router; false, having said why, when one does not start.

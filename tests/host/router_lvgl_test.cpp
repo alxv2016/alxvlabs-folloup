@@ -150,6 +150,7 @@ public:
             lv_obj_t *button = lv_button_create(root);
             lv_obj_add_event_cb(button, OnOpenClicked, LV_EVENT_CLICKED, nullptr);
             lv_group_add_obj(lvgl_display::Group(), button);  // as ui and the widgets add their controls
+            lv_obj_set_hidden(button, i == hides);
             buttons[i] = button;
         }
         s_log.push_back("create " + name_);
@@ -160,6 +161,7 @@ public:
     lv_obj_t *root_ = nullptr;
     lv_group_t *group_ = nullptr;
     lv_obj_t *buttons[4] = {};
+    int hides = -1;  // the button the next build hides, as a screen built again may not show what it did
 
 private:
     std::string name_;
@@ -197,6 +199,7 @@ void TestInitAndRoot()
     Check(router::Depth() == 0, "the stack is empty before a root");
     Check(router::Push(MakeProbe("X")) == ESP_ERR_INVALID_STATE, "a push before Init and a root is refused");
     Check(router::SetRoot(MakeProbe("X")) == ESP_ERR_INVALID_STATE, "a root before Init is refused");
+    Check(router::Rebuild() == ESP_ERR_INVALID_STATE, "and a rebuild with no root");
     s_log.clear();
     Check(router::Init() == ESP_OK, "Init sets the read hooks");
     Check(router::Init() == ESP_ERR_INVALID_STATE, "a second Init is refused");
@@ -384,6 +387,42 @@ void TestRetireWithNoMemory()
     s_log.clear();
 }
 
+// Rebuild: every screen built again in place, deepest first, with its Screen, its depth and its focus kept, and the old
+// objects gone before the first new one is made.
+void TestRebuild()
+{
+    router::Push(MakeProbe("K"));
+    Probe *k = s_last_made;
+    lv_group_focus_obj(s_home->buttons[1]);  // the covered screen's focus, with no ring
+    lv_obj_remove_state(s_home->buttons[1], LV_STATE_FOCUS_KEY);
+    router::Ring(k->buttons[1]);
+    const uint32_t groups = lv_group_get_count();
+    const int deletes = s_root_deletes;
+    s_log.clear();
+    Check(router::Rebuild() == ESP_OK, "a rebuild of two screens");
+    Check(Logged({"exit K", "create home", "create K", "enter K"}), "the top one exited, each built again, the top one entered");
+    Check(s_root_deletes == deletes + 2, "both old roots are deleted inside the call");
+    Check(lv_group_get_count() == groups, "and both old groups");
+    Check(router::Depth() == 2 && lv_screen_active() == k->root_ && k->root_ != nullptr, "the same screen is on the glass");
+    Check(s_bound == k->group_ && lv_group_get_default() == k->group_, "its new group is bound and LVGL's default");
+    Check(lv_obj_is_press_lock(k->root_) && lv_group_get_wrap(k->group_), "press-locked and wrapping, as a pushed one");
+    Check(lv_group_get_focused(k->group_) == k->buttons[1] && Ringed(k->buttons[1]), "focus is on the same control, ringed");
+    router::Pop();
+    Check(lv_screen_active() == s_home->root_ && lv_group_get_focused(s_home->group_) == s_home->buttons[1],
+          "back on home, focus is on the control it was on");
+    Check(!lv_obj_has_state(s_home->buttons[1], LV_STATE_FOCUS_KEY), "with no ring, since it had none");
+    Wait(10);
+    s_log.clear();
+    Check(router::Rebuild() == ESP_OK && Logged({"exit home", "create home", "enter home"}), "and of home alone");
+    router::Ring(s_home->buttons[1]);
+    s_home->hides = 1;
+    router::Rebuild();
+    Check(lv_group_get_focused(s_home->group_) == s_home->buttons[0], "a control the new build hides is not focused");
+    s_home->hides = -1;
+    router::Rebuild();
+    s_log.clear();
+}
+
 // The lift observer hears a finger's lift once, at the read that sees it end: not at the landing, not while the finger stays down, not on a read
 // with no finger; nullptr stops it (router::SetLiftObserver).
 int s_lifts = 0;
@@ -440,6 +479,7 @@ int main()
     TestDepth();
     TestRoutes();
     TestRetireWithNoMemory();
+    TestRebuild();
     TestLiftObserver();
     std::printf("router on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

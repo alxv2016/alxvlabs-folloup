@@ -16,5 +16,11 @@
     "$body": {
       "error": "save_failed"
     }
+  },
+  "PUT /api/language": {
+    "$status": 500,
+    "$body": {
+      "error": "save_failed"
+    }
   }
 }

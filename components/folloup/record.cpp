@@ -22,7 +22,7 @@
 #include "wifi.h"
 #include "widgets/select_sheet.h"
 #include "widgets/toast.h"
-#include "words.h"
+#include "language/strings.h"
 
 namespace folloup::record {
 
@@ -87,7 +87,7 @@ int32_t LowestTop()
 }
 
 // News over the screen on top, its sound `sound_delay_ms` after it is drawn.
-void Tell(widgets::ToastKind kind, const char *words, uint32_t sound_delay_ms = 0)
+void Tell(widgets::ToastKind kind, const language::Text &words, uint32_t sound_delay_ms = 0)
 {
     ShowNews(lv_screen_active(), kind, words, LowestTop(), sound_delay_ms);
 }
@@ -129,12 +129,11 @@ void TellRequest()
     }
 }
 
-constexpr const char *kOptions[] = {words::kRecordNote, words::kRecordTodo, words::kRecordIdea, words::kRecordDiscard};
-constexpr RecordTag kTags[] = {RecordTag::kNote, RecordTag::kTask, RecordTag::kIdea};
+constexpr RecordTag kTags[] = {RecordTag::kNote, RecordTag::kTask, RecordTag::kIdea};  // the sheet's rows, Discard after them
 constexpr int kNoteRow = 0;  // the sheet's Note, which the hands-free clock saves
 
 // A row of the sheet. Discard throws the clip away with no confirm; the others write it, and the wait stands until the write lands.
-void TellDiscarded(void *) { Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded); }
+void TellDiscarded(void *) { Tell(widgets::ToastKind::kInfo, tr::kRecordDiscarded); }
 
 // The clip is thrown away and the news told at once, its sound `sound_delay_ms` later; false when there was none to
 // throw.
@@ -142,7 +141,7 @@ bool DiscardAndTell(uint32_t sound_delay_ms = 0)
 {
     const bool discarded = DiscardRecording();
     if (discarded) {
-        Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded, sound_delay_ms);
+        Tell(widgets::ToastKind::kInfo, tr::kRecordDiscarded, sound_delay_ms);
     }
     return discarded;
 }
@@ -244,7 +243,7 @@ void OnPicked(int index, void *)
     if (index == 3) {
         DiscardAndTell();
     } else if (index >= 0 && index < 3 && SaveRecording(kTags[index])) {
-        Tell(widgets::ToastKind::kWait, words::kSaving);
+        Tell(widgets::ToastKind::kWait, tr::kRecordSaving);
     }
 }
 
@@ -336,9 +335,10 @@ void StartSaveDwell()
 // (StartSaveDwell). False when nothing opened.
 bool OpenSheet()
 {
+    const char *const options[] = {tr::kKindNote, tr::kKindTodo, tr::kKindIdea, tr::kRecordDiscard};
     widgets::ActionsSheet sheet{};
-    sheet.title = words::kSaveAs;
-    sheet.options = kOptions;
+    sheet.title = tr::kRecordSaveAs;
+    sheet.options = options;
     sheet.count = 4;
     sheet.picked = OnPicked;
     sheet.no_foot = true;
@@ -424,10 +424,10 @@ bool StartClip()
         }
         return false;
     case RecordStart::kMicOff:
-        Tell(widgets::ToastKind::kError, words::kMicOff);  // the toast sounds sound.error (FOLLOUP_UI_PORT §20)
+        Tell(widgets::ToastKind::kError, tr::kRecordMicOff);  // the toast sounds sound.error (FOLLOUP_UI_PORT §20)
         return false;
     case RecordStart::kFailed:
-        Tell(widgets::ToastKind::kError, words::kRecordFailed);
+        Tell(widgets::ToastKind::kError, tr::kRecordFailed);
         return false;
     case RecordStart::kStarted:
         break;
@@ -457,6 +457,11 @@ void Install()
 }
 
 void TellHeld(widgets::ToastKind kind, const char *words)
+{
+    ShowNews(lv_screen_active(), kind, words, LowestTop());
+}
+
+void TellHeld(widgets::ToastKind kind, const language::Text &words)
 {
     Tell(kind, words);
 }
@@ -516,7 +521,7 @@ void End()
     if (hands_free && stop == RecordStop::kTooShort) {
         // Nobody held anything, so "Hold AI longer" would be wrong: a press that ended it at once throws it away (FOLLOUP_UI_PORT §20).
         lvgl_display::PlayCue(lvgl_display::Cue::kRecordingStop);
-        Tell(widgets::ToastKind::kInfo, words::kRecordingDiscarded, kStopSoundWaitMs);
+        Tell(widgets::ToastKind::kInfo, tr::kRecordDiscarded, kStopSoundWaitMs);
         return;
     }
     if (stop == RecordStop::kChoose) {
@@ -532,7 +537,7 @@ void End()
             }
         }
     } else if (stop != RecordStop::kNotRecording) {  // a recording that fails closes on sound.error, which the toast sounds
-        Tell(widgets::ToastKind::kError, stop == RecordStop::kTooShort ? words::kTooShort : words::kNoSpeech);
+        Tell(widgets::ToastKind::kError, stop == RecordStop::kTooShort ? tr::kRecordTooShort : tr::kRecordNoSpeech);
     }
 }
 
@@ -547,7 +552,7 @@ void Apply()
     } else if (data.phase == RecordPhase::kChoosing) {
         (void)OpenSheet();
     } else if (data.phase == RecordPhase::kSaving) {
-        Tell(widgets::ToastKind::kWait, words::kSaving);
+        Tell(widgets::ToastKind::kWait, tr::kRecordSaving);
     } else {
         RefreshLists(Took::kNone);
         TellRequest();
@@ -566,14 +571,14 @@ bool LandSave(bool succeeded)
         return false;
     }
     if (saved == RecordSaved::kFailed) {
-        Tell(widgets::ToastKind::kError, words::kSaveFailed);
+        Tell(widgets::ToastKind::kError, tr::kRecordSaveFailed);
         return true;
     }
     const bool took = TotalRows(todo ? Todos().list : Notes().list) > rows_before;
     // A save with no transcription tells "Recording saved"; an outcome the list holds follows it, never told under it.
     RefreshLists(!took ? Took::kNone : todo ? Took::kTodos : Took::kNotes, saved == RecordSaved::kSaved);
     if (saved == RecordSaved::kSaved) {
-        Tell(widgets::ToastKind::kDone, words::kRecordingSaved);
+        Tell(widgets::ToastKind::kDone, tr::kRecordSaved);
     } else {
         TellRequest();
     }

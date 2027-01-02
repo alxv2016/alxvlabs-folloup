@@ -86,11 +86,12 @@ apply these rules at their gates.
     empty, error, full, each the size of full (DESIGN_BRIEF §7, §13).
 17. **Judge every value on the glass of a V1.0 and a V2.0** — a dither, a stroke, a disabled word, a 26 px caption;
     a computer screen shows neither the panel's white nor its ghosts (DESIGN_BRIEF §4, §17).
-18. **Make every type role a Bitcount size compiled at one bit a pixel**, holding every glyph its strings use, cut by
-    `components/ui/fonts/bitcount/make_fonts.sh` (DESIGN_BRIEF §6; TYPOGRAPHY §18).
-19. **Choose each control by what it does, from the kit** — a toggle for on and off, a segment or a select sheet for a
-    choice, a roller for a sequence, a field and the keyboard for typed text, a button for an action; a destructive
-    action is the action button in a dialog that opens on Cancel (DESIGN_BRIEF §13; `FOCUS §5`; `UX_CONTENT §5`).
+18. **Make every type role a Bitcount size compiled at one bit a pixel**, falling back to a Noto Sans SC cut for
+    Chinese, the two holding every glyph its strings use (DESIGN_BRIEF §6; TYPOGRAPHY §18, which names their scripts).
+19. **Choose each control by what it does, from the kit** — a toggle for on and off, a dropdown and its select sheet for
+    a setting's choice, a segment for tabs only, a roller for a sequence, a field and the keyboard for typed text, a
+    button for an action; a destructive action is the action button in a dialog that opens on Cancel (DESIGN_BRIEF §13;
+    `FOCUS §5`; `UX_CONTENT §5`).
 
 ### Never
 
@@ -201,7 +202,8 @@ CONTRAST §1's and §2's, the `design-tokens` check in `.agents/project.py` (DES
 - **A disabled control reads as enabled on a greyscale refresh** → a sparse code is read as white there, as the chrome
   is → the reason in `caption` beside it carries the state (DESIGN → Components → States → Disabled).
 - **A label shows a box on the glass** → its characters are outside the Bitcount fonts' glyph ranges → add them to
-  `make_fonts.sh`'s ranges and name them in TYPOGRAPHY §18 (Do 18).
+  `make_fonts.sh`'s ranges and name them in TYPOGRAPHY §18 (Do 18). A Chinese character: run `fonts/noto/make_fonts.py`
+  (§18).
 - **A new Bitcount weight draws differently from its siblings** → it came from another release or was not cut from the
   variable font with the same instancer → cut every weight from one source with one recipe (TYPOGRAPHY §18).
 - **A dialog's offset cannot be seen over a card** → level 3's dither over a dithered ground → the keyline and the

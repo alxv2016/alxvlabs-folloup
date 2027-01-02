@@ -55,6 +55,7 @@
 #include "storage_service.h"
 #include "timezone_service.h"
 #include "gemini_service.h"
+#include "language/language.h"
 #include "summary_service.h"
 #include "transcription_service.h"
 #include "web_portal.h"
@@ -185,6 +186,7 @@ timezone_service::SyncHandler s_sync_handler = nullptr;
 bool s_sync_ok = true;  // false, RequestSync starts none
 int s_sync_requests = 0;
 int s_time_applies = 0;  // Time told of a change
+int s_language_applies = 0;  // the redraw a change of language asks for
 int s_bar_sets = 0;
 std::string s_bar_clock;
 
@@ -793,6 +795,11 @@ namespace folloup::lock_screen {
 bool Locked() { return s_lock_screen_up; }
 void Apply() {}
 }  // namespace folloup::lock_screen
+
+// The redraw after a change of language is tested on LVGL in settings_lvgl_test; this counts the calls.
+namespace folloup::language_change {
+void Apply() { ++s_language_applies; }
+}  // namespace folloup::language_change
 
 namespace folloup::followups {
 lv_obj_t *Root() { return s_followups_root; }
@@ -2367,6 +2374,28 @@ void PageCueKey(int ok0, int bad0)
     s_key_held = false;
 }
 
+// The page's language write: saved, its success cue and one redraw asked for on LVGL's pass; refused, the error
+// alone (APP_ARCHITECTURE §13).
+void TestPageLanguage()
+{
+    using web_portal::PageWrite;
+    using web_portal::WriteResult;
+    if (s_page_write_handler == nullptr) {
+        Check(false, "the live model hears the page's language write");
+        return;
+    }
+    const int ok0 = s_cue_success, bad0 = s_cue_error, applies = s_language_applies;
+    s_page_write_handler(PageOutcome(PageWrite::kLanguage, WriteResult::kDone));
+    Check(s_language_applies == applies && s_cue_success == ok0, "a language write: nothing on the server's task");
+    Pass();
+    Check(s_language_applies == applies + 1 && s_cue_success == ok0 + 1 && s_cue_error == bad0,
+          "a language saved by the page: one success sound and one redraw asked for");
+    s_page_write_handler(PageOutcome(PageWrite::kLanguage, WriteResult::kFailed));
+    Pass();
+    Check(s_language_applies == applies + 1 && s_cue_error == bad0 + 1, "a language refused: the error, no redraw");
+    Check(s_locks == s_unlocks, "every lock is released");
+}
+
 void TestNotesWrites()
 {
     using NW = folloup::NoteWrite;
@@ -2408,6 +2437,22 @@ void TestNotesWrites()
     s_followups_root = nullptr;
     s_notes_screen.root = s_todos_screen.root = nullptr;
     Check(s_locks == s_unlocks, "every lock is released");
+}
+
+// A change of language between the list's build and the write: the write decides on the card's kind, not on a word,
+// so an idea whose follow-up is removed is still an idea, back in Vibe check's deck (APP_ARCHITECTURE §13).
+void TestFollowUpAfterLanguageChange()
+{
+    CardWithNotes();
+    const int lists = s_lists;
+    const int rows = folloup::Notes().list.days[0].count;  // the list built and read in English
+    language::Show(language::Language::kChinese);
+    Check(rows == 2 && folloup::SetNoteFollowUp("rec_i", false) == folloup::NoteWrite::kDone, "Remove follow-up on the idea, after the change");
+    RunStatusTask(1);
+    Check(s_lists == lists + 1 && folloup::Ideas().count == 1, "it was taken for an idea: listed again, and back in Vibe check's deck");
+    language::Show(language::Language::kEnglish);
+    s_followups_root = nullptr;
+    s_notes_screen.root = s_todos_screen.root = nullptr;
 }
 
 // Notes' writes refused — a recording not on Notes, the card refusing, no card — and Delete, out of every list.
@@ -3786,7 +3831,9 @@ void TestLists()
     TestNotesAndTodosAtBoot();
     TestPageTime();
     TestPageCue();
+    TestPageLanguage();
     TestNotesWrites();
+    TestFollowUpAfterLanguageChange();
     TestNotesRefusedAndDeleted();
     TestTodosWrites();
     TestSticky();

@@ -5,8 +5,10 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/glue.h"
+#include "language/strings.h"
 #include "router/router.h"
 #include "widgets/button.h"
+#include "widgets/wrap.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -50,6 +52,8 @@ Dialog MakeDialog(lv_obj_t *parent, const char *title, const char *message, cons
     // Cancel first, then the action: the left stop and the first, the primary last in the Z and the walk's end.
     dialog.cancel = MakeButton(buttons, cancel, ButtonVariant::kOutline, kHalf);
     dialog.action = MakeButton(buttons, action, ButtonVariant::kAction, kHalf);
+    SetWrappedWords(heading, title);  // once the box is laid out: where a Chinese line may end (wrap.h)
+    SetWrappedWords(words, message);
     return dialog;
 }
 
@@ -119,7 +123,7 @@ void OpenDialog(const DialogConfig &config)
     d->title = config.title != nullptr ? config.title : "";
     d->message = config.message != nullptr ? config.message : "";
     d->action = config.action != nullptr ? config.action : "";
-    d->cancel = config.cancel != nullptr ? config.cancel : "Cancel";
+    d->cancel = config.cancel != nullptr ? config.cancel : static_cast<const char *>(tr::kCommonCancel);
     // On the overlay stack before its buttons are made, so they are its group's only stops.
     d->overlay.dismiss = CancelOverlay;
     d->overlay.user = d;

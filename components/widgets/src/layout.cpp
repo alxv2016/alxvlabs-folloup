@@ -1,6 +1,7 @@
 #include "widgets/layout.h"
 
 #include "internal/base.h"
+#include "widgets/wrap.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -130,7 +131,7 @@ void SetEmptyBlockWords(lv_obj_t *block, const char *words)
 {
     lv_obj_t *mark = lv_obj_get_child(block, kMark);
     lv_obj_t *line = EmptyBlockWords(block);
-    lv_label_set_text(line, words);
+    SetWrappedWords(line, words);  // the line's width is its own, set in MakeEmptyBlock: known before the block is shown
     lv_obj_update_layout(block);
     const int32_t width = lv_obj_get_width(block), height = lv_obj_get_height(block);
     const int32_t mark_h = lv_obj_get_height(mark);

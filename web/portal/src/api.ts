@@ -19,12 +19,14 @@ export interface NearbyNetwork {
 export type KeyCheck = "none" | "unchecked" | "checking" | "accepted" | "refused"
 export interface State {
   api: number
+  /** The language the Sticky speaks, which the page speaks too; one of the dictionaries' names. */
+  language: string
   time: {
     known: boolean
     local: string | null
     weekday: number
     zone: string
-    zones: { name: string; label: string }[]
+    zones: { name: string }[]
     earliest_year: number
     latest_year: number
   }
@@ -42,7 +44,7 @@ export interface State {
 }
 
 /** The API version this page speaks; a state with another one means the page came from a different firmware. */
-export const API_VERSION = 1
+export const API_VERSION = 2
 
 /** The device answered with a refusal: an HTTP status and the contract's error code. */
 export class Refused extends Error {

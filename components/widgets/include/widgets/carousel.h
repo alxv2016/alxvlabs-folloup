@@ -86,5 +86,10 @@ void ShowCarouselCard(const Carousel &carousel, int index);
 // Card `index`'s illustration holder — the card's room wide, the picture's height, the picture and its labels inside — hidden while another card shows; nullptr when
 // that card has none. For a tool or a test that reads where the pieces stand.
 lv_obj_t *CarouselPicture(const Carousel &carousel, int index);
+// Moves `object`, a control of card `index` alone, into the card, out of its flow: the caller places it from the words'
+// left and the card's inner top. It is hidden while another card shows, and a ring on a stop inside it then goes to
+// Next. A stop inside it keeps its place in the walk, which is the order it joined the group: one made before
+// MakeCarousel comes before Skip. One object a card.
+void AttachToCarouselCard(const Carousel &carousel, int index, lv_obj_t *object);
 
 }  // namespace widgets

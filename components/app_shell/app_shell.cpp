@@ -3,6 +3,7 @@
 #include "app_hooks.h"
 #include "board.h"
 #include "devices.h"
+#include "language/language.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "ui.h"
@@ -43,10 +44,11 @@ void StartDevices()
     ESP_ERROR_CHECK(devices::Init());
 }
 
-// The first frame: ui's fonts and styles, the router, then home as its root — under lvgl_display's lock, once the display and
-// the buttons are up, and drawn as one full refresh (APP_ARCHITECTURE §3, §7).
+// The first frame: the chosen language, ui's fonts and styles, the router, then home as its root — under lvgl_display's lock,
+// once the display and the buttons are up, and drawn as one full refresh (APP_ARCHITECTURE §3, §7).
 void FirstScreen()
 {
+    language::Init();
     ESP_ERROR_CHECK(ui::Start());
     ESP_ERROR_CHECK(router::Init());
     lvgl_display::SetOkKeyHook(router::OkKeyChanged);  // OK's key-down and key-up, which LVGL's own read shows only at the release (router.h)

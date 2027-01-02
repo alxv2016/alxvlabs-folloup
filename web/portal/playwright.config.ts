@@ -24,5 +24,6 @@ export default defineConfig({
     { name: "light", use: { ...phone, colorScheme: "light" } },
     { name: "dark", use: { ...phone, colorScheme: "dark" } },
   ],
-  webServer: [{ command: "npx vite --port 5189 --strictPort", url: "http://localhost:5189", reuseExistingServer: false }],
+  // `npm run dev`, not vite alone, so predev writes the dictionaries the page imports first.
+  webServer: [{ command: "npm run dev -- --port 5189 --strictPort", url: "http://localhost:5189", reuseExistingServer: false }],
 })

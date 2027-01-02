@@ -31,7 +31,6 @@
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/todos.h"
-#include "../../components/folloup/words.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -39,6 +38,8 @@
 #include "widgets/tag.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
+#include "language/language.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 
 namespace dt = design_tokens;
@@ -1801,6 +1802,63 @@ void TestModel()
     Check(folloup::OpenDetails("rec-44") && std::string(folloup::Details().item.date) == "Wed 26 Nov 2025", "and another year's recording on its own day");
 }
 
+// Details in Chinese, as language_details_zh_mock1 draws it; then its lines for a recording with no words
+// (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    const auto open = [](const char *words) {
+        CloseOverlays();
+        router::PopToRoot();
+        Settle();
+        world::now = world::At(2026, 11, 29, 10, 42);
+        world::listing = {Rec("zh-01", RecordingTag::kNote, world::At(2026, 11, 29, 10, 30), 10000, words)};
+        world::ArchiveChanged();
+        world::Poll();
+        Settle();
+        router::PushRoute("details", "zh-01");
+        Settle();
+    };
+    open("今天把ESP32的电源电路重新检查了一遍，发现稳压器输出端少了一颗10uF的滤波电容。周一记得去买零件，顺便给外壳补打一个盖子，"
+         "用PETG，层高0.2mm，大约要打2小时。测完电流再决定要不要换电池。");
+    std::string faults = glass_words::Faults();
+    Check(faults.empty(), "Details is whole in Chinese" + faults);
+    SaveFrame("zh_details");
+    open("");
+    faults = glass_words::Faults();
+    Check(faults.empty(), "Details with no transcript is whole in Chinese" + faults);
+    SaveFrame("zh_details_audio");
+    SetGemini(false);
+    faults = glass_words::Faults();
+    Check(faults.empty(), "and with no Gemini" + faults);
+    SaveFrame("zh_details_needs_gemini");
+    SetGemini(true);
+    // Another recording's request running: the line says why in two sentences, and the second's "。" never stands alone
+    // on a line of its own (widgets/wrap.h).
+    CloseOverlays();
+    router::PopToRoot();
+    Settle();
+    world::listing = {Rec("zh-02", RecordingTag::kNote, world::At(2026, 11, 29, 10, 20), 10000, ""),
+                      Rec("zh-03", RecordingTag::kNote, world::At(2026, 11, 29, 10, 30), 10000, "")};
+    world::ArchiveChanged();
+    world::Poll();
+    Settle();
+    router::PushRoute("details", "zh-02");
+    Settle();
+    Click(P().transcribe);
+    Click(P().back);
+    router::PushRoute("details", "zh-03");
+    Settle();
+    faults = glass_words::Faults();
+    Check(folloup::Details().other_busy && faults.empty(), "Details while another recording is transcribed is whole in Chinese" + faults);
+    SaveFrame("zh_details_other_busy");
+    TranscriptionEnds("");
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 void RunChecks()
 {
     TestLayout();
@@ -1842,6 +1900,7 @@ void RunChecks()
     TestOpenFromTodos();
     TestStickyTile();
     TestModel();
+    TestChinese();
 }
 
 }  // namespace

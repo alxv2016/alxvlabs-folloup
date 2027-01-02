@@ -259,6 +259,24 @@ void TestDropdownNameAbove()
     Measure("dropdown field, name above", dropdown->field, 64);
 }
 
+// The third form, no name on the page (DropdownName::kNone), under a heading that names the field: the frame holds the
+// field alone, the value left in `text-primary`, and the name still titles the list.
+void TestDropdownNoName()
+{
+    std::printf("a dropdown that draws no name\n");
+    NewPage();
+    static const char *const kLanguages[] = {"English", "\xE4\xB8\xAD\xE6\x96\x87"};
+    widgets::Dropdown *dropdown = widgets::MakeDropdown(s_column, "Language", kLanguages, 2, 0, widgets::DropdownName::kNone);
+    lv_obj_update_layout(s_screen);
+    Check(lv_obj_get_child_count(dropdown->frame) == 2 && lv_obj_get_child(dropdown->frame, 0) == dropdown->field,
+          "the frame holds the field and its hidden reason, and no name over it");
+    lv_obj_t *own = lv_obj_get_child(dropdown->field, 0);
+    Check(own != nullptr && own != dropdown->value && lv_obj_has_flag(own, LV_OBJ_FLAG_HIDDEN), "the row's own name is hidden");
+    Check(lv_obj_get_style_text_align(dropdown->value, LV_PART_MAIN) == LV_TEXT_ALIGN_LEFT, "the value stands left");
+    Check(lv_obj_get_height(dropdown->frame) == 64 && dropdown->name == "Language", "the frame is the field's 64, and the name is kept for the list");
+    Measure("dropdown field, no name", dropdown->field, 64);
+}
+
 void TestHomeRows()
 {
     std::printf("home rows, radio rows and choice cards\n");
@@ -531,6 +549,7 @@ int main()
     TestSettingRows();
     TestValueRows();
     TestDropdownNameAbove();
+    TestDropdownNoName();
     TestHomeRows();
     TestWrappingRows();
     TestListViewPageCut();

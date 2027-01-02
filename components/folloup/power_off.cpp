@@ -2,6 +2,7 @@
 
 #include "app_hooks.h"
 #include "esp_log.h"
+#include "language/strings.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "model.h"
@@ -12,11 +13,6 @@ namespace folloup::power_off {
 namespace {
 
 constexpr const char *kTag = "folloup_power";
-
-// The earlier firmware's words (`overlay_runtime.cpp`), the action "Ok" by the person's word (FOLLOUP_UI_PORT §19).
-constexpr const char *kTitle = "Shut down device?";
-constexpr const char *kMessage = "Your device will power off. Do you want to continue?";
-constexpr const char *kAction = "Ok";  // ux-exception: the person's word, FOLLOUP_UI_PORT §19
 
 const Leaving *s_leaving = nullptr;
 lv_obj_t *s_ok = nullptr;  // "Shut down device?"'s Ok while it stands: the open dialog is ours only while this is set
@@ -93,9 +89,10 @@ void Open()
     }
     ESP_LOGW(kTag, "chord: UP held while OK pressed");
     widgets::DialogConfig dialog{};
-    dialog.title = kTitle;
-    dialog.message = kMessage;
-    dialog.action = kAction;
+    // The earlier firmware's words, the action "Ok" by the person's word (FOLLOUP_UI_PORT §19).
+    dialog.title = tr::kPowerTitle;
+    dialog.message = tr::kPowerMessage;
+    dialog.action = tr::kCommonOk;
     dialog.destructive = true;  // opens on Cancel: the chord is a held key, easy to make by accident
     dialog.done = OnAnswered;
     widgets::OpenDialog(dialog);

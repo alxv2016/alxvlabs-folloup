@@ -4,7 +4,7 @@ How FolloUp's design brief is written and kept for the reTerminal Sticky's e-pap
 `DESIGN.md` at the repo root, that decides the principles and every design token by role. Its rules for colour, the two
 refreshes, type, space, radius, depth, layers, decoration, motion, sound, components and exceptions keep screens
 consistent. The same values reach the firmware through a C++ token header, the ui theme's shared LVGL styles and the
-compiled Bitcount fonts. People read it to know how to decide a value; coding agents read it, through the
+compiled fonts. People read it to know how to decide a value; coding agents read it, through the
 `design-system` skill, before they change a token or build a screen.
 
 **Where it lives.** In the `design-system` skill, beside the steps and checks that apply it — [its SKILL.md](../SKILL.md).
@@ -201,9 +201,9 @@ rules' ([typography-rules.md](typography-rules.md)).
   whole pixels; a size between draws them unevenly. The header's `static_assert` holds it.
 - **Weights 600 and 700, and 400 at 26 and 30 px only** — a lighter weight breaks up at one bit a pixel; below 50 px the
   600 and 700 look alike, so size carries the hierarchy there.
-- **A compiled font holds only the glyphs it is given** — ASCII and · ° × – — ’ • … at 26 to 80 px, figures and the
-  colon from 100 px; Bitcount has no arrows. A character outside the ranges draws LVGL's placeholder box. Every string
-  FolloUp shows is drawn from these ranges (TYPOGRAPHY §18).
+- **A compiled font holds only the glyphs it is given** — Bitcount ASCII and · ° × – — ’ • … at 26 to 80 px, figures
+  and the colon from 100 px; it has no arrows. Chinese falls back to Noto Sans SC at 26 to 40 px. A character in neither
+  draws LVGL's placeholder box ([TYPOGRAPHY §18](typography.md#18-compiled-fonts-and-glyph-ranges)).
 - **A role's weight is the same in every state**: focus, a press and a choice never change it, since a heavier weight
   is a wider word and the layout moves.
 - **Every character is 0.6 em wide** — Bitcount is monospaced, so a changing number keeps its width with no tabular
@@ -343,8 +343,8 @@ view its four.**
 | What the person does | Control in the kit |
 | --- | --- |
 | Turns one thing on or off, applied at once | A toggle row, the whole row its target |
-| Picks one of two or three short options | A segment |
-| Picks one of more options than fit a row | A dropdown that opens the select sheet |
+| Switches between two to four views of one screen, its tabs | A segment, and nowhere else |
+| Picks one of a setting's options, two or more | A dropdown that opens the select sheet |
 | Picks a value in a sequence | A roller — the hour and the minute on Time |
 | Sets a number in a range | A range slider, opened for editing, stepped by UP and DOWN |
 | Types text — a Wi-Fi password, a name | A field that opens the keyboard |

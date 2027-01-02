@@ -23,7 +23,7 @@ constexpr const char *kTag = "web_portal";
 
 // gemini_service::SetApiKey's trimmed copy of the key (129 B), NVS's write, its event to the glass (a snapshot and the
 // display's lock) and the start of the key's check with Google; or the time's zone and clock: timezone_service's
-// mktime, NVS's write and the RTC's I2C write. JobTask logs what the walk measures.
+// mktime, NVS's write and the RTC's I2C write; or the language, one NVS write. JobTask logs what the walk measures.
 constexpr uint32_t kJobStack = 4096;
 // The server's own, so the job runs as soon as the server waits for it (portal_server.cpp's kServerPriority).
 constexpr UBaseType_t kJobPriority = 3;

@@ -1,10 +1,12 @@
 #include "widgets/text_view.h"
 
 #include <algorithm>
+#include <string>
 
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "lvgl_display.h"
+#include "widgets/wrap.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -22,6 +24,7 @@ struct State {
     int32_t spare;  // blank room under the band's last whole line, inside the view
     int page;
     int pages;
+    std::string words;  // as they were given: the label holds where its lines end too (widgets/wrap.h)
 };
 
 State *Of(lv_obj_t *band)
@@ -59,11 +62,14 @@ void Repage(lv_obj_t *band)
         const int32_t space = lv_obj_get_style_text_line_space(s->label, LV_PART_MAIN);
         return std::max<int32_t>(1, (lv_obj_get_height(s->label) + space + s->line / 2) / s->line);
     };
-    lv_obj_set_width(s->label, s->full_w);
-    int32_t text = count();
+    const auto wrap = [&](int32_t width) {
+        lv_obj_set_width(s->label, width);
+        SetWrappedWords(s->label, s->words.c_str());
+        return count();
+    };
+    int32_t text = wrap(s->full_w);
     if (s->lane_room > 0 && text > s->lines) {  // a lane inside the view takes its room from the words, and they wrap again
-        lv_obj_set_width(s->label, s->full_w - s->lane_room);
-        text = count();
+        text = wrap(s->full_w - s->lane_room);
     }
     s->text_lines = text;
     s->pages = text <= s->lines ? 1 : static_cast<int>((text - 1 + Step(s) - 1) / Step(s));
@@ -165,6 +171,7 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
     }
     view.indicator = MakeScrollIndicator(view.frame, height, IndicatorCentre::kView, spec.lane_beyond);
     State *state = new State{};  // each field by name: a positional list let `spare` and `page` swap once
+    state->words = text;
     state->indicator = view.indicator;
     state->label = view.label;
     state->lines = lines;
@@ -174,7 +181,6 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
     state->lane_by_lines = spec.lane_by_lines;
     state->text_lines = 1;
     state->spare = spare;
-    state->page = 0;
     state->pages = 1;
     lv_obj_set_user_data(view.root, state);
     lv_obj_add_event_cb(view.root, OnDelete, LV_EVENT_DELETE, nullptr);
@@ -189,8 +195,13 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const T
 
 void SetTextView(const TextView &view, const char *text)
 {
-    lv_label_set_text(view.label, text);
+    Of(view.root)->words = text;
     Repage(view.root);
+}
+
+const char *TextViewWords(const TextView &view)
+{
+    return Of(view.root)->words.c_str();
 }
 
 void SetTextViewRole(const TextView &view, TextRole role)

@@ -10,8 +10,9 @@
 
 namespace board {
 
-// Holds power on, sets every shared-bus line idle, and brings up SPI2 (the panel and the card), both I2C buses, the
-// charger and the power-input sense. Returns the first error.
+// Holds power on, tests the free PSRAM, sets every shared-bus line idle, and brings up SPI2 (the panel and the card),
+// both I2C buses, the charger and the power-input sense. Returns the first error; a failed PSRAM test lets the power
+// go and aborts instead.
 esp_err_t Init();
 
 i2c_master_bus_handle_t SensorBus();  // BQ27220, PCF8563, LSM6DS3TR-C, SHT40 (STICKY_HARDWARE_SPECS §4.1)

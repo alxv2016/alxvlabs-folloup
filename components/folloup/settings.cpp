@@ -9,6 +9,8 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
+#include "language_change.h"
 #include "lock_screen.h"
 #include "news.h"
 #include "request_button.h"
@@ -18,64 +20,11 @@
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
-#include "words.h"
 
 namespace folloup::settings {
 namespace dt = design_tokens;
 
 namespace {
-
-// The words only Settings says: `settings_record_details_strings1.md` section 1 with `settings_record_details_strings2.md` over it (FOLLOUP_UI_PORT §5, §15). A curly apostrophe is \xE2\x80\x99 and the ellipsis \xE2\x80\xA6.
-constexpr const char *kTitle = "Settings";
-constexpr const char *kNetwork = "Network";
-constexpr const char *kStorage = "Storage";
-constexpr const char *kWifi = "Wi-Fi";
-constexpr const char *kAccessPoint = "Access point";
-// The Voice section's words (the person's yes, settings_mock2 with voice_strings1.md, 2026-12-26; FOLLOUP_UI_PORT §20).
-constexpr const char *kVoice = "Voice";
-constexpr const char *kMic = "Mic";
-constexpr const char *kWakeWord = "Wake word";
-constexpr const char *kMicIsOff = "Mic is off";  // the disabled Wake word row's reason
-constexpr const char *kOn = "On";    // the toggle row's own state words (widgets/toggle_row.cpp)
-constexpr const char *kOff = "Off";
-constexpr const char *kSdCard = "SD card";
-constexpr const char *kNoCardStatus = "No card";  // a Settings-only string: "No SD card" beside "SD card" would say it twice
-constexpr const char *kFormatSd = "Format SD";
-constexpr const char *kFormatting = "Formatting\xE2\x80\xA6";
-constexpr const char *kSetupGuide = "Setup guide";
-constexpr const char *kFormatTitle = "Format SD card?";
-constexpr const char *kFormatMessage = "Everything on the card goes for good.";
-constexpr const char *kFormat = "Format";
-// The wait's estimate from the card's size, and what the glass does meanwhile: every press is dropped (the person:
-// "Use the UX Content writer for this", 2026-12-22; FOLLOUP_UI_PORT §19).
-constexpr const char *kFormatWait = "Formatting SD card\xE2\x80\xA6 About %u seconds. Nothing responds.";
-constexpr const char *kFormatDone = "SD card formatted";
-constexpr const char *kFormatFailed = "Couldn\xE2\x80\x99t format the SD card. Try again.";
-constexpr const char *kFormatGone = "Couldn\xE2\x80\x99t format: no SD card. Insert one and try again.";
-constexpr const char *kFormatNoCard = "No SD card. Insert one to format it.";
-// Archive's words (the person's yes, archive_mock1, 2026-12-30: "Keep them as drawn"; FOLLOUP_UI_PORT §15).
-constexpr const char *kArchive = "Archive recordings";
-constexpr const char *kArchiving = "Archiving\xE2\x80\xA6";
-constexpr const char *kArchiveTitle = "Archive recordings?";
-constexpr const char *kArchiveMany =
-    "%d older recordings leave your lists but stay on the card. Open to-dos and follow-ups stay.";
-constexpr const char *kArchiveOne =
-    "1 older recording leaves your lists but stays on the card. Open to-dos and follow-ups stay.";
-constexpr const char *kArchiveAction = "Archive";
-constexpr const char *kArchiveWait = "Archiving\xE2\x80\xA6 %d of %d. Nothing responds.";
-constexpr const char *kArchivedMany = "Archived %d recordings";
-constexpr const char *kArchivedOne = "Archived 1 recording";
-constexpr const char *kArchiveNothing = "Nothing to archive. The newest 100 stay.";
-constexpr const char *kArchiveNoCard = "No SD card. Insert one to archive.";
-constexpr const char *kArchiveStopped = "Archived %d of %d. Try again for the rest.";
-constexpr const char *kArchiveFailed = "Couldn\xE2\x80\x99t archive. Try again.";
-constexpr const char *kArchiveGone = "Couldn\xE2\x80\x99t archive: no SD card. Insert one and try again.";
-// The access point's start failed (the person's yes, option B of `ap_fail_strings.md`, 2026-12-24; FOLLOUP_UI_PORT §19, The access point).
-constexpr const char *kAccessPointFailed = "Access point didn\xE2\x80\x99t start. Try again.";
-// The Gemini key's news (the person's yes, `key_toast_strings2.md`, 2026-12-26; FOLLOUP_UI_PORT §19, The Gemini key's news).
-constexpr const char *kKeySaved = "Gemini key saved";
-constexpr const char *kKeyDeleted = "Gemini key deleted";
-constexpr const char *kKeyRefused = "Gemini didn\xE2\x80\x99t accept the key. Check it on the setup page.";
 
 // The column is Settings' own, `edge` 24 in from the glass's sides, 432 wide (the person, 2026-11-30); the status bar and the footer stand as Home's. The title stands `md` under the bar at the column's
 // x, and the page under it runs to the footer's top. Everything below is placed from the page's own top.
@@ -88,10 +37,13 @@ constexpr int32_t kCaptionLine = dt::kTypographyCaption.line_px;
 constexpr int32_t kRowH = dt::kSpacingTarget;
 // A section heading stands `lg` under what is above it (the earlier firmware's 24 between sections and under the title, the approved draft's) and its rows straight under it.
 constexpr int32_t kHeadingBlock = dt::kSpacingLg + kCaptionLine;
-// The page is a column of three sections, each placed from its own top: Network, Voice and Storage. Network and Voice
-// are two toggle rows under a heading. While the access point is on, Network has a block under its second row,
-// `pair-md` under that row's name line box (the person: "this description should sit below the toggle row"): three
-// lines of `caption`, the network, the password and the address.
+// The page is a column of four sections, each placed from its own top: Language, Network, Voice and Storage. Language is
+// its heading and, `xs` under it, the field alone. Network and Voice are two toggle rows under a heading. While the
+// access point is on, Network has a block under its second row, `pair-md` under that row's name line box (the person:
+// "this description should sit below the toggle row"): three lines of `caption`, the network, the password and the
+// address.
+constexpr int32_t kLanguageY = kHeadingBlock + dt::kSpacingXs;
+constexpr int32_t kLanguageH = kLanguageY + kRowH;
 constexpr int32_t kFirstRowY = kHeadingBlock;
 constexpr int32_t kSecondRowY = kFirstRowY + kRowH;
 constexpr int32_t kDescY = kSecondRowY + (kRowH + dt::kTypographyLabel.line_px) / 2 + dt::kSpacingPairMd;
@@ -111,6 +63,7 @@ constexpr int32_t kStorageH = kSetupY + kRowH;
 
 static_assert(kPageY == 108 && kPageH == 596, "the page stands from the title's foot to the footer's top");
 static_assert(kDescY == 186 && kCaptionLine == 32, "the description stands under the name's line box in the 26 px scale");
+static_assert(kPageY + kLanguageY == 168 && kLanguageH == 124, "Language's field stands where its draft has it");
 // The page is taller than its view at every state, so the section view steps it, by rows (widgets/section_view.h).
 static_assert(2 * (kSecondRowY + kRowH) + kStorageH > kPageH, "the page is taller than its view");
 
@@ -129,8 +82,8 @@ struct State {
     lv_obj_t *network = nullptr, *voice = nullptr;  // the two toggle sections, as tall as what they show
     lv_obj_t *wake_host = nullptr;  // Wake word's row's holder, as tall as the row: taller while its reason shows
     lv_obj_t *status = nullptr;                     // the SD card's status: the glyph, the bar and its two words
-    char description[96] = {};  // "Join <name>\nPassword <password>\nThen open <address>": 65 characters with the 12-character password and the 15-character name
-    char wait[72] = {};  // the wait's words, with the request's seconds
+    char description[96] = {};  // "Join <name>\nPassword <password>\nThen open <address>": 65 characters with the 12-character password and the 15-character name, 70 bytes in Chinese
+    char wait[96] = {};  // the wait's words, with the request's seconds
 };
 State s;
 // TellKeyAfterPress, waiting for the press that took a toast away or closed an overlay over Settings to finish its own work, or for the unlock sound
@@ -166,7 +119,7 @@ const char *WaitWords(const FormatRequest &request)
 {
     const unsigned seconds = request.wait_seconds < live_rules::kFormatWaitStepS ? live_rules::kFormatWaitStepS
                                                                                   : request.wait_seconds;
-    std::snprintf(s.wait, sizeof s.wait, kFormatWait, seconds);
+    language::Format(s.wait, sizeof s.wait, tr::kFormatWait, {{"seconds", static_cast<int>(seconds)}});
     return s.wait;
 }
 
@@ -315,10 +268,10 @@ void OnMicToggled(lv_event_t *e)
         const bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
         const bool kept = SetMic(on);
         if (kept) {
-            DropNotKept(words::kMicTurnOnFailed, words::kMicTurnOffFailed);
+            DropNotKept(tr::kVoiceMicOnFailed, tr::kVoiceMicOffFailed);
             RefreshFooterMics();
         } else {
-            TellNotKept(s.p.mic, on ? words::kMicTurnOnFailed : words::kMicTurnOffFailed);
+            TellNotKept(s.p.mic, on ? tr::kVoiceMicOnFailed : tr::kVoiceMicOffFailed);
         }
         const SettingsData &data = Settings();
         Apply(data, Status());
@@ -331,9 +284,9 @@ void OnWakeWordToggled(lv_event_t *e)
         const bool on = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
         const bool kept = SetWakeWord(on);
         if (kept) {
-            DropNotKept(words::kWakeWordTurnOnFailed, words::kWakeWordTurnOffFailed);
+            DropNotKept(tr::kVoiceWakeOnFailed, tr::kVoiceWakeOffFailed);
         } else {
-            TellNotKept(s.p.wake_word, on ? words::kWakeWordTurnOnFailed : words::kWakeWordTurnOffFailed);
+            TellNotKept(s.p.wake_word, on ? tr::kVoiceWakeOnFailed : tr::kVoiceWakeOffFailed);
         }
         const SettingsData &data = Settings();
         Apply(data, Status());
@@ -355,10 +308,10 @@ void OnFormat(lv_event_t *)
         return;
     }
     if (!Settings().card) {
-        widgets::ShowToast(s.p.root, widgets::ToastKind::kError, kFormatNoCard, kFooterToastLowest, s.p.format);  // raised by Format SD: a second OK or tap says it again and draws nothing
+        widgets::ShowToast(s.p.root, widgets::ToastKind::kError, tr::kFormatNoCard, kFooterToastLowest, s.p.format);  // raised by Format SD: a second OK or tap says it again and draws nothing
         return;
     }
-    if (ToastSays(kFormatNoCard)) {
+    if (ToastSays(tr::kFormatNoCard)) {
         widgets::ClearToast();  // a card has gone in: this press asks to format it, so the news it raised before is no longer true
     }
     OpenFormatDialog();
@@ -373,30 +326,30 @@ void OnArchiveAnswered(bool accepted, void *)
 }
 
 // Why a press asks nothing, in words.
-const char *ArchiveRefusalWords(ArchiveRefusal refusal)
+const language::Text &ArchiveRefusalWords(ArchiveRefusal refusal)
 {
     switch (refusal) {
     case ArchiveRefusal::kNoCard:
-        return kArchiveNoCard;
+        return tr::kArchiveNoCard;
     case ArchiveRefusal::kUnchecked:
-        return kArchiveFailed;
+        return tr::kArchiveFailed;
     case ArchiveRefusal::kTranscribing:
-        return words::kStillTranscribing;
+        return tr::kCommonStillTranscribing;
     case ArchiveRefusal::kNothing:
     case ArchiveRefusal::kNone:
         break;
     }
-    return kArchiveNothing;
+    return tr::kArchiveNothing;
 }
 
 void OpenArchiveDialog(int count)
 {
-    char message[128] = {};
-    std::snprintf(message, sizeof message, count == 1 ? kArchiveOne : kArchiveMany, count);
+    char message[192] = {};  // about 120 bytes in Chinese
+    language::Format(message, sizeof message, count == 1 ? tr::kArchiveMessageOne : tr::kArchiveMessageMany, {{"count", count}});
     widgets::DialogConfig dialog{};
-    dialog.title = kArchiveTitle;
+    dialog.title = tr::kArchiveTitle;
     dialog.message = message;  // the dialog's label keeps its own copy
-    dialog.action = kArchiveAction;
+    dialog.action = tr::kArchiveAction;
     dialog.destructive = true;  // opens on Cancel
     dialog.done = OnArchiveAnswered;
     widgets::OpenDialog(dialog);
@@ -418,8 +371,8 @@ void OnArchive(lv_event_t *)
         widgets::ShowToast(s.p.root, kind, ArchiveRefusalWords(refusal), kFooterToastLowest, s.p.archive);
         return;
     }
-    if (ToastSays(kArchiveNoCard) || ToastSays(kArchiveFailed) || ToastSays(words::kStillTranscribing) ||
-        ToastSays(kArchiveNothing)) {
+    if (ToastSays(tr::kArchiveNoCard) || ToastSays(tr::kArchiveFailed) || ToastSays(tr::kCommonStillTranscribing) ||
+        ToastSays(tr::kArchiveNothing)) {
         widgets::ClearToast();  // what an earlier press was told is no longer true
     }
     s.archive_count = count;
@@ -429,6 +382,14 @@ void OnArchive(lv_event_t *)
 void OnScan(lv_event_t *)
 {
     scan_files::Pressed();
+}
+
+// A language picked in the field's list (language_change.h).
+void OnLanguage(lv_event_t *)
+{
+    if (s.p.root != nullptr) {
+        language_change::Picked(s.p.language, kFooterToastLowest);
+    }
 }
 
 // Setup guide opens the walkthrough, Welcome, over Settings; leaving it returns here and leaves the first-run flag alone (FOLLOUP_UI_PORT §5, §18).
@@ -443,7 +404,7 @@ void OnSetupGuide(lv_event_t *)
 void SetToggle(const widgets::ToggleRow &row, bool on)
 {
     lv_obj_set_state(row.toggle, LV_STATE_CHECKED, on);
-    lv_label_set_text(row.state, on ? kOn : kOff);
+    lv_label_set_text(row.state, on ? tr::kCommonOn : tr::kCommonOff);
 }
 
 // Mic's and Wake word's rows. With Mic off Wake word is disabled: it keeps and shows its state, dimmed, with the
@@ -457,7 +418,7 @@ void ShowVoice(const VoiceData &voice)
     if (!voice.mic && group != nullptr && lv_group_get_focused(group) == s.p.wake_word.toggle) {
         router::Focus(s.p.mic.toggle);  // ringed only while the keys are the input acting, never after a touch
     }
-    widgets::SetToggleRowEnabled(s.p.wake_word, voice.mic, kMicIsOff);
+    widgets::SetToggleRowEnabled(s.p.wake_word, voice.mic, tr::kSettingsMicIsOff);
 }
 
 // What stands under Network's second row, and Network and Voice each as tall as what it shows: the section view moves
@@ -466,7 +427,8 @@ void Layout(const SettingsData &data)
 {
     int32_t network_h = kSecondRowY + kRowH;
     if (data.access_point) {
-        std::snprintf(s.description, sizeof s.description, "Join %s\nPassword %s\nThen open %s", data.ap_name, data.ap_password, data.ap_address);
+        language::Format(s.description, sizeof s.description, tr::kApJoin,
+                         {{"network", data.ap_name}, {"password", data.ap_password}, {"address", data.ap_address}});
         lv_label_set_text(s.p.description, s.description);
         lv_obj_set_y(s.p.description, kDescY);
         lv_obj_remove_flag(s.p.description, LV_OBJ_FLAG_HIDDEN);
@@ -493,7 +455,7 @@ void Layout(const SettingsData &data)
 void ShowStorage(const SettingsData &data)
 {
     widgets::SetProgress(s.p.sd_bar, data.card ? data.used_percent : 0);
-    lv_label_set_text(s.p.sd_free, data.card ? data.free_words : kNoCardStatus);
+    lv_label_set_text(s.p.sd_free, data.card ? data.free_words : tr::kSettingsNoCard);
     lv_obj_align(s.p.sd_free, LV_ALIGN_TOP_RIGHT, 0, dt::kSpacingProgress + dt::kSpacingXs);
 }
 
@@ -501,14 +463,14 @@ void ShowStorage(const SettingsData &data)
 // ends if the person has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §15).
 void ShowFormatButton(const SettingsData &data)
 {
-    lv_label_set_text(lv_obj_get_child(s.p.format, 0), Busy(data) ? kFormatting : kFormatSd);
+    lv_label_set_text(lv_obj_get_child(s.p.format, 0), Busy(data) ? tr::kSettingsFormatting : tr::kSettingsFormatSd);
     SetButtonOff(s.p.format, Busy(data), Busy(data), s.p.setup_guide, s.parked, /*park_unringed=*/false);
 }
 
 // Archive recordings the same while recordings move, reading "Archiving…" (APP_ARCHITECTURE §12).
 void ShowArchiveButton(const SettingsData &data)
 {
-    lv_label_set_text(lv_obj_get_child(s.p.archive, 0), Moving(data) ? kArchiving : kArchive);
+    lv_label_set_text(lv_obj_get_child(s.p.archive, 0), Moving(data) ? tr::kArchiveWaitUnknown : tr::kArchiveButton);
     SetButtonOff(s.p.archive, Moving(data), Moving(data), s.p.setup_guide, s.archive_parked, /*park_unringed=*/false);
 }
 
@@ -523,8 +485,8 @@ void LinkReason(const SettingsData &data)
 // The wait's words for a move under way: how many have moved, of how many.
 const char *ArchiveWaitWords(const ArchiveRequest &request)
 {
-    std::snprintf(s.archive_words, sizeof s.archive_words, kArchiveWait, static_cast<int>(request.moved),
-                  static_cast<int>(request.total));
+    language::Format(s.archive_words, sizeof s.archive_words, tr::kArchiveWait,
+                     {{"done", static_cast<int>(request.moved)}, {"all", static_cast<int>(request.total)}});
     return s.archive_words;
 }
 
@@ -541,31 +503,29 @@ void TellArchive(const ArchiveRequest &request)
         return;
     }
     widgets::ToastKind kind = widgets::ToastKind::kError;
-    const auto say = [](const char *words) { std::snprintf(s.archive_words, sizeof s.archive_words, "%s", words); };
+    const auto say = [](const language::Text &words, std::initializer_list<language::Value> values = {}) {
+        language::Format(s.archive_words, sizeof s.archive_words, words, values);
+    };
     const int moved = request.moved;
     switch (request.phase) {
     case ArchivePhase::kDone:
         kind = widgets::ToastKind::kDone;
-        if (moved == 1) {
-            say(kArchivedOne);
-        } else {
-            std::snprintf(s.archive_words, sizeof s.archive_words, kArchivedMany, moved);
-        }
+        say(moved == 1 ? tr::kArchiveDoneOne : tr::kArchiveDoneMany, {{"count", moved}});
         break;
     case ArchivePhase::kNothing:
         kind = widgets::ToastKind::kInfo;
-        say(kArchiveNothing);
+        say(tr::kArchiveNothing);
         break;
     case ArchivePhase::kNoCard:
-        say(kArchiveGone);
+        say(tr::kArchiveGone);
         break;
     case ArchivePhase::kStopped:
-        std::snprintf(s.archive_words, sizeof s.archive_words, kArchiveStopped, moved, static_cast<int>(request.total));
+        say(tr::kArchiveStopped, {{"done", moved}, {"all", static_cast<int>(request.total)}});
         break;
     case ArchivePhase::kIdle:
     case ArchivePhase::kMoving:
     case ArchivePhase::kFailed:
-        say(kArchiveFailed);
+        say(tr::kArchiveFailed);
         break;
     }
     ShowNews(s.p.root, kind, s.archive_words, kFooterToastLowest);
@@ -587,10 +547,10 @@ void TellFormat(const FormatRequest &request)
         ShowNews(s.p.root, widgets::ToastKind::kWait, WaitWords(request), kFooterToastLowest);
         break;
     case FormatPhase::kSucceeded:
-        ShowNews(s.p.root, widgets::ToastKind::kDone, kFormatDone, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kDone, tr::kFormatDone, kFooterToastLowest);
         break;
     case FormatPhase::kFailed:
-        ShowNews(s.p.root, widgets::ToastKind::kError, request.failure == FormatFailure::kNoCard ? kFormatGone : kFormatFailed, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kError, request.failure == FormatFailure::kNoCard ? tr::kFormatGone : tr::kFormatFailed, kFooterToastLowest);
         break;
     }
     if (outcome) {
@@ -640,13 +600,24 @@ lv_obj_t *Description(lv_obj_t *section)
     return label;
 }
 
+// The first section: the field under its heading, which names it. The first focus stop of the walk.
+void BuildLanguage()
+{
+    lv_obj_t *section = widgets::MakeSection(s.p.view);
+    lv_obj_set_height(section, kLanguageH);
+    s.p.h_language = Heading(section, tr::kLanguageLabel);
+    lv_obj_t *host = widgets::MakePlaced(section, 0, kLanguageY, kColumnW, kRowH, true);
+    s.p.language = language_change::MakeField(host, widgets::DropdownName::kNone);
+    lv_obj_add_event_cb(s.p.language->field, OnLanguage, LV_EVENT_READY, nullptr);
+}
+
 void BuildNetwork()
 {
     s.network = widgets::MakeSection(s.p.view);
-    s.p.h_network = Heading(s.network, kNetwork);
-    s.p.wifi = SettingRow(s.network, kFirstRowY, kWifi, true, OnWifiToggled);
+    s.p.h_network = Heading(s.network, tr::kSettingsNetwork);
+    s.p.wifi = SettingRow(s.network, kFirstRowY, tr::kCommonWifi, true, OnWifiToggled);
     s.p.rule = RowRule(s.network);
-    s.p.access_point = SettingRow(s.network, kSecondRowY, kAccessPoint, false, OnAccessPointToggled);
+    s.p.access_point = SettingRow(s.network, kSecondRowY, tr::kSettingsAccessPoint, false, OnAccessPointToggled);
     // The access point's network and address, shown only while the access point is on.
     s.p.description = Description(s.network);
 }
@@ -654,10 +625,10 @@ void BuildNetwork()
 void BuildVoice()
 {
     s.voice = widgets::MakeSection(s.p.view);
-    s.p.h_voice = Heading(s.voice, kVoice);
-    s.p.mic = SettingRow(s.voice, kFirstRowY, kMic, true, OnMicToggled);
+    s.p.h_voice = Heading(s.voice, tr::kSettingsVoice);
+    s.p.mic = SettingRow(s.voice, kFirstRowY, tr::kSettingsMic, true, OnMicToggled);
     s.p.voice_rule = RowRule(s.voice);
-    s.p.wake_word = SettingRow(s.voice, kSecondRowY, kWakeWord, true, OnWakeWordToggled);
+    s.p.wake_word = SettingRow(s.voice, kSecondRowY, tr::kSettingsWakeWord, true, OnWakeWordToggled);
     s.wake_host = lv_obj_get_parent(s.p.wake_word.root);
 }
 
@@ -666,20 +637,20 @@ void BuildStorage()
 {
     lv_obj_t *section = widgets::MakeSection(s.p.view);
     lv_obj_set_height(section, kStorageH);
-    s.p.h_storage = Heading(section, kStorage);
+    s.p.h_storage = Heading(section, tr::kSettingsStorage);
     s.status = widgets::MakePlaced(section, 0, kStatusY, kColumnW, kStatusH, false);
     s.p.sd_icon = widgets::MakeGlyphImage(s.status, widgets::Glyph::kSdCard);
     lv_obj_update_layout(s.status);
     lv_obj_set_pos(s.p.sd_icon, (dt::kSpacingIcon - lv_obj_get_width(s.p.sd_icon)) / 2, (kStatusH - lv_obj_get_height(s.p.sd_icon)) / 2);
     s.p.sd_bar = widgets::MakeProgressBar(s.status, kColumnW - kBarX);
     lv_obj_set_pos(s.p.sd_bar.root, kBarX, 0);
-    s.p.sd_label = ui::NewLine(s.status, ui::Type::kCaption, kSdCard);
+    s.p.sd_label = ui::NewLine(s.status, ui::Type::kCaption, tr::kSettingsSdCard);
     lv_obj_set_pos(s.p.sd_label, kBarX, dt::kSpacingProgress + dt::kSpacingXs);
     s.p.sd_free = ui::NewLine(s.status, ui::Type::kCaption, "");
-    s.p.scan = Button(section, scan_files::kScanFiles, widgets::ButtonVariant::kOutline, kScanY, OnScan);
-    s.p.archive = Button(section, kArchive, widgets::ButtonVariant::kOutline, kArchiveY, OnArchive);
-    s.p.format = Button(section, kFormatSd, widgets::ButtonVariant::kAction, kFormatY, OnFormat);
-    s.p.setup_guide = Button(section, kSetupGuide, widgets::ButtonVariant::kOutline, kSetupY, OnSetupGuide);
+    s.p.scan = Button(section, tr::kScanButton, widgets::ButtonVariant::kOutline, kScanY, OnScan);
+    s.p.archive = Button(section, tr::kArchiveButton, widgets::ButtonVariant::kOutline, kArchiveY, OnArchive);
+    s.p.format = Button(section, tr::kSettingsFormatSd, widgets::ButtonVariant::kAction, kFormatY, OnFormat);
+    s.p.setup_guide = Button(section, tr::kSettingsSetupGuide, widgets::ButtonVariant::kOutline, kSetupY, OnSetupGuide);
 }
 
 void Create(lv_obj_t *root, lv_group_t *, void *)
@@ -695,7 +666,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kSettings);
+    s.p.title = widgets::MakePageTitle(root, tr::kSettingsTitle, widgets::TitleSpot::kSettings);
 
     // The page, from the title's foot to the footer's top: it moves by rows, never by pixel, with the kit's scroll
     // indicator.
@@ -703,6 +674,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_flag(s.p.view.frame, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.view.frame, kColumnX, kPageY);
     lv_obj_set_width(s.p.view.frame, kColumnW);
+    BuildLanguage();
     BuildNetwork();
     BuildVoice();
     BuildStorage();
@@ -776,7 +748,7 @@ bool StorageOutcomeShowing()
     const ArchivePhase archive = Settings().archive.phase;
     const bool archived =
         archive != ArchivePhase::kIdle && archive != ArchivePhase::kMoving && ToastSays(s.archive_words);
-    return ToastSays(kFormatDone) || ToastSays(kFormatFailed) || ToastSays(kFormatGone) || archived ||
+    return ToastSays(tr::kFormatDone) || ToastSays(tr::kFormatFailed) || ToastSays(tr::kFormatGone) || archived ||
            scan_files::OutcomeShowing();
 }
 
@@ -789,7 +761,7 @@ bool OtherToastShowing()
     if (!widgets::ToastShowing() || lv_obj_get_parent(toast.box) != s.p.root) {
         return false;
     }
-    return !ToastSays(kKeySaved) && !ToastSays(kKeyDeleted) && !ToastSays(kKeyRefused);
+    return !ToastSays(tr::kGeminiKeySaved) && !ToastSays(tr::kGeminiKeyDeleted) && !ToastSays(tr::kGeminiKeyRefusedGlass);
 }
 
 // The key's news waits untold: a refusal held while Settings was covered, or any news TellKey held on top (a saved or a deleted Settings did not take
@@ -832,13 +804,13 @@ void TellKey(const SettingsData &data)
     case KeyNewsKind::kNone:
         return;
     case KeyNewsKind::kSaved:
-        ShowNews(s.p.root, widgets::ToastKind::kDone, kKeySaved, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kDone, tr::kGeminiKeySaved, kFooterToastLowest);
         break;
     case KeyNewsKind::kDeleted:
-        ShowNews(s.p.root, widgets::ToastKind::kInfo, kKeyDeleted, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kInfo, tr::kGeminiKeyDeleted, kFooterToastLowest);
         break;
     case KeyNewsKind::kRefused:
-        ShowNews(s.p.root, widgets::ToastKind::kError, kKeyRefused, kFooterToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kError, tr::kGeminiKeyRefusedGlass, kFooterToastLowest);
         break;
     }
     MarkKeyTold();
@@ -881,7 +853,7 @@ bool AccessPointFailed()
     }
     // The toggle's revert and the toast are one pass on LVGL's task: the display takes its frame after both, so the
     // glass is refreshed once.
-    ShowNews(s.p.root, widgets::ToastKind::kError, kAccessPointFailed, kFooterToastLowest);
+    ShowNews(s.p.root, widgets::ToastKind::kError, tr::kApFailed, kFooterToastLowest);
     return true;
 }
 
@@ -933,9 +905,9 @@ void Apply(const SettingsData &data, const widgets::DeviceStatus &status)
 void OpenFormatDialog()
 {
     widgets::DialogConfig dialog{};
-    dialog.title = kFormatTitle;
-    dialog.message = kFormatMessage;
-    dialog.action = kFormat;
+    dialog.title = tr::kFormatTitle;
+    dialog.message = tr::kFormatMessage;
+    dialog.action = tr::kFormatAction;
     dialog.destructive = true;  // opens on Cancel
     dialog.done = OnFormatAnswered;
     widgets::OpenDialog(dialog);

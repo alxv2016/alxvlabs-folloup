@@ -29,14 +29,14 @@ size_t PickGreeting(uint32_t pick, FitsFn fits)
 {
     size_t fitting = 0;
     for (size_t i = 0; i < kGreetingCount; ++i) {
-        fitting += fits(kGreetings[i]) ? 1 : 0;
+        fitting += fits(*kGreetings[i]) ? 1 : 0;
     }
     if (fitting == 0) {
         return 0;
     }
     size_t want = pick % fitting;
     for (size_t i = 0; i < kGreetingCount; ++i) {
-        if (fits(kGreetings[i]) && want-- == 0) {
+        if (fits(*kGreetings[i]) && want-- == 0) {
             return i;
         }
     }

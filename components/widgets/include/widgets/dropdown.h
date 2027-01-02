@@ -2,9 +2,11 @@
 // value — BYTE-90's dropdown ported as a value row (DESIGN → Components → The kit) in the text input's frame: a
 // `spacing.stroke.default` outline at `rounded.xl`, at rest as well as focused, the ring outside it. Its other form is
 // the name above it (`DropdownName::kAbove`): the name in `caption` `spacing.pair-sm` over the field, which then holds
-// the value alone, left, in `text-primary`, for a value as long as a time zone's, as Time draws it. The field is the
-// closed control and owns its options; the list a press opens is the select sheet (select_sheet.h), a bottom sheet over
-// the lower part of the page, which the field opens through its opener and which reports a choice with ChooseDropdown.
+// the value alone, left, in `text-primary`, for a value as long as a time zone's, as Time draws it. Its third draws no
+// name (`DropdownName::kNone`): the field alone, its value left, under a section heading that names it, as Settings'
+// Language; the name still titles the list. The field is the closed control and owns its options; the list a press opens
+// is the select sheet (select_sheet.h), a bottom sheet over the lower part of the page, which the field opens through its
+// opener and which reports a choice with ChooseDropdown.
 
 #pragma once
 
@@ -18,8 +20,8 @@ namespace widgets {
 struct Dropdown;
 
 // Where the dropdown's name stands: kBeside is the value row's own name at the field's left; kAbove is a `caption` over the field, and the
-// field's row then holds only the value and the chevron.
-enum class DropdownName : uint8_t { kBeside, kAbove };
+// field's row then holds only the value and the chevron; kNone draws it nowhere on the page, the field as kAbove's.
+enum class DropdownName : uint8_t { kBeside, kAbove, kNone };
 
 // What the field does on OK or a tap: the sheet opens here. It runs under the lock, from the input handler.
 using DropdownOpener = void (*)(Dropdown *dropdown, void *user);

@@ -1,5 +1,5 @@
-// Welcome: the earlier firmware's onboarding carousel on the kit, over the model (FOLLOUP_UI_PORT §5, §18). Six cards, each a title, words and an illustration; the counter, the dots and
-// Skip; Back, and Next reading Done on the last card. Shown over Home at the first run until it was finished or skipped, and from Settings' Setup guide. It is the one screen that teaches
+// Welcome: the earlier firmware's onboarding carousel on the kit, over the model (FOLLOUP_UI_PORT §5, §18). Six cards, each a title, words and an illustration, and on the first the Language field
+// under the words (APP_ARCHITECTURE §13); the counter, the dots and Skip; Back, and Next reading Done on the last card. Shown over Home at the first run until it was finished or skipped, and from Settings' Setup guide. It is the one screen that teaches
 // the keys, and it has no global footer.
 
 #pragma once
@@ -10,6 +10,7 @@
 #include "lvgl.h"
 #include "router/screen.h"
 #include "widgets/carousel.h"
+#include "widgets/dropdown.h"
 
 namespace folloup::welcome {
 
@@ -29,6 +30,7 @@ struct Parts {
     lv_obj_t *bar = nullptr;
     lv_obj_t *content = nullptr;  // the column the card and the indicator stand in
     widgets::Carousel carousel{};
+    widgets::Dropdown *language = nullptr;  // card 1's Language field, the walk's first stop (language_change.h)
 };
 Parts PartsNow();
 // The screen's root, nullptr while it is not up.

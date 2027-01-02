@@ -10,6 +10,7 @@
 #pragma once
 
 #include "design_tokens.h"
+#include "language/text.h"
 #include "lvgl.h"
 #include "widgets/toast.h"
 
@@ -44,6 +45,7 @@ void Apply();
 // unlock sound has played (a one-shot timer on LVGL's task), so the toast's own cue does not cut the sound short — the buzzer keeps the latest request only. Under the lock.
 bool Covers(const lv_obj_t *screen);
 void HoldNews(widgets::ToastKind kind, const char *words);
+void HoldNews(widgets::ToastKind kind, const language::Text &words);  // what it says, worded as it is told (APP_ARCHITECTURE §13)
 // Whether the unlock sound still plays: from Hide with its sound until the held news' wait ends, whether or not news is held. Settings' key news and Notes'
 // and To-dos' held transcription outcome wait for it as the lock's own news does, so their toast's cue does not replace the sound, and the lock's news, told
 // as the wait ends, stands first and holds theirs behind it (FOLLOUP_UI_PORT §19, When the key's held news is told; FOLLOUP_UI_PORT §11). Under the lock.

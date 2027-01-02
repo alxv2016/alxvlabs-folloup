@@ -1,13 +1,11 @@
 #include "sticky.h"
 
-#include <cstdio>
-
 #include "card.h"
 #include "design_tokens.h"
+#include "language/strings.h"
 #include "router/router.h"
 #include "ui.h"
 #include "widgets/widgets.h"
-#include "words.h"
 
 namespace folloup::sticky {
 namespace dt = design_tokens;
@@ -41,11 +39,11 @@ Card *s_open = nullptr;
 const char *TagWords(StickyTag tag)
 {
     switch (tag) {
-    case StickyTag::kTodo: return "To-do";
-    case StickyTag::kIdea: return "Idea";
+    case StickyTag::kTodo: return tr::kKindTodo;
+    case StickyTag::kIdea: return tr::kKindIdea;
     case StickyTag::kNote: break;
     }
-    return "Note";
+    return tr::kKindNote;
 }
 
 // The words of the follow-up at `index`: its transcript whole from the card, the list's when the card cannot give it.
@@ -56,10 +54,10 @@ const char *WordsOf(const StickyItem &item, int index)
         const char *whole = StickyTranscript(index);
         return whole != nullptr ? whole : item.words;
     }
-    case StickyWords::kPending:    return words::kTranscribing;
+    case StickyWords::kPending:    return tr::kCommonTranscribing;
     case StickyWords::kNone:       break;
     }
-    return words::kNoTranscript;
+    return tr::kCommonNoTranscript;
 }
 
 // The follow-up at `index`: the day, the counter, the record line and the words, in place.
@@ -71,7 +69,7 @@ void Show(Card *c, int index)
     lv_label_set_text(c->header.date, item.date);
     if (c->header.counter != nullptr) {
         char counter[24];
-        std::snprintf(counter, sizeof counter, "%d of %d", index + 1, data.count);
+        language::Format(counter, sizeof counter, tr::kCommonPageCount, {{"at", index + 1}, {"all", data.count}});
         card::SetCounter(c->header, counter);
     }
     widgets::SetRecordLine(c->header.line,
@@ -142,7 +140,7 @@ void MakeHeader(Card *c)
     const StickyData &data = *c->data;
     if (data.count <= 0) {
         c->empty = widgets::MakeEmptyState(c->inner, kInnerW, kFootY - kInset - kInset, widgets::Glyph::kPinEmpty,
-                                           data.no_card ? words::kNoCard : words::kNoFollowups);
+                                           data.no_card ? tr::kCommonNoSdCard : tr::kFollowupsEmpty);
         lv_obj_set_pos(c->empty, kInset, kInset);
         return;
     }

@@ -57,6 +57,14 @@ void Pop();
 // the root.
 void PopToRoot();
 
+// Builds every screen on the stack again in place, for a change that reaches all of them: the language. Each keeps its
+// Screen and its depth, and focus stays on the control with the same place in the walk, ringed only if it was; the top one
+// gets OnExit before and OnEnter after, and any overlay is dismissed. The old objects are deleted inside this call and
+// before the new ones are made, so a screen's statics never point at both: call it from a timer, an async call or a task,
+// never from an event of an object on a screen or an overlay. ESP_ERR_INVALID_STATE before SetRoot; ESP_ERR_NO_MEM, with
+// nothing changed, when LVGL could not make the new roots or groups.
+esp_err_t Rebuild();
+
 // The screens on the stack, the root included; 0 before SetRoot.
 size_t Depth();
 

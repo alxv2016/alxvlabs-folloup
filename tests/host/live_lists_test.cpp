@@ -109,7 +109,7 @@ std::vector<archive::RecordingEntry> Card()
 std::string Row(const FollowupsData &data, int day, int item)
 {
     const folloup::FollowupItem &it = data.days[day].items[item];
-    return std::string(it.recording_id) + " " + it.time + " " + it.duration + " " + it.tag;
+    return std::string(it.recording_id) + " " + it.time + " " + it.duration + " " + static_cast<const char *>(folloup::KindWords(it.kind));
 }
 
 void TestFollowups()
@@ -294,6 +294,41 @@ void TestSticky()
     Check(sticky.View().count == 0 && !sticky.View().no_card, "a card with no follow-up: the empty page");
 }
 
+// A change of language between a list's build and what reads it: the kind is the card's, never the word the row draws
+// (APP_ARCHITECTURE §13).
+void TestKindAfterLanguageChange()
+{
+    using folloup::RecordTag;
+    using folloup::StickyTag;
+    const std::vector<archive::RecordingEntry> entries = {
+        Entry({"rec_t", kSunday + 3 * kHour, "2026-11-29", T::kTask, true, false, false, "Buy milk"}),
+        Entry({"rec_i", kSunday + 2 * kHour, "2026-11-29", T::kIdea, true, false, false, "An idea"}),
+        Entry({"rec_n", kSunday + kHour, "2026-11-29", T::kNote, true, false, false, "Call the vet"}),
+    };
+    List list;
+    list.Build(true, entries, Kind::kFollowups, &kToday, Utc);
+    const FollowupsData &data = list.View();  // its words made in English
+    language::Show(language::Language::kChinese);
+
+    // The rows as read before the change still say what they are.
+    StickyList sticky;
+    sticky.Build(data);
+    Check(sticky.View().count == 3 && sticky.View().items[0].tag == StickyTag::kTodo && sticky.View().items[1].tag == StickyTag::kIdea &&
+              sticky.View().items[2].tag == StickyTag::kNote,
+          "a Sticky built after a change of language keeps each row's kind");
+    Check(list.TagOf("rec_i") == archive::RecordingTag::kIdea && list.TagOf("rec_t") == archive::RecordingTag::kTask,
+          "TagOf answers the card's kind, whatever the language");
+
+    // Read again, the words are Chinese and the kinds are the same.
+    const FollowupsData &chinese = list.View();
+    Check(chinese.days[0].items[0].kind == RecordTag::kTask && chinese.days[0].items[1].kind == RecordTag::kIdea &&
+              chinese.days[0].items[2].kind == RecordTag::kNote,
+          "each row's kind after the words are made again");
+    const auto word = [&chinese](int item) { return std::string(static_cast<const char *>(folloup::KindWords(chinese.days[0].items[item].kind))); };
+    Check(word(0) == "待办" && word(1) == "灵感" && word(2) == "笔记", "and each kind is drawn in Chinese: " + word(0) + ", " + word(1) + ", " + word(2));
+    language::Show(language::Language::kEnglish);
+}
+
 // Vibe check's random source: a test sets what it returns next.
 uint32_t s_random = 0;
 uint32_t NextRandom()
@@ -322,8 +357,8 @@ void TestIdeasList()
               std::strcmp(data.days[1].items[0].recording_id, "rec_i2") == 0,
           "ideas: the two with no follow-up flag, a note and the followed-up left out");
     Check(!data.days[0].items[0].pinned && !data.days[0].items[0].checked, "an idea's row has no pin and no box");
-    Check(std::strcmp(ideas.TagOf("rec_i1"), "Idea") == 0 && ideas.TagOf("rec_n1") == nullptr,
-          "TagOf: the row's kind, none for a recording not in the list");
+    Check(ideas.TagOf("rec_i1") == archive::RecordingTag::kIdea && !ideas.TagOf("rec_n1"),
+          "TagOf: the row's kind as the card has it, none for a recording not in the list");
 }
 
 // Four ideas, rec_1 to rec_4 at 1:00 to 4:00 today, rec_4 with no words.
@@ -540,6 +575,7 @@ int main()
     TestNoClockAndNoCard();
     TestInPlace();
     TestSticky();
+    TestKindAfterLanguageChange();
     TestIdeasList();
     TestIdeaDeck();
     TestIdeaDeckGrowsAndEnds();

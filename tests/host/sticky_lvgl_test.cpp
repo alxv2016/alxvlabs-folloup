@@ -31,6 +31,8 @@
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/sticky.h"
+#include "language/language.h"
+#include "stand_ins/glass_words.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -867,6 +869,33 @@ bool BuildHome()
 
 }  // namespace
 
+// The card in Chinese: its words from the string table, its date and time in Chinese, whole (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    folloup::sticky::Close();
+    language::Show(language::Language::kChinese);
+    router::PopToRoot();
+    Check(router::Rebuild() == ESP_OK, "Home built again in Chinese");
+    Settle();
+    int n = 0;
+    for (void (*setup)() : {&WithPending, &Widest}) {
+        for (const int step : {0, 2, -1}) {
+            Open(setup, step);
+            const std::string faults = glass_words::Faults();
+            Check(P().card != nullptr && faults.empty(), "card " + std::to_string(n) + " is whole in Chinese" + faults);
+            SaveFrame("zh_" + std::to_string(n));
+            ++n;
+        }
+    }
+    const auto kind = []() { return std::string(lv_label_get_text(lv_obj_get_child(P().line.tag, 0))); };
+    Open(&WithPending, 0);
+    const std::string first = kind();
+    Open(&WithPending, 1);
+    Check(first == "待办" && kind() == "灵感", "each follow-up's kind is drawn in Chinese: " + first + ", " + kind());
+    folloup::sticky::Close();
+    language::Show(language::Language::kEnglish);
+}
+
 int main()
 {
     if (!StartLvgl() || !BuildHome()) {
@@ -887,6 +916,7 @@ int main()
     TestLiveReadOnce();
     TestWholeWords();
     SaveStates();
+    TestChinese();
     if (s_geo != nullptr) {
         std::fclose(s_geo);
     }

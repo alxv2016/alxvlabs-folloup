@@ -4,19 +4,19 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 20.1
+        "weight": 19.3
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 20.9
+        "weight": 20
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 37.7
+        "weight": 40
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 10.3
+        "weight": 9.9
       },
       "state": {
         "label": "Clarity of state and feedback",
@@ -24,7 +24,7 @@
       },
       "medium": {
         "label": "Fit to the medium: e-ink cost, ghosting",
-        "weight": 6
+        "weight": 5.8
       }
     },
     "ux-designer": {
@@ -1253,6 +1253,23 @@
         "balance": 10.3,
         "state": 5,
         "medium": 6
+      }
+    },
+    {
+      "at": "2027-01-01T18:39:03",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 37.7,
+      "to": 40,
+      "why": "taste miss",
+      "words": "language should be using the select input component like timezone not the segment that's for tabs only",
+      "weights": {
+        "hierarchy": 19.3,
+        "spacing": 20,
+        "consistency": 40,
+        "balance": 9.9,
+        "state": 5,
+        "medium": 5.8
       }
     }
   ]

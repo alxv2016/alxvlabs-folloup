@@ -28,8 +28,8 @@ public:
     Screen &operator=(const Screen &) = delete;
 
     // Builds the screen under `root`, an empty LVGL screen object the router made — the screen styles it — adding what the
-    // buttons reach to `group`. Called once, before the first OnEnter, under the LVGL lock. It must not start anything:
-    // a screen may be built and then dropped.
+    // buttons reach to `group`. Called before the first OnEnter, and again after a Rebuild deleted what it made, under the
+    // LVGL lock. It must not start anything: a screen may be built and then dropped.
     virtual void OnCreate(lv_obj_t *root, lv_group_t *group) = 0;
     // The screen is on top: start its timers, its observers.
     virtual void OnEnter() {}

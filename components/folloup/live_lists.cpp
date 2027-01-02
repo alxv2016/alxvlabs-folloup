@@ -1,11 +1,10 @@
 #include "live_lists.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <cstring>
 
+#include "language/strings.h"
 #include "time_rules.h"
-#include "words.h"
 
 namespace folloup::live_lists {
 namespace {
@@ -28,17 +27,17 @@ bool Holds(const archive::RecordingMetadata &metadata, Kind kind)
     }
 }
 
-// A Task is drawn "To-do" (FOLLOUP_UI_PORT §5); the old said "Task".
-const char *TagWords(archive::RecordingTag tag)
+// The archive's kind as the model's, which the screens word (APP_ARCHITECTURE §13): no logic reads a word.
+RecordTag KindOf(archive::RecordingTag tag)
 {
     switch (tag) {
         case archive::RecordingTag::kTask:
-            return words::kRecordTodo;
+            return RecordTag::kTask;
         case archive::RecordingTag::kIdea:
-            return words::kRecordIdea;
+            return RecordTag::kIdea;
         case archive::RecordingTag::kNote:
         default:
-            return words::kRecordNote;
+            return RecordTag::kNote;
     }
 }
 
@@ -59,16 +58,26 @@ std::string DayKey(const archive::RecordingMetadata &metadata)
                : std::string();
 }
 
-std::string TimeOf(const archive::RecordingMetadata &metadata, LocalTimeFn local)
+// The local minute of the day a recording was saved, or -1 when it has no time.
+int MinuteOf(const archive::RecordingMetadata &metadata, LocalTimeFn local)
 {
     std::tm when = {};
     if (!metadata.time_valid || metadata.created_unix_seconds <= 0 || local == nullptr ||
         !local(static_cast<std::time_t>(metadata.created_unix_seconds), &when)) {
-        return words::kTimeNotSet;
+        return -1;
     }
-    char words[12];
-    time_rules::ClockWords(words, sizeof words, live_rules::Hour12(when.tm_hour), when.tm_min,
-                           live_rules::IsPm(when.tm_hour));
+    return when.tm_hour * 60 + when.tm_min;
+}
+
+// That minute in the shown language's words, "--:--" when it has none.
+std::string TimeWords(int minute_of_day)
+{
+    if (minute_of_day < 0) {
+        return static_cast<const char *>(tr::kCommonTimeUnknown);
+    }
+    char words[time_rules::kClockWordsSize];
+    time_rules::ClockWords(words, sizeof words, live_rules::Hour12(minute_of_day / 60), minute_of_day % 60,
+                           live_rules::IsPm(minute_of_day / 60));
     return words;
 }
 
@@ -92,6 +101,9 @@ void List::Build(bool card, const std::vector<archive::RecordingEntry> &entries,
                  const live_rules::CivilDay *today, LocalTimeFn local)
 {
     card_ = card;
+    dated_ = today != nullptr;
+    today_ = today != nullptr ? *today : live_rules::CivilDay{};
+    worded_ = false;
     days_.clear();
     std::vector<const archive::RecordingEntry *> held;
     for (const archive::RecordingEntry &entry : entries) {
@@ -110,11 +122,9 @@ void List::Build(bool card, const std::vector<archive::RecordingEntry> &entries,
         }
         Item item;
         item.id = entry->recording_id;
-        item.time = TimeOf(metadata, local);
-        char length[16];
-        live_rules::DurationWords(metadata.duration_ms, length, sizeof length);
-        item.duration = length;
-        item.tag = TagWords(metadata.tag);
+        item.minute_of_day = MinuteOf(metadata, local);
+        item.duration_ms = metadata.duration_ms;
+        item.tag = metadata.tag;
         const std::string words = Trim(entry->snippet);
         const bool transcript = metadata.has_transcript && !words.empty();
         item.words = transcript ? words : std::string();
@@ -131,17 +141,47 @@ void List::Build(bool card, const std::vector<archive::RecordingEntry> &entries,
         }
         return a.key > b.key;
     });
+    Link();
+}
+
+const FollowupsData &List::View()
+{
+    if (!worded_ || language_ != language::Shown()) {
+        Word();
+    }
+    return view_;
+}
+
+void List::Word()
+{
     for (Day &day : days_) {
         live_rules::CivilDay civil;
         if (!live_rules::ParseCivilDay(day.key.c_str(), &civil)) {
-            day.label = words::kDateNotSet;
-            continue;
+            day.label = static_cast<const char *>(tr::kCommonDateNotSet);
+        } else {
+            char label[live_rules::kDayLabelSize];
+            live_rules::DayLabel(civil, dated_ ? &today_ : nullptr, label, sizeof label);
+            day.label = label;
         }
-        char label[24];
-        live_rules::DayLabel(civil, today, label, sizeof label);
-        day.label = label;
+        for (Item &item : day.items) {
+            item.time = TimeWords(item.minute_of_day);
+            char length[16];
+            live_rules::DurationWords(item.duration_ms, length, sizeof length);
+            item.duration = length;
+        }
     }
+    worded_ = true;
+    language_ = language::Shown();
     Link();
+}
+
+int List::Rows() const
+{
+    int rows = 0;
+    for (const Day &day : days_) {
+        rows += static_cast<int>(day.items.size());
+    }
+    return rows;
 }
 
 void List::Link()
@@ -160,8 +200,8 @@ void List::Link()
             const FollowupBody body = item.transcribing ? FollowupBody::kTranscribing
                                       : item.audio_only ? FollowupBody::kNone
                                                         : FollowupBody::kTranscript;
-            view_items_.push_back({item.id.c_str(), item.time.c_str(), item.duration.c_str(), item.tag,
-                                   item.words.c_str(), item.audio_only, body, item.checked, item.pinned});
+            view_items_.push_back({item.id.c_str(), item.time.c_str(), item.duration.c_str(), item.words.c_str(),
+                                   item.audio_only, body, item.checked, item.pinned, KindOf(item.tag)});
         }
         view_days_.push_back({day.label.c_str(), view_items_.data() + first, static_cast<int>(day.items.size())});
     }
@@ -180,7 +220,7 @@ bool List::Has(const char *id) const
     return false;
 }
 
-const char *List::TagOf(const char *id) const
+std::optional<archive::RecordingTag> List::TagOf(const char *id) const
 {
     for (const Day &day : days_) {
         for (const Item &item : day.items) {
@@ -189,7 +229,7 @@ const char *List::TagOf(const char *id) const
             }
         }
     }
-    return nullptr;
+    return std::nullopt;
 }
 
 bool List::Pinned(const char *id) const
@@ -288,16 +328,24 @@ bool List::SameAs(const List &other) const
     if (card_ != other.card_ || days_.size() != other.days_.size()) {
         return false;
     }
+    // What the words are made from, not the words: the same day read against another today can head it differently.
     for (size_t d = 0; d < days_.size(); ++d) {
         const Day &a = days_[d], &b = other.days_[d];
-        if (a.label != b.label || a.items.size() != b.items.size()) {
+        if (a.key != b.key || a.items.size() != b.items.size()) {
+            return false;
+        }
+        live_rules::CivilDay civil;
+        if (live_rules::ParseCivilDay(a.key.c_str(), &civil) &&
+            live_rules::FormOfDay(civil, dated_ ? &today_ : nullptr) !=
+                live_rules::FormOfDay(civil, other.dated_ ? &other.today_ : nullptr)) {
             return false;
         }
         for (size_t i = 0; i < a.items.size(); ++i) {
             const Item &x = a.items[i], &y = b.items[i];
-            if (x.id != y.id || x.time != y.time || x.duration != y.duration || std::strcmp(x.tag, y.tag) != 0 ||
-                x.words != y.words || x.audio_only != y.audio_only || x.checked != y.checked || x.pinned != y.pinned ||
-                x.transcribing != y.transcribing) {
+            if (x.id != y.id || x.minute_of_day != y.minute_of_day ||
+                live_rules::DurationSeconds(x.duration_ms) != live_rules::DurationSeconds(y.duration_ms) ||
+                x.tag != y.tag || x.words != y.words || x.audio_only != y.audio_only || x.checked != y.checked ||
+                x.pinned != y.pinned || x.transcribing != y.transcribing) {
                 return false;
             }
         }
@@ -307,13 +355,10 @@ bool List::SameAs(const List &other) const
 
 namespace {
 
-// The row's kind back as the Sticky's: the list holds it as words.h's words.
-StickyTag StickyTagOf(const char *tag)
+// The row's kind as the Sticky's.
+StickyTag StickyTagOf(RecordTag kind)
 {
-    if (std::strcmp(tag, words::kRecordTodo) == 0) {
-        return StickyTag::kTodo;
-    }
-    return std::strcmp(tag, words::kRecordIdea) == 0 ? StickyTag::kIdea : StickyTag::kNote;
+    return kind == RecordTag::kTask ? StickyTag::kTodo : kind == RecordTag::kIdea ? StickyTag::kIdea : StickyTag::kNote;
 }
 
 // A row with no transcript says the approved "No transcript", where the old said "Audio only follow-up item."
@@ -351,7 +396,7 @@ void StickyList::Build(const FollowupsData &followups)
                 continue;
             }
             items_.push_back({row.recording_id, day.label, row.time, row.duration, row.words, {},
-                              StickyTagOf(row.tag), !row.audio_only, StickyWordsOf(row.body)});
+                              StickyTagOf(row.kind), !row.audio_only, StickyWordsOf(row.body)});
         }
     }
     view_items_.clear();

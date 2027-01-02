@@ -7,6 +7,7 @@
 #include "internal/glue.h"
 #include "internal/marks.h"
 #include "internal/sheet_rules.h"
+#include "language/strings.h"
 #include "router/router.h"
 #include "widgets/button.h"
 #include "widgets/list_view.h"
@@ -204,7 +205,7 @@ void MakeFoot(lv_obj_t *column)
     lv_obj_set_flex_align(foot, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     detail::LetRingOut(foot);
     constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
-    lv_obj_t *cancel = MakeButton(foot, "Cancel", ButtonVariant::kOutline, kHalf);
+    lv_obj_t *cancel = MakeButton(foot, tr::kCommonCancel, ButtonVariant::kOutline, kHalf);
     lv_obj_add_event_cb(cancel, OnCancelClicked, LV_EVENT_CLICKED, nullptr);
 }
 

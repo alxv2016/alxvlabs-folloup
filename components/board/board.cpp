@@ -1,5 +1,6 @@
 #include "board.h"
 
+#include <cstdlib>
 #include <initializer_list>
 
 #include "board_config.h"
@@ -11,7 +12,9 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
 #include "esp_chip_info.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_psram.h"
 #include "esp_rom_sys.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
@@ -19,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "psram_check.h"
 #include "sdkconfig.h"
 
 namespace board {
@@ -67,6 +71,78 @@ esp_err_t HoldPower()
     }
     ESP_RETURN_ON_ERROR(Output(bc::kPwrHold, 1), kTag, "power hold");
     return Output(bc::kPwrLock, 1);
+}
+
+// Seeed's release: HOLD low, then a 10 µs LOCK pulse (STICKY_HARDWARE_SPECS §5.3).
+void ReleaseLatch()
+{
+    gpio_hold_dis(bc::kPwrHold);
+    gpio_hold_dis(bc::kPwrLock);
+    gpio_set_level(bc::kPwrHold, 0);
+    gpio_set_level(bc::kPwrLock, 0);
+    esp_rom_delay_us(10);
+    gpio_set_level(bc::kPwrLock, 1);
+    esp_rom_delay_us(10);
+    gpio_set_level(bc::kPwrLock, 0);
+}
+
+// The PSRAM the test takes: what the heap hands out.
+constexpr uint32_t kPsramCaps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+// Taken in blocks, the largest free one and then the largest of what is left, because the heap states its largest free
+// block rounded down, by up to 128 KB of 8 MB (ESP-IDF's tlsf_fit_size). It stops under 4 KB.
+constexpr int kPsramCheckBlocks = 8;
+constexpr size_t kPsramCheckSmallest = 4096;
+
+// PSRAM through the data cache, as ESP-IDF's test reaches it: the blocks are far larger than the 32 KB cache, so the
+// read pass fetches every word from the PSRAM again.
+struct PsramWords {
+    void Write(uintptr_t address, uint32_t value) { *reinterpret_cast<volatile uint32_t *>(address) = value; }
+    uint32_t Read(uintptr_t address) const { return *reinterpret_cast<volatile uint32_t *>(address); }
+};
+
+// The boot's PSRAM test, over the PSRAM free as it runs, in place of ESP-IDF's, which ran before app_main and so held
+// the latch back (sdkconfig.defaults; STICKY_HARDWARE_SPECS §7.1). It returns only on a pass. A failure lets the latch
+// go first, so a Sticky on battery turns off once OK is released, then logs and aborts, as ESP-IDF's test aborts. The
+// heap's records are in PSRAM, where the fault may have written over them, so nothing touches the heap before the
+// release, and the blocks are freed only after a pass.
+void TestPsramOrStop()
+{
+    const int64_t start_us = esp_timer_get_time();
+    void *blocks[kPsramCheckBlocks] = {};
+    MemorySpan spans[kPsramCheckBlocks];
+    size_t count = 0;
+    size_t held = 0;
+    while (count < kPsramCheckBlocks) {
+        const size_t bytes = heap_caps_get_largest_free_block(kPsramCaps);
+        if (bytes < kPsramCheckSmallest) {
+            break;
+        }
+        blocks[count] = heap_caps_malloc(bytes, kPsramCaps);
+        if (blocks[count] == nullptr) {
+            break;
+        }
+        spans[count] = {reinterpret_cast<uintptr_t>(blocks[count]), bytes};
+        held += bytes;
+        ++count;
+    }
+    PsramWords words;
+    const MemoryCheck check = CheckMemory(words, spans, count);
+    if (!check.Passed()) {
+        ReleaseLatch();
+        // The early log, as ESP-IDF's test uses: it writes through the ROM, where ESP_LOGE goes through stdio, whose
+        // records the fault may have reached too.
+        ESP_EARLY_LOGE(kTag, "PSRAM test failed: %u of %u words read back wrong, the first at 0x%08X",
+                       static_cast<unsigned>(check.wrong), static_cast<unsigned>(check.tested),
+                       static_cast<unsigned>(check.first_wrong));
+        abort();
+    }
+    for (void *block : blocks) {
+        heap_caps_free(block);  // a null one is ignored
+    }
+    const size_t size = esp_psram_get_size();
+    ESP_LOGI(kTag, "PSRAM test OK: %u of %u KB in %d ms; %u KB in use, not tested", static_cast<unsigned>(held / 1024),
+             static_cast<unsigned>(size / 1024), static_cast<int>((esp_timer_get_time() - start_us) / 1000),
+             static_cast<unsigned>((size - held) / 1024));
 }
 
 // Both chip selects high, the card powered, the panel's lines idle — before the first SPI clock (Seeed's order).
@@ -174,6 +250,9 @@ esp_err_t Init()
     esp_chip_info(&chip);
     ESP_LOGI(kTag, "%s rev v%d.%d, %d core(s)", CONFIG_IDF_TARGET, chip.revision / 100, chip.revision % 100,
              chip.cores);
+
+    // Next, before anything else takes PSRAM. A failed test does not return (STICKY_HARDWARE_SPECS §7.1).
+    TestPsramOrStop();
 
     s_shared_bus = xSemaphoreCreateRecursiveMutex();
     ESP_RETURN_ON_FALSE(s_shared_bus != nullptr, ESP_ERR_NO_MEM, kTag, "shared bus lock");
@@ -303,15 +382,7 @@ esp_err_t PowerOff()
 {
     PrepareToLeave();
     ESP_LOGI(kTag, "power off: releasing the latch");
-    gpio_hold_dis(bc::kPwrHold);
-    gpio_hold_dis(bc::kPwrLock);
-    // Seeed's release: HOLD low, then a 10 µs LOCK pulse (STICKY_HARDWARE_SPECS §5.3).
-    gpio_set_level(bc::kPwrHold, 0);
-    gpio_set_level(bc::kPwrLock, 0);
-    esp_rom_delay_us(10);
-    gpio_set_level(bc::kPwrLock, 1);
-    esp_rom_delay_us(10);
-    gpio_set_level(bc::kPwrLock, 0);
+    ReleaseLatch();
     vTaskDelay(pdMS_TO_TICKS(250));
     if (UsbPresent()) {
         ESP_LOGI(kTag, "USB still powers the board: restarting");

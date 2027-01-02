@@ -149,7 +149,7 @@ screen a title, and every state is drawn by more than grey.**
 | WCAG 2.4.2 Page Titled | Each screen says what it is | Its `headline`, the first line of its content — Notes, To-dos, Follow-ups, Settings, Wi-Fi — no two screens the same |
 | WCAG 2.4.6 Headings and Labels | Headings and labels say what follows them | Words from DESIGN → Voice & Content Strategy, never decoration |
 | WCAG 2.5.3 Label in Name | A control's name contains its visible label | The visible label is the name |
-| WCAG 3.1.1 Language of Page | The language is known | The firmware's language, one at a time |
+| WCAG 3.1.1 Language of Page | The language is known | English or Simplified Chinese, one at a time, chosen by the person ([APP_ARCHITECTURE §13](../../../../docs/APP_ARCHITECTURE.md#13-language)) |
 | WCAG 4.1.2 Name, Role, Value | Every control's name, role and state are exposed | No API to expose them to, so the criterion gives way to §14 — the visible label and the drawn state carry them |
 
 - **Build every control from the kit** (`components/widgets`, DESIGN → Components → The kit). Its widgets carry their
@@ -284,7 +284,7 @@ to do, in words, where the person is.**
 | WCAG 3.3.4 Error Prevention (Legal, Financial, Data) | A submission that deletes data can be reviewed, corrected or undone | A destructive action asks first in a dialog that opens on its least destructive button (FOCUS §5) |
 | WCAG 3.3.7 Redundant Entry | Information already entered in a process is not asked for again | Prefill it, or offer it to pick in the select sheet |
 | WCAG 3.3.8 Accessible Authentication (Minimum) | Signing in never depends on remembering or transcribing | A Wi-Fi password is typed, and its last character shows briefly as typed; the eye shows the whole password (DESIGN → Exceptions → A password's last character) |
-| WCAG 3.2.2 On Input | Changing a value changes nothing large on its own | A setting changes where it is; only a row that says it goes somewhere goes |
+| WCAG 3.2.2 On Input | Changing a value changes nothing large on its own | A setting changes where it is; only a row that says it goes somewhere goes. Welcome's Language pick alone moves the focus on, to Next on the same card (`FOCUS §8`) |
 
 - **Check an entry when it is committed** — the keyboard's action pressed, a roller closed by OK — never on every key;
   an error raised mid-entry interrupts the person for a value they have not finished.
@@ -362,7 +362,7 @@ buzzer never plays on its own for long, and the same thing looks, sits and is na
 | WCAG 1.2.1–1.2.5 Time-based Media | Recorded audio that carries information has a transcript | A recording's words reach the person as its transcript and its summary on the glass; the Sticky plays no recording back |
 | WCAG 1.3.3 Sensory Characteristics | An instruction never rests only on shape, size, position, colour or sound | Keys are named — "UP", "OK" — never "the top key on the right" |
 | WCAG 1.4.2 Audio Control | Sound that plays on its own for more than 3 s can be stopped or turned down | Every sound is at most `sound.max`, 600 ms (DESIGN → Motion → Sound); a mute or volume setting is decided with the open item on a press answered without sound |
-| WCAG 1.4.5 Images of Text | Text is drawn as text, unless the look is essential | Every word in the compiled Bitcount fonts; logotypes are exempt |
+| WCAG 1.4.5 Images of Text | Text is drawn as text, unless the look is essential | Every word in the compiled fonts, Bitcount's or Noto Sans SC's for Chinese; logotypes are exempt |
 | WCAG 2.4.4 Link Purpose (In Context) | A control that goes somewhere says where, alone or with its row | A Home row named for the screen it opens; a footer tile is one of five fixed glyphs at fixed places (DESIGN → Exceptions → The global footer's tiles) |
 | WCAG 3.2.3 Consistent Navigation | Navigation repeated across screens keeps its order | The footer's five tiles — Settings, Wi-Fi, Time, Sticky, Home — in one order on every screen but Welcome |
 | WCAG 3.2.4 Consistent Identification | The same function has the same name and glyph everywhere | One label per action, from DESIGN → Voice & Content Strategy → Words FolloUp uses |

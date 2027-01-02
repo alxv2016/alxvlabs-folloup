@@ -59,6 +59,9 @@ void ClearToastGone(void (*gone)());
 // Takes the toast away, drawn in one partial refresh; a screen calls it when it changes what a toast was about. Nothing when none is up.
 void ClearToast();
 bool ToastShowing();
+// The toast up says `words`, as they were given to ShowToast: its label may hold the line breaks of wrap.h, so compare
+// here, never the label's text.
+bool ToastSays(const char *words);
 // A wait stands: the toast showing says a thing is happening. A hold of OK clears an outcome and leaves a wait, which is a disabled control's reason.
 bool ToastWaiting();
 // An outcome stands and its dwell is running, or waits for the wake's frame or for OK's key to come up (no dwell runs while it is down, since OK's

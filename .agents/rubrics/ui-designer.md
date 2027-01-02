@@ -100,3 +100,5 @@ The ui-designer reads every row below before it scores; [HARNESS §12.3](../HARN
 | T64 | 2026-12-31 | "it looks good on device" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
 | T65 | 2027-01-01 | "Yes ghost is gone now" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
 | T66 | 2027-01-01 | "I'm noticing faint ghosting as I navigate between pages" (poor; a miss — the judge had scored it 3) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |
+| T67 | 2027-01-01 | "language should be using the select input component like timezone not the segment that's for tabs only" (poor; a miss — the judge had scored it 3) | `consistency` | [.agents/evals/anchors/ui-designer/consistency.md](../evals/anchors/ui-designer/consistency.md) |
+| T68 | 2027-01-01 | "I think C looks the best and most legible" (good) | `medium` | [.agents/evals/anchors/ui-designer/medium.md](../evals/anchors/ui-designer/medium.md) |

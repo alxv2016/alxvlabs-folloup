@@ -7,6 +7,7 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "network_details.h"
 #include "news.h"
@@ -21,29 +22,6 @@ namespace dt = design_tokens;
 
 namespace {
 
-// The words only the Wi-Fi screen says: `wifi_strings1.md` with `wifi_strings2.md` over it (FOLLOUP_UI_PORT §5, §16). A curly apostrophe is \xE2\x80\x99 and the ellipsis \xE2\x80\xA6.
-constexpr const char *kTitle = "Wi-Fi";
-constexpr const char *kScan = "Scan";
-constexpr const char *kConnect = "Connect";
-constexpr const char *kDisconnect = "Disconnect";
-constexpr const char *kScanning = "Scanning for networks\xE2\x80\xA6";
-constexpr const char *kNoneFound = "No networks found";
-constexpr const char *kScanFailed = "Couldn\xE2\x80\x99t scan for networks. Try again.";
-constexpr const char *kWifiOff = "Wi-Fi is off. Turn it on in Settings.";
-constexpr const char *kPasswordTitle = "Wi-Fi password";  // the keyboard's title for a name too long for it
-constexpr const char *kTheNetwork = "the network";
-// A toast's sentence is its before and its after round the network's name; a name that would take the toast past its three lines is "the network".
-struct Sentence {
-    const char *before;
-    const char *after;
-};
-constexpr Sentence kJoining = {"Connecting to ", "\xE2\x80\xA6"};
-constexpr Sentence kJoined = {"Connected to ", ""};
-constexpr Sentence kRefused = {"Couldn\xE2\x80\x99t connect to ", ". Check the password."};
-constexpr Sentence kNotFound = {"Couldn\xE2\x80\x99t find ", ". Scan again."};
-constexpr Sentence kNotJoined = {"Couldn\xE2\x80\x99t connect to ", ". Try again."};
-constexpr Sentence kLeft = {"Disconnected from ", ""};
-constexpr Sentence kForgot = {"Forgot ", ""};  // the network details page's Forget, told here once the page has popped
 constexpr const char *kNetworkRoute = "settings.wifi.network";
 
 // The page is the earlier firmware's, in the draft's measures (wifi_mock3, wifi_mock4): the title `lg` under the status bar at the column's x; the list `lg` under it, the rows
@@ -72,15 +50,23 @@ struct State {
     uint32_t disconnect_generation = 0;
     bool built = false;            // the rows stand for `revision`
     uint32_t revision = 0;
-    char chosen[40] = {};          // the chosen network's name, kept across a list built again (the earlier firmware keeps the choice by name)
     lv_obj_t *parked = nullptr;    // Scan, where the ring waits while Connect is disabled; the SetButtonOff note
     widgets::TextInput input{};    // the password input in the keyboard's slot, while the keyboard is open
     bool input_open = false;
-    bool from_page = false;        // the network details page covers this screen: its pop back is no new opening, so no scan
     char count_words[32] = {};
     bool toast_up = false;         // this screen's toast box stands: the count under it hides, as the empty states hide it; the box's own deletion clears it
 };
 State s;
+
+// What a person's visit to the screen holds. Make begins it, and a build does not: a change of language builds the screen
+// again, on top or under the network's page (router::Rebuild).
+struct Visit {
+    char chosen[40] = {};    // the chosen network's name, kept across a list built again (the earlier firmware keeps the choice by name)
+    bool from_page = false;  // the network details page covers this screen: its pop back is no new opening, so no scan
+    bool opened = false;     // entered once
+    bool rebuilt = false;    // built again since: the entry after it is no new opening either
+};
+Visit s_visit;
 
 void ShowCount(const WifiData &data);
 
@@ -117,7 +103,7 @@ int IndexOfNetwork(const WifiData &data, const char *ssid)
 
 int ChosenIn(const WifiData &data)
 {
-    return IndexOfNetwork(data, s.chosen);
+    return IndexOfNetwork(data, s_visit.chosen);
 }
 
 // The chosen network, as the earlier firmware's coordinator picks it: the one kept, else the one in use, else the first. A screen built while a join is in flight or has just landed
@@ -130,31 +116,31 @@ void PickChosen(const WifiData &data)
     if (pick < 0 && join_news && data.connect.ssid != nullptr) {
         pick = IndexOfNetwork(data, data.connect.ssid);
         if (pick < 0) {
-            std::snprintf(s.chosen, sizeof s.chosen, "%s", data.connect.ssid);  // not listed yet: kept by name, so the scan that lists it finds it chosen
+            std::snprintf(s_visit.chosen, sizeof s_visit.chosen, "%s", data.connect.ssid);  // not listed yet: kept by name, so the scan that lists it finds it chosen
             return;
         }
     }
     if (pick < 0) {
         pick = data.in_use >= 0 ? data.in_use : data.count > 0 ? 0 : -1;
     }
-    std::snprintf(s.chosen, sizeof s.chosen, "%s", pick >= 0 ? data.networks[pick].ssid : "");
+    std::snprintf(s_visit.chosen, sizeof s_visit.chosen, "%s", pick >= 0 ? data.networks[pick].ssid : "");
 }
 
 widgets::NetworkLineSpec SpecOf(const WifiData &data, int i)
 {
     const WifiNetwork &n = data.networks[i];
-    return {n.ssid, n.secured, n.signal, i == data.in_use, std::strcmp(n.ssid, s.chosen) == 0};
+    return {n.ssid, n.secured, n.signal, i == data.in_use, std::strcmp(n.ssid, s_visit.chosen) == 0};
 }
 
 // --- The toasts -------------------------------------------------------------------------------------------------------------------------------
 
 // The sentence with the network's name, or with "the network" when the name takes the toast past three lines (the build measures it, as the string table asks).
-void Say(widgets::ToastKind kind, const Sentence &sentence, const char *ssid)
+void Say(widgets::ToastKind kind, const language::Text &sentence, const char *ssid)
 {
     char words[160];
-    std::snprintf(words, sizeof words, "%s%s%s", sentence.before, ssid, sentence.after);
+    language::Format(words, sizeof words, sentence, {{"name", ssid}});
     if (widgets::ToastLinesFor(words) > widgets::kToastMaxLines) {
-        std::snprintf(words, sizeof words, "%s%s%s", sentence.before, kTheNetwork, sentence.after);
+        language::Format(words, sizeof words, sentence, {{"name", tr::kWifiTheNetwork}});
     }
     ShowNews(s.p.root, kind, words, kFootButtonToastLowest);  // its foot on Scan and Connect's foot: the toast covers them whole
     // A three-line toast reaches into the count's band, so the count hides and no letter of it shows sliced, until the toast's box goes.
@@ -178,13 +164,17 @@ void TellConnect(const ConnectRequest &request)
     case ConnectPhase::kIdle:
         break;
     case ConnectPhase::kStarted:
-        Say(widgets::ToastKind::kWait, kJoining, request.ssid);
+        Say(widgets::ToastKind::kWait, tr::kWifiConnectingTo, request.ssid);
         break;
     case ConnectPhase::kSucceeded:
-        Say(widgets::ToastKind::kDone, kJoined, request.ssid);
+        Say(widgets::ToastKind::kDone, tr::kWifiConnectedTo, request.ssid);
         break;
     case ConnectPhase::kFailed:
-        Say(widgets::ToastKind::kError, request.failure == ConnectFailure::kPassword ? kRefused : request.failure == ConnectFailure::kNotFound ? kNotFound : kNotJoined, request.ssid);
+        Say(widgets::ToastKind::kError,
+            request.failure == ConnectFailure::kPassword   ? tr::kWifiRefused
+            : request.failure == ConnectFailure::kNotFound ? tr::kWifiNotFound
+                                                           : tr::kWifiNotJoined,
+            request.ssid);
         break;
     }
     if (outcome) {
@@ -197,7 +187,9 @@ void TellDisconnect(const DisconnectNews &news)
     if (news.generation == 0 || news.told) {
         return;
     }
-    Say(widgets::ToastKind::kInfo, news.forgot ? kForgot : kLeft, news.ssid);  // info, not success: the person left or forgot a network
+    // kWifiForgot is the network details page's Forget, told here once the page has popped. Info, not success: the person
+    // left or forgot a network.
+    Say(widgets::ToastKind::kInfo, news.forgot ? tr::kWifiForgot : tr::kWifiLeft, news.ssid);
     MarkDisconnectTold();
 }
 
@@ -232,7 +224,7 @@ void OnPasswordDone(bool accepted, void *)
     char password[kPasswordBytes];
     std::snprintf(password, sizeof password, "%s", s.input_open ? widgets::InputText(s.input) : "");
     s.input_open = false;
-    if (accepted && s.p.root != nullptr && StartConnect(s.chosen, password)) {
+    if (accepted && s.p.root != nullptr && StartConnect(s_visit.chosen, password)) {
         const WifiData &data = Wifi();
         Apply(data, Status());
     }
@@ -243,10 +235,11 @@ void OnPasswordDone(bool accepted, void *)
 void OpenPasswordKeyboard()
 {
     widgets::KeyboardConfig config{};
-    config.title = ui::TextWidth(ui::Type::kLabel, s.chosen) > dt::kSpacingContent ? kPasswordTitle : s.chosen;
+    // The network's name, or "Wi-Fi password" for a name too long for the title.
+    config.title = ui::TextWidth(ui::Type::kLabel, s_visit.chosen) > dt::kSpacingContent ? tr::kWifiPasswordTitle : static_cast<const char *>(s_visit.chosen);
     config.min_length = 0;
     config.max_length = 63;
-    config.action = kConnect;
+    config.action = tr::kWifiConnect;
     config.done = OnPasswordDone;
     const widgets::Keyboard keyboard = widgets::OpenKeyboard(config);
     if (keyboard.screen == nullptr) {
@@ -271,7 +264,7 @@ void ShowConnect(const WifiData &data)
     const int chosen = ChosenIn(data);
     const bool leave = chosen >= 0 && chosen == data.in_use;
     const bool none = data.count == 0;
-    lv_label_set_text(lv_obj_get_child(s.p.connect, 0), leave ? kDisconnect : kConnect);
+    lv_label_set_text(lv_obj_get_child(s.p.connect, 0), leave ? tr::kWifiDisconnect : tr::kWifiConnect);
     SetButtonOff(s.p.connect, none, false, s.p.scan, s.parked, false);
     widgets::LinkDisabledReason(s.p.connect, none ? widgets::EmptyBlockWords(s.p.empty) : nullptr);
 }
@@ -285,12 +278,12 @@ void OnRow(lv_event_t *e)
     if (s.p.root == nullptr || index >= data.count) {
         return;
     }
-    std::snprintf(s.chosen, sizeof s.chosen, "%s", data.networks[index].ssid);
+    std::snprintf(s_visit.chosen, sizeof s_visit.chosen, "%s", data.networks[index].ssid);
     ShowRows(data);
     ShowConnect(data);
     widgets::RestartNetworkLineName(s.p.rows[index]);
     if (index == data.in_use) {
-        s.from_page = router::PushRoute(kNetworkRoute) == ESP_OK;
+        s_visit.from_page = router::PushRoute(kNetworkRoute) == ESP_OK;
         return;
     }
     if (data.networks[index].secured) {
@@ -319,11 +312,11 @@ void OnConnect(lv_event_t *)
     if (chosen >= 0 && chosen == data.in_use) {
         Disconnect();
     } else if (chosen >= 0 && data.networks[chosen].secured && data.connect.phase != ConnectPhase::kStarted &&
-               !WifiSaved(s.chosen)) {
+               !WifiSaved(s_visit.chosen)) {
         OpenPasswordKeyboard();
         return;
     } else if (chosen >= 0) {
-        StartConnect(s.chosen, "");
+        StartConnect(s_visit.chosen, "");
     }
     const WifiData &after = Wifi();
     Apply(after, Status());
@@ -405,17 +398,16 @@ void RebuildRows(const WifiData &data)
 
 const char *ReasonOf(const WifiData &data)
 {
-    return !data.wifi ? kWifiOff : data.scan == ScanPhase::kRunning ? kScanning : data.scan == ScanPhase::kFailed ? kScanFailed : kNoneFound;
+    return !data.wifi                         ? tr::kWifiIsOff
+           : data.scan == ScanPhase::kRunning ? tr::kWifiScanning
+           : data.scan == ScanPhase::kFailed  ? tr::kWifiScanFailed
+                                              : tr::kWifiNoneFound;
 }
 
 // The count shows with rows listed, no scan running (the earlier page's status line is blank while one does) and no toast up.
 void ShowCount(const WifiData &data)
 {
-    if (data.count == 1) {
-        std::snprintf(s.count_words, sizeof s.count_words, "1 network found");
-    } else {
-        std::snprintf(s.count_words, sizeof s.count_words, "%d networks found", data.count);
-    }
+    language::Format(s.count_words, sizeof s.count_words, data.count == 1 ? tr::kWifiCountOne : tr::kWifiCountMany, {{"count", data.count}});
     lv_label_set_text(s.p.count, s.count_words);
     const bool show = data.count > 0 && data.scan != ScanPhase::kRunning && !s.toast_up;
     if (show) {
@@ -455,13 +447,14 @@ lv_obj_t *Button(lv_obj_t *page, const char *words, widgets::ButtonVariant varia
 void Create(lv_obj_t *root, lv_group_t *, void *)
 {
     s = State{};
+    s_visit.rebuilt = s_visit.opened;
     s.p.root = root;
     widgets::SetToastGone(OnToastGone);
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kColumn);
+    s.p.title = widgets::MakePageTitle(root, tr::kCommonWifi, widgets::TitleSpot::kColumn);
 
     // The list, five a page, and in its place the empty block; the count under it. The rows are made first so they stand first in the walk.
     s.p.host = widgets::MakePlaced(root, 0, kListY, kColumnW + 2 * kColumnX, kListH);
@@ -474,8 +467,8 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_set_pos(s.p.count, kColumnX, kCountY);
     RebuildRows(Wifi());
 
-    s.p.scan = Button(root, kScan, widgets::ButtonVariant::kOutline, kColumnX, OnScan);
-    s.p.connect = Button(root, kConnect, widgets::ButtonVariant::kAction, kColumnX + kButtonW + dt::kSpacingStepGap, OnConnect);
+    s.p.scan = Button(root, tr::kWifiScan, widgets::ButtonVariant::kOutline, kColumnX, OnScan);
+    s.p.connect = Button(root, tr::kWifiConnect, widgets::ButtonVariant::kAction, kColumnX + kButtonW + dt::kSpacingStepGap, OnConnect);
     s.p.footer = MakeFooterAtFoot(root, Here::kWifi);
 
     const WifiData &data = Wifi();
@@ -494,10 +487,12 @@ void Enter(void *)
     widgets::SetToastGone(OnToastGone);
     s.connect_seen = false;
     s.disconnect_seen = false;
-    if (!s.from_page) {
+    if (!s_visit.from_page && !s_visit.rebuilt) {
         WifiOpened();  // live, a scan starts, as the earlier firmware's page did on each opening; not when the network's page pops back, which opens nothing
     }
-    s.from_page = false;
+    s_visit.opened = true;
+    s_visit.from_page = false;
+    s_visit.rebuilt = false;
     const WifiData &data = Wifi();
     Apply(data, Status());
 }
@@ -511,6 +506,7 @@ void Exit(void *)
 
 std::unique_ptr<router::Screen> Make()
 {
+    s_visit = Visit{};
     return router::MakeScreen(Create, Enter, Exit);
 }
 

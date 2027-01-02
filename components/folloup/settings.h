@@ -1,5 +1,5 @@
 // Settings: the earlier firmware's page on the kit, over the model (FOLLOUP_UI_PORT §3, §15, §20). The title, then a
-// section view of three sections: Network (the Wi-Fi and Access point toggles, and under the access point's row the
+// section view of four sections: Language (its field alone, the walk's first stop; APP_ARCHITECTURE §13), Network (the Wi-Fi and Access point toggles, and under the access point's row the
 // network to join and the setup page's address while it is on), Voice (the Mic and Wake word toggles) and Storage (the
 // SD card's status, Scan files, Archive recordings, Format SD and Setup guide); the page is taller than its view and
 // moves by rows. Under it the global footer, whose Settings tile is its own. Archive recordings (APP_ARCHITECTURE §12)
@@ -13,6 +13,7 @@
 #include "lvgl.h"
 #include "model.h"
 #include "router/screen.h"
+#include "widgets/dropdown.h"
 #include "widgets/progress_bar.h"
 #include "widgets/section_view.h"
 #include "widgets/toggle_row.h"
@@ -54,7 +55,8 @@ struct Parts {
     lv_obj_t *bar = nullptr;
     lv_obj_t *title = nullptr;
     widgets::SectionView view{};  // its frame is the page, the column wide from the title's foot to the footer's top
-    lv_obj_t *h_network = nullptr, *h_voice = nullptr, *h_storage = nullptr;
+    lv_obj_t *h_language = nullptr, *h_network = nullptr, *h_voice = nullptr, *h_storage = nullptr;
+    widgets::Dropdown *language = nullptr;  // the field alone under its heading (language_change.h)
     widgets::ToggleRow wifi{}, access_point{}, mic{}, wake_word{};
     lv_obj_t *rule = nullptr, *voice_rule = nullptr;  // the hairline between each section's two toggle rows
     lv_obj_t *description = nullptr;    // the access point's network and address, its own block under the row; hidden while the access point is off

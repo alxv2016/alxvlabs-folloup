@@ -7,10 +7,11 @@
 #include "esp_random.h"
 #include "footer.h"
 #include "greeting_rules.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "router/router.h"
 #include "ui.h"
 #include "widgets/widgets.h"
-#include "words.h"
 
 namespace folloup::home {
 namespace dt = design_tokens;
@@ -19,11 +20,11 @@ namespace {
 
 // The rows, in the old firmware's order, each the route it opens once that screen is built (FOLLOUP_UI_PORT §2).
 struct RowDef {
-    const char *title;
+    const language::Text *title;
     const char *route;
 };
-constexpr RowDef kRows[] = {{"Follow-ups", "followups"}, {"Summaries", "summary"}, {"Vibe check", "vibe-check"},
-                            {"Notes", "notes"},          {"To-dos", "todos"}};
+constexpr RowDef kRows[] = {{&tr::kHomeFollowups, "followups"}, {&tr::kHomeSummaries, "summary"},
+                            {&tr::kHomeVibeCheck, "vibe-check"}, {&tr::kKindNotes, "notes"}, {&tr::kKindTodos, "todos"}};
 constexpr size_t kRowCount = sizeof(kRows) / sizeof(kRows[0]);
 
 struct Parts {
@@ -88,22 +89,25 @@ void SetDate(const HomeData &data)
     for (lv_obj_t *part : {s.weekday, s.rule, s.date}) {
         lv_obj_set_hidden(part, false);
     }
-    // "Sunday — Nov 29, 2026", the old form: the weekday, a 24 px rule for the dash, the date, `sm` between them.
+    // "Sunday — Nov 29, 2026", the old form: the weekday, a 24 px rule for the dash, the date, `sm` between them. Chinese
+    // writes the date first, "2026年11月29日 — 星期日" (APP_ARCHITECTURE §13).
     lv_label_set_text(s.weekday, data.weekday);
     lv_label_set_text(s.date, data.date);
+    const bool date_first = language::Shown() == language::Language::kChinese;
     const int32_t line = ui::LineBox(ui::Type::kCaption);
-    const int32_t rule_x = ui::TextWidth(ui::Type::kCaption, data.weekday) + dt::kSpacingSm;
+    const int32_t rule_x = ui::TextWidth(ui::Type::kCaption, date_first ? data.date : data.weekday) + dt::kSpacingSm;
+    lv_obj_set_pos(date_first ? s.date : s.weekday, 0, 0);
     lv_obj_set_pos(s.rule, rule_x, (line - dt::kSpacingStrokeHairline) / 2);
-    lv_obj_set_pos(s.date, rule_x + dt::kSpacingLg + dt::kSpacingSm, 0);
+    lv_obj_set_pos(date_first ? s.weekday : s.date, rule_x + dt::kSpacingLg + dt::kSpacingSm, 0);
 }
 
 void SetTracker(const HomeData &data)
 {
-    char count[32];
+    char count[48];
     if (data.todos_total > 0) {
-        std::snprintf(count, sizeof count, "%d of %d done", data.todos_done, data.todos_total);
+        language::Format(count, sizeof count, tr::kHomeDoneCount, {{"done", data.todos_done}, {"all", data.todos_total}});
     } else {
-        std::snprintf(count, sizeof count, "No to-dos yet");
+        language::Format(count, sizeof count, tr::kHomeNoTodos, {});
     }
     lv_label_set_text(s.tracker_count, count);
     lv_obj_align(s.tracker_count, LV_ALIGN_TOP_RIGHT, 0, dt::kSpacingProgress + dt::kSpacingXs);
@@ -114,7 +118,7 @@ void SetTracker(const HomeData &data)
 
 void SetGreeting(size_t index)
 {
-    const char *text = kGreetings[index < kGreetingCount ? index : 0];
+    const char *text = *kGreetings[index < kGreetingCount ? index : 0];
     const ui::Type role = ui::Type::kHeadline;
     lv_label_set_text(s.greeting, text);
     lv_obj_set_width(s.greeting, GreetingWidth());
@@ -156,8 +160,7 @@ void Apply(const HomeData &data, const widgets::DeviceStatus &status)
     SetTracker(data);
     const bool banner = data.banner != Banner::kNone;
     if (banner) {
-        widgets::SetBannerWords(s.banner, data.banner == Banner::kNoCard ? "No SD card"
-                                                                         : "A fresh page, waiting for your ideas");
+        widgets::SetBannerWords(s.banner, data.banner == Banner::kNoCard ? tr::kCommonNoSdCard : tr::kHomeFreshPage);
         lv_obj_set_hidden(s.banner, false);
         lv_obj_set_hidden(s.tracker, true);
     } else {
@@ -186,7 +189,7 @@ void MakeDateRow(lv_obj_t *content)
     s.rule = ui::NewRule(date_row, ui::RuleLook::kInk);
     lv_obj_set_width(s.rule, dt::kSpacingLg);
     s.date = ui::NewLine(date_row, ui::Type::kCaption, "");
-    s.date_unset = ui::NewLine(date_row, ui::Type::kCaption, words::kDateNotSet);
+    s.date_unset = ui::NewLine(date_row, ui::Type::kCaption, tr::kCommonDateNotSet);
 }
 
 // The tracker, or the banner in its place.
@@ -198,7 +201,7 @@ void MakeMiddle(lv_obj_t *content, int32_t w)
     s.tracker = widgets::MakePlain(s.middle);
     lv_obj_set_size(s.tracker, lv_pct(100), dt::kSpacingProgress + dt::kSpacingXs + ui::LineBox(ui::Type::kCaption));
     s.progress = widgets::MakeProgressBar(s.tracker, w);
-    s.tracker_label = ui::NewLine(s.tracker, ui::Type::kCaption, "To-dos");
+    s.tracker_label = ui::NewLine(s.tracker, ui::Type::kCaption, tr::kKindTodos);
     lv_obj_set_pos(s.tracker_label, 0, dt::kSpacingProgress + dt::kSpacingXs);
     s.tracker_count = ui::NewLine(s.tracker, ui::Type::kCaption, "");
     s.banner = widgets::MakeBanner(s.middle, w, "");
@@ -233,7 +236,7 @@ void Build(lv_obj_t *root)
     lv_obj_t *list = widgets::MakeMenuList(content);
     widgets::SpaceAbove(list, dt::kSpacingMd);  // Home's own block distance, `md` under the tracker or banner (DESIGN → Components)
     for (size_t i = 0; i < kRowCount; ++i) {
-        s.rows[i] = widgets::AddMenuRow(list, kRows[i].title, OpenRow, const_cast<char *>(kRows[i].route));
+        s.rows[i] = widgets::AddMenuRow(list, *kRows[i].title, OpenRow, const_cast<char *>(kRows[i].route));
     }
 
     // Home's own Home tile is not a tick: pressed on Home it clears the glass with a full refresh (the footer's OnHome). That frame is the

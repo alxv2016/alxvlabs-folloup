@@ -33,9 +33,11 @@
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/vibe.h"
 #include "../../components/widgets/include/widgets/toast.h"
+#include "language/language.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
@@ -1638,6 +1640,58 @@ void SaveRest()
     SaveFrame("v4_rest");
 }
 
+// Vibe check in Chinese (APP_ARCHITECTURE §13): every state's words whole and no line starting with punctuation, and a
+// long idea whose words hold an added line break left on the page being read when the screen is drawn again.
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    const auto whole = [](const char *what, const char *frame) {
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(what) + " is whole in Chinese" + faults);
+        SaveFrame(frame);
+    };
+    Open({.bar = Bar::kB6, .shown = 2, .audio_only = true});
+    whole("an idea with no words and no Gemini key", "zh_needs_key");
+    Open({.bar = Bar::kB2, .shown = 2, .audio_only = true});
+    whole("an idea with no words and no Wi-Fi", "zh_needs_wifi");
+    Open(kV6);
+    whole("Vibe check with no ideas", "zh_empty");
+    Open(kV7);
+    whole("Vibe check with no card", "zh_nocard");
+    Open(kV1);
+    whole("an idea", "zh_rest");
+    Click(P().delete_button);
+    whole("the Delete dialog", "zh_dialog");
+    widgets::CloseDialog();
+    Settle();
+
+    // Twelve characters a line in `title`, so the first "。" would start a line: a break is added before it.
+    Open(kV2);
+    std::string long_idea;
+    for (int i = 0; i < 20; ++i) {
+        long_idea += "大家把想带的东西写进清单。";
+    }
+    router::PopToRoot();
+    Settle();
+    world::listing = {world::Recording(kSix[0].id, RecordingTag::kIdea, world::At(2026, kSix[0].month, kSix[0].day, kSix[0].hour, kSix[0].minute), kSix[0].ms, long_idea.c_str())};
+    Relist();
+    router::PushRoute("vibe-check");
+    Settle();
+    Check(widgets::TextViewPages(P().words) >= 2 && Words() != long_idea && std::string(widgets::TextViewWords(P().words)) == long_idea,
+          "a long Chinese idea pages, and its label holds an added break (" + Words() + ")");
+    whole("a long idea", "zh_long");
+    Read(1);
+    const int page = widgets::TextViewPage(P().words);
+    folloup::vibe::Apply(folloup::Ideas(), folloup::Status());
+    Settle();
+    Check(page == 1 && widgets::TextViewPage(P().words) == page,
+          "a redraw leaves a Chinese idea on the page being read (" + N(page) + ", " + N(widgets::TextViewPage(P().words)) + " of " + N(widgets::TextViewPages(P().words)) + ")");
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 void RunChecks()
 {
     TestCard();
@@ -1670,6 +1724,7 @@ void RunChecks()
     TestWordsFit();
     TestLiveDeck();
     SaveRest();
+    TestChinese();
 }
 
 }  // namespace

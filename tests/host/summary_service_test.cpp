@@ -7,7 +7,7 @@
 // transcribed sources oldest first and the audio-only counted; the old's prompts word for word; the outcome with its
 // metadata, saved to the card as the old's files; each failure with its code, the summary before it kept; the oldest
 // entries dropped to fit, the chunked path's parts, chunks and rollup, and a rollup that never fits; CountSources; the
-// handler told with no lock held; and that no line logged holds a transcript's or a summary's words
+// chosen language asked for, and a Chinese transcript cut between characters; the handler told with no lock held; and that no line logged holds a transcript's or a summary's words
 // (FOLLOUP_UI_PORT §19).
 // host-sources: components/summary_service/summary_service.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh summary_service
@@ -28,6 +28,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
+#include "language/language.h"
 #include "recording_archive_service.h"
 #include "storage_service.h"
 #include "summary_service.h"
@@ -588,6 +589,55 @@ void TestWholeWords()
     s_words_reads.clear();
 }
 
+// The chosen language is asked for in every prompt, whatever the transcripts are spoken in (APP_ARCHITECTURE §13), and a
+// Chinese transcript too long for one request is cut at its own full stop, or between two characters when it has none.
+void TestLanguage()
+{
+    const auto asks = [](const char *sentence) {
+        return !s_generated.empty() && std::all_of(s_generated.begin(), s_generated.end(), [&](const std::string &prompt) {
+            return prompt.find(sentence) != std::string::npos;
+        });
+    };
+    Reset();
+    Summarize(ss::SummaryKind::kNotes);
+    Check(asks("Write it in English."), "in English when English is chosen");
+    language::Choose(language::Language::kChinese);
+    Reset();
+    Summarize(ss::SummaryKind::kTodos);
+    Check(asks("Write it in Simplified Chinese.") && !asks("Write it in English."), "in Chinese when Chinese is");
+
+    Reset();
+    std::string sentences;
+    for (int i = 0; i < 30; ++i) {
+        sentences += "你" + std::string(100, 'j') + "。";
+    }
+    s_listing = {Entry("rec_long", archive::RecordingTag::kNote, Now() - 100, sentences.c_str())};
+    Summarize(ss::SummaryKind::kNotes);
+    Check(s_generated.size() == 5 && asks("Write it in Simplified Chinese."), "each chunk and the rollup ask it too");
+    Check(s_generated[0].find("j。\n\n") != std::string::npos, "the first part ends at a full stop");
+
+    for (int lead = 0; lead < 5; ++lead) {
+        Reset();
+        std::string solid(static_cast<size_t>(lead), 'a');
+        for (int i = 0; i < 3000; ++i) {
+            solid += "你j";
+        }
+        s_listing = {Entry("rec_solid", archive::RecordingTag::kNote, Now() - 100, solid.c_str())};
+        Summarize(ss::SummaryKind::kNotes);
+        std::string joined;
+        for (const std::string &prompt : s_generated) {
+            const size_t from = prompt.find("Transcript:\n");
+            if (from != std::string::npos) {
+                joined += prompt.substr(from + 12, prompt.find("\n\n", from) - from - 12);
+                const unsigned char first = static_cast<unsigned char>(prompt[from + 12]);
+                Check((first & 0xC0) != 0x80, "a part begins with a whole character, " + std::to_string(lead));
+            }
+        }
+        Check(s_generated.size() == 5 && joined == solid, "and the parts hold every character, " + std::to_string(lead));
+    }
+    language::Choose(language::Language::kEnglish);
+}
+
 void TestLogHoldsNoWords()
 {
     bool clean = true;
@@ -624,6 +674,7 @@ int main()
     TestRefreshAndReset();
     TestCountSources();
     TestWholeWords();
+    TestLanguage();
     TestLogHoldsNoWords();
     fs::remove_all(folder, ec);
     std::printf("summary service: %d checks, %d failed\n", s_checks, s_failures);

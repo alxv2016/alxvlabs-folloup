@@ -8,8 +8,8 @@
 
 namespace folloup::home {
 
-// Builds Home into the root the router made (app_hooks::OnHomeBuilt): under the LVGL lock, once. Its controls join the root's
-// focus group in order, the five rows and then the five tiles.
+// Builds Home into the root the router made (app_hooks::OnHomeBuilt): under the LVGL lock, at boot and again at each
+// change of language. Its controls join the root's focus group in order, the five rows and then the five tiles.
 void Build(lv_obj_t *root);
 // Home was entered, at boot and on every return: a new greeting, laid out again (app_hooks::OnHomeEntered).
 void Enter();

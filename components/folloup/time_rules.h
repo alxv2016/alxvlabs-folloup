@@ -4,7 +4,8 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdio>
+
+#include "language/strings.h"
 
 namespace folloup::time_rules {
 
@@ -34,13 +35,16 @@ constexpr int DaysInMonth(int year, int month)
     }
 }
 
-// The clock as the status bar says it in the 12-hour setting, "10:42 AM": the hour with no leading zero.
+// The bytes the clock's words take at their longest, "下午12:59", with room to spare.
+inline constexpr size_t kClockWordsSize = 16;
+
+// The clock as the status bar says it in the 12-hour setting, "10:42 AM" or "上午10:42": the hour with no leading zero,
+// in the language shown, under LVGL's lock (APP_ARCHITECTURE §13).
 inline void ClockWords(char *out, size_t size, int hour12, int minute, bool pm)
 {
-    // The two numbers are held to their ranges so the words always fit "12:59 PM" and the compiler can see it.
     const int h = hour12 < 1 ? 1 : hour12 > 12 ? 12 : hour12;
     const int m = minute < 0 ? 0 : minute > 59 ? 59 : minute;
-    std::snprintf(out, size, "%d:%02d %s", h, m, pm ? "PM" : "AM");
+    language::Format(out, size, tr::kTimeClock, {{"hour", h}, {"minute", m, 2}, {"ampm", pm ? tr::kTimePm : tr::kTimeAm}});
 }
 
 }  // namespace folloup::time_rules

@@ -109,7 +109,7 @@ Find the row, read that one section; never the whole spec to wire one driver.
    and GPIO46 are strapping pins (STICKY_HARDWARE_SPECS §5.2, §7).
 8. **Clear and disable the PCF8563's alarm and timer interrupts before releasing the latch** — `RTC_INTn` is
    `VDD_3V3_ENn`, and an asserted interrupt powers the board on, as the RTC wake shows (STICKY_HARDWARE_SPECS §5.2,
-   §5.3).
+   §5.3). One release leaves them: a failed PSRAM test's, before the sensor bus is up (STICKY_HARDWARE_SPECS §7.1).
 9. **Drive `PWR_HOLD` and `PWR_LOCK` high through light sleep** — the board loses power on battery otherwise
    (STICKY_HARDWARE_SPECS §6).
 10. **Hold every output through deep sleep and release the holds on wake** — Seeed's practice; ours holds `EP_PWR_EN`

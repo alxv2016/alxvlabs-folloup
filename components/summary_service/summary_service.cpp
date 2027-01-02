@@ -24,6 +24,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
+#include "language/language.h"
 #include "storage_service.h"
 
 namespace summary_service {
@@ -125,7 +126,7 @@ bool GeneratePromptText(const std::string &prompt, std::string *text, Failure *f
 
 // --- The prompts, the old's words ----------------------------------------------------------------------------------
 
-std::string BuildSummaryInstructionText(SummaryKind kind, bool intermediate)
+const char *SummaryInstruction(SummaryKind kind, bool intermediate)
 {
     if (kind == SummaryKind::kNotes) {
         return intermediate
@@ -146,6 +147,14 @@ std::string BuildSummaryInstructionText(SummaryKind kind, bool intermediate)
                  "completed work, remaining tasks, and any blockers, noting completion state when it is clear from the "
                  "source. Keep it concise and easy to skim, and write it in an encouraging and optimistic tone that "
                  "celebrates progress and motivates the next steps. Avoid markdown tables.\n\n";
+}
+
+// The instruction, then the chosen language, whatever the transcripts are spoken in (APP_ARCHITECTURE §13).
+std::string BuildSummaryInstructionText(SummaryKind kind, bool intermediate)
+{
+    return std::string(SummaryInstruction(kind, intermediate)) +
+           (language::Chosen() == language::Language::kChinese ? "Write it in Simplified Chinese.\n\n"
+                                                               : "Write it in English.\n\n");
 }
 
 void AppendSourceEntriesToPrompt(std::string *prompt, const std::vector<SourceEntry> &entries)
@@ -214,8 +223,11 @@ size_t FindSplitOffset(const std::string &text)
     if (text.size() <= 1) {
         return 0;
     }
-    const size_t midpoint = text.size() / 2;
-    for (const char *needle : {"\n\n", "\n", ". ", "; ", ", "}) {
+    size_t midpoint = text.size() / 2;
+    while (midpoint > 0 && (static_cast<unsigned char>(text[midpoint]) & 0xC0) == 0x80) {
+        --midpoint;  // inside a character of more than one byte: back to its first
+    }
+    for (const char *needle : {"\n\n", "\n", ". ", "。", "; ", "；", ", ", "，"}) {
         const std::string n(needle);
         const size_t forward = text.find(n, midpoint);
         if (forward != std::string::npos && forward > 0 && forward + n.size() < text.size()) {

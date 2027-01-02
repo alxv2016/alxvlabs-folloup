@@ -1,20 +1,21 @@
 // The API's routes (web/portal/contract.json, endpoint by endpoint; APP_ARCHITECTURE §10): the read, GET
-// /api/state, Wi-Fi's four writes — scan, join, disconnect and forget — the Gemini key's two, save and delete, and
-// the time's one. Each write checks the Host, the body's size and type (portal_logic.h's WriteRefusal), reads its
-// bounded body, checks its nesting, parses it, wipes the text (portal_wipe.h), calls the service's own function, and
-// answers the whole new state, or {"error": code} at the contract's status.
+// /api/state, Wi-Fi's four writes — scan, join, disconnect and forget — the Gemini key's two, save and delete, the
+// time's one and the language's one. Each write checks the Host, the body's size and type (portal_logic.h's
+// WriteRefusal), reads its bounded body, checks its nesting, parses it, wipes the text (portal_wipe.h), calls the
+// service's own function, and answers the whole new state, or {"error": code} at the contract's status.
 //
 // They run on the server's one task, whose stack is in PSRAM (portal_server.cpp), which must not write flash. A scan
 // and a join answer 202 at once and the page polls the state, the join's radio work starting after the answer; a
 // disconnect and a forget are queued to the service's worker, whose stack is internal (SECRETS §6), and waited for at
-// most kSettleMs so the answer shows them done. The key's save and delete, and the time's zone and clock, run on a task
-// of their own with an internal stack (portal_flash.cpp), waited for, so the answer says whether NVS and the RTC took
-// them. Every write but a scan tells its outcome through SetWriteHandler once the route has decided it, before its
-// answer, or a join started after its 202: the Sticky sounds it (FOLLOUP_UI_PORT §19, The setup page's cue), and
-// hears of the time's zone and clock through it. The glass follows the services' events, and tells the key's save,
-// delete and refusal from gemini_service's. A password or a key is read from the body, handed to its service and
-// wiped; it is never logged, never part of an answer, and never in a query. The log lines here name a code only. A
-// bench build adds BenchTimeWrite, the time's work with the HTTP hop skipped (CONFIG_WEB_PORTAL_BENCH_WRITE).
+// most kSettleMs so the answer shows them done. The key's save and delete, the time's zone and clock, and the
+// language run on a task of their own with an internal stack (portal_flash.cpp), waited for, so the answer says
+// whether NVS and the RTC took them. Every write but a scan tells its outcome through SetWriteHandler once the route
+// has decided it, before its answer, or a join started after its 202: the Sticky sounds it (FOLLOUP_UI_PORT §19, The
+// setup page's cue), and hears of the time's zone and clock, and of the language (APP_ARCHITECTURE §13), through it.
+// The glass follows the services' events, and tells the key's save, delete and refusal from gemini_service's. A
+// password or a key is read from the body, handed to its service and wiped; it is never logged, never part of an
+// answer, and never in a query. The log lines here name a code only. A bench build adds BenchTimeWrite, the time's work
+// with the HTTP hop skipped (CONFIG_WEB_PORTAL_BENCH_WRITE).
 
 #include <atomic>
 #include <cstring>
@@ -26,6 +27,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gemini_service.h"
+#include "language/language.h"
 #include "portal_internal.h"
 #include "portal_logic.h"
 #include "portal_state.h"
@@ -44,6 +46,7 @@ constexpr const char *kTag = "web_portal";
 constexpr size_t kMaxJoin = 1024;
 constexpr size_t kMaxKey = 1024;
 constexpr size_t kMaxTime = 256;
+constexpr size_t kMaxLanguage = 64;
 constexpr size_t kMaxEmpty = 16;
 constexpr size_t kLargestBody = 1024;
 
@@ -428,6 +431,31 @@ const char *ApplyTime(cJSON *body, httpd_req_t *, uint16_t *, WriteOutcome *outc
     return ran && save.kept ? nullptr : "save_failed";  // NVS or the RTC refused, or no task for the save
 }
 
+// ---- The language ---------------------------------------------------------------------------------------------------
+
+struct LanguageSave {
+    language::Language language;
+    bool kept;
+};
+
+// On the save's own task (RunOnInternalStack): Choose writes NVS.
+void SaveLanguage(void *arg)
+{
+    LanguageSave *save = static_cast<LanguageSave *>(arg);
+    save->kept = language::Choose(save->language);
+}
+
+// Keeps the language the page chose, "en" or "zh_CN" (APP_ARCHITECTURE §13). The feature hears of it as
+// PageWrite::kLanguage and draws the glass in it when no recording, sheet, dialog or wait is up.
+const char *ApplyLanguage(cJSON *body, httpd_req_t *, uint16_t *, WriteOutcome *)
+{
+    LanguageSave save = {.language = language::Language::kEnglish, .kept = false};
+    if (!language::FromCode(StringOf(body, "language"), &save.language)) {
+        return "bad_value";
+    }
+    return RunOnInternalStack(SaveLanguage, &save) && save.kept ? nullptr : "save_failed";
+}
+
 // ---- the routes -----------------------------------------------------------------------------------------------------
 
 esp_err_t GetState(httpd_req_t *req)
@@ -450,6 +478,10 @@ esp_err_t DeleteSaved(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyForg
 esp_err_t PutKey(httpd_req_t *req) { return Write(req, kMaxKey, ApplyKey, Tells(PageWrite::kKeySave)); }
 esp_err_t DeleteKey(httpd_req_t *req) { return Write(req, kMaxEmpty, ApplyKeyDelete, Tells(PageWrite::kKeyDelete)); }
 esp_err_t PutTime(httpd_req_t *req) { return Write(req, kMaxTime, ApplyTime, Tells(PageWrite::kTime)); }
+esp_err_t PutLanguage(httpd_req_t *req)
+{
+    return Write(req, kMaxLanguage, ApplyLanguage, Tells(PageWrite::kLanguage));
+}
 
 }  // namespace
 
@@ -505,6 +537,7 @@ esp_err_t RegisterApi(httpd_handle_t server)
         {.uri = "/api/key", .method = HTTP_PUT, .handler = PutKey, .user_ctx = nullptr},
         {.uri = "/api/key", .method = HTTP_DELETE, .handler = DeleteKey, .user_ctx = nullptr},
         {.uri = "/api/time", .method = HTTP_PUT, .handler = PutTime, .user_ctx = nullptr},
+        {.uri = "/api/language", .method = HTTP_PUT, .handler = PutLanguage, .user_ctx = nullptr},
     };
     static_assert(sizeof(kRoutes) / sizeof(kRoutes[0]) == kApiRoutes, "kApiRoutes counts the routes");
     for (size_t i = 0; i < sizeof(kRoutes) / sizeof(kRoutes[0]); ++i) {

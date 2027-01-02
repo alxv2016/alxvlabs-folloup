@@ -46,6 +46,8 @@ TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text);
 // The same view as `spec` says: its role, width and lane. The Sticky's words are `title` 408 wide, 13 lines, the lane 4 px inside its edge.
 TextView MakeTextView(lv_obj_t *parent, int32_t lines, const char *text, const TextViewSpec &spec);
 void SetTextView(const TextView &view, const char *text);  // back to the first page
+// The words as they were given: compare these, never the label's text, which holds where its lines end too (wrap.h).
+const char *TextViewWords(const TextView &view);
 // Puts the words in another role, for words whose weight changes with what they say (Vibe check's "No transcript" in `body`, a weight under the transcript's
 // `title`). The pages stay the view's own, counted on the line it was made with, so a role of another line box is for a few lines that fit the one page.
 void SetTextViewRole(const TextView &view, TextRole role);

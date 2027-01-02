@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "about": "FolloUp's setup page API: every path, shape and error code the page and the firmware's handlers share. Change it first; then the fixtures, the page and the handlers. Every write answers with the whole new state. Secrets are write-only: the state says whether the Gemini key is saved and Google's answer to it, never any of it. The Sticky sounds each page write's outcome: sound.success as it lands, sound.error when it fails or the Sticky refuses what it read. A write refused before its body is read (another host, too_large, not_json, timeout) sounds nothing, and so does a body read that does not parse or is not a JSON object (bad_value). A write answered 202 sounds nothing until its outcome, a scan is always silent, refusals included, and nothing sounds while a recording is open: no cue, and no Gemini key toast on the Sticky. \"errors\" gives each code its HTTP status, for the handlers and the mock alike; not_json (a write that is not JSON) and timeout (a body that stopped coming) may answer any write, so no endpoint lists them; a write past its endpoint's max_body is refused too_large before it is read, so no endpoint lists that either; a value the page branches on is listed with $enum.",
   "errors": {
     "bad_value": 400,
@@ -15,7 +15,13 @@
   },
   "shapes": {
     "state": {
-      "api": 1,
+      "api": 2,
+      "language": {
+        "$enum": [
+          "en",
+          "zh_CN"
+        ]
+      },
       "time": {
         "known": true,
         "local": "2026-12-20T14:32:00",
@@ -23,8 +29,7 @@
         "zone": "North_America_Pacific",
         "zones": [
           {
-            "name": "North_America_Pacific",
-            "label": "Pacific"
+            "name": "North_America_Pacific"
           }
         ],
         "earliest_year": 2024,
@@ -168,6 +173,22 @@
         }
       },
       "max_body": 256,
+      "response": {
+        "$shape": "state"
+      },
+      "errors": [
+        "bad_value",
+        "save_failed"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/language",
+      "about": "The language the Sticky speaks, kept in NVS: en or zh_CN; anything else is bad_value. The page draws itself in the state's language, and the Sticky its glass, once no recording, sheet, dialog or wait is up. save_failed when NVS does not keep it. Success sounds once it is kept, error when it is not.",
+      "request": {
+        "language": "zh_CN"
+      },
+      "max_body": 64,
       "response": {
         "$shape": "state"
       },

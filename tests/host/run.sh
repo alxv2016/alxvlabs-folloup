@@ -6,7 +6,8 @@
 # build/host/lvgl. Any other test with a `// host-sources:` line compiles those firmware sources against the stand-ins
 # in tests/host/stubs and the services' headers in tests/host/stubs/services, and links no LVGL. The binaries go to
 # build/host/runs/<pid>/, which, like all of build/host/, is never committed. tests/host/token_parity.py runs too,
-# with its self-test: DESIGN.md's front matter and the token header hold the same tokens (DESIGN_BRIEF §16).
+# with its self-test: DESIGN.md's front matter and the token header hold the same tokens (DESIGN_BRIEF §16); and
+# components/language/generate.py --check, with its own: the glass says no word from outside strings.json.
 # Run from anywhere: bash tests/host/run.sh [part of a test's name]
 #
 # How it stays fast: every test file and every firmware source on a `// host-sources:` line is compiled once into
@@ -34,8 +35,14 @@ lvgl_object() {
 
 # LVGL's configuration on the computer: LV_CONF_SKIP is LVGL's own defaults, which the scroll and input code under test
 # needs, and LZ4 images decoded in RAM, as sdkconfig.defaults sets them on the board — marks/art.c is stored so
-# (components/widgets/marks/make_art.py).
-LVGL_CONF=(-DLV_CONF_SKIP=1 -DLV_USE_LZ4=1 -DLV_USE_LZ4_INTERNAL=1 -DLV_BIN_DECODER_RAM_LOAD=1)
+# (components/widgets/marks/make_art.py). The translation module holds FolloUp's words, as on the board.
+LVGL_CONF=(-DLV_CONF_SKIP=1 -DLV_USE_LZ4=1 -DLV_USE_LZ4_INTERNAL=1 -DLV_BIN_DECODER_RAM_LOAD=1 -DLV_USE_TRANSLATION=1)
+
+# FolloUp's words, written from strings.json as the firmware's build writes them (APP_ARCHITECTURE §13). Every test links
+# them: through LVGL in an LVGL test, read straight from the tables in any other. The chosen language is kept in memory,
+# but in the test that compiles language.cpp itself.
+python3 components/language/generate.py --cpp "$OUT/language"
+WORDS="components/language/format.cpp $OUT/language/strings.cpp"
 
 # Compiles every LVGL source whose object is missing or older than it, a core's worth at a time; a change to LVGL_CONF
 # builds them all afresh (build/host/lvgl/conf holds the one they were built with). A source that fails to build leaves
@@ -70,7 +77,8 @@ build_lvgl() {
 # HOST_<set> is the compiler and its flags.
 plain=(-std=c++20 -Wall -Wextra -Werror -I components/lvgl_display/include -I components/widgets/src
        -I components/design_tokens/include -I components/ui/include -I components/router/include
-       -I components/devices/include -I components/ssd2677/include)
+       -I components/devices/include -I components/ssd2677/include
+       -I components/language/include -I "$OUT/language")
 # The widgets' headers, and stand-ins for the ESP-IDF headers the theme includes (tests/host/stubs).
 lvgl=("${plain[@]}" -Wno-deprecated-declarations "${LVGL_CONF[@]}" -isystem "$LVGL" -isystem "$LVGL/src"
       -I components/widgets/include -I components/app_hooks/include -I components/devices/include -I tests/host/stubs)
@@ -145,14 +153,20 @@ shopt -s nullglob
 # An argument runs only the tests whose name holds it: bash tests/host/run.sh screen_audit
 tests=(tests/host/*${1:-}*_test.cpp)
 # The token parity check is a test by the name token_parity: no argument, or one its name holds, runs it and its cases.
-parity=0
+checked=0
 if [[ "token_parity" == *"${1:-}"* ]]; then
-    parity=1
+    checked=1
     python3 tests/host/token_parity.py || status=1
     python3 tests/host/token_parity.py --test || status=1
 fi
+# So is the words' check, language_table: every word the glass draws is in strings.json, and every one there is used.
+if [[ "language_table" == *"${1:-}"* ]]; then
+    checked=1
+    python3 components/language/generate.py --check || status=1
+    python3 components/language/generate.py --test || status=1
+fi
 if [ ${#tests[@]} -eq 0 ]; then
-    if [ "$parity" -eq 1 ]; then
+    if [ "$checked" -eq 1 ]; then
         exit "$status"
     fi
     echo "host tests: none in tests/host/"
@@ -194,6 +208,27 @@ for test in "${tests[@]}"; do
         fi
     done
     sources="$expanded"
+    words="$WORDS"
+    if [[ " $sources " != *" components/language/language.cpp "* ]]; then
+        words="$words tests/host/stand_ins/language_choice.cpp"
+    fi
+    if [[ "$name" == *_lvgl_test ]]; then
+        words="$words components/language/text.cpp"
+    else
+        words="$words tests/host/stand_ins/language_text.cpp"
+    fi
+    if [[ "$sources" == *components/ui/fonts/bitcount/* ]]; then
+        words="$words $(echo components/ui/fonts/noto/*.c)"  # the Chinese each Bitcount font falls back to
+    fi
+    # A test of the words or the fonts themselves names them in its own sources: each is linked once.
+    sources="$(echo $sources)"  # its globs written out
+    unnamed=""
+    for src in $words; do
+        if [[ " $sources " != *" $src "* ]]; then
+            unnamed="$unnamed $src"
+        fi
+    done
+    words="$unnamed"
     if [[ "$name" == *_lvgl_test ]]; then
         if [ "$lvgl_ok" -eq 0 ]; then
             links+=("-")
@@ -214,7 +249,7 @@ for test in "${tests[@]}"; do
     o="$dir/${test//\//__}.o"
     echo "$flags $test $o" >> "$jobs_file"
     line="$name $o"
-    for src in $sources; do
+    for src in $sources $words; do
         if [[ "$src" == *.c ]]; then
             o="$dir_font/${src//\//__}.o"
             echo "font $src $o" >> "$jobs_file"

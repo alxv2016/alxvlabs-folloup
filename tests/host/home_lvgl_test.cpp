@@ -29,9 +29,11 @@
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
+#include "language/language.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
@@ -1335,6 +1337,33 @@ bool BuildHome()
     return true;
 }
 
+// Home in Chinese, as language_home_zh_mock1 draws it: the date stands before the weekday, and every word is whole on
+// every card (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    struct Case {
+        Card card;
+        const char *name;
+    };
+    const Case cases[] = {{Card::kP1, "zh_p1"}, {Card::kP3, "zh_p3"}, {Card::kE, "zh_e"}, {Card::kN, "zh_n"}};
+    for (const Case &c : cases) {
+        Show(c.card, 2);  // "What's the plan?", the mock's
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(c.name) + ": every word of Home is whole in Chinese" + faults);
+        Save(c.name, Draw());
+    }
+    for (size_t i = 0; i < folloup::kGreetingCount; ++i) {
+        Show(Card::kP1, static_cast<int>(i));
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), "greeting " + std::to_string(i) + " is whole in Chinese" + faults);
+    }
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 void RunTests()
 {
     TestCards();
@@ -1356,6 +1385,7 @@ void RunTests()
     TestMic();
     TestLiveData();
     TestLiveCharging();
+    TestChinese();
 }
 
 }  // namespace

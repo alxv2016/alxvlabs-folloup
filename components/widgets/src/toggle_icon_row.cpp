@@ -3,6 +3,7 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/setting_row.h"
+#include "language/strings.h"
 #include "widgets/toggle_icon_button.h"
 
 namespace widgets {
@@ -10,7 +11,7 @@ namespace widgets {
 namespace {
 void ShowState(lv_obj_t *button, lv_obj_t *state)
 {
-    lv_label_set_text(state, lv_obj_has_state(button, LV_STATE_CHECKED) ? "On" : "Off");
+    lv_label_set_text(state, lv_obj_has_state(button, LV_STATE_CHECKED) ? tr::kCommonOn : tr::kCommonOff);
 }
 
 // A tap on the row, off the tile, flips the tile: the whole row toggles.

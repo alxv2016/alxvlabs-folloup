@@ -47,7 +47,8 @@ the words and their length; the layout rules own the space around text. `verify.
 3. **Keep a screen to three sizes and one top level** (TYPOGRAPHY §1, §4).
 4. **Rank with one property at a time** — size, then weight, then inversion and space; never grey alone
    (TYPOGRAPHY §4, §17.3).
-5. **Use Bitcount Single alone, and cover every glyph FolloUp shows** (TYPOGRAPHY §5, §18).
+5. **Use Bitcount Single, with Noto Sans SC only as its Chinese fallback, and cover every glyph FolloUp shows**
+   (TYPOGRAPHY §5, §18).
 6. **Take each role's line pitch from the brief, in whole pixels on the 4 px grid** — 1.2 em to 40 px, tapering above
    (TYPOGRAPHY §6).
 7. **Keep running text to `body`'s 24 characters a line** — wrap words people read (TYPOGRAPHY §7).

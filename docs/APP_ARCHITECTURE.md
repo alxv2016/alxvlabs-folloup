@@ -26,9 +26,10 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 7 | [Screens, routes and focus](#7-screens-routes-and-focus) | The screen stack, a screen's lifecycle, routes, who may call the router |
 | 8 | [Browser flashing](#8-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, what NVS keeps, which way erases, the public repo |
 | 9 | [The Sticky Playground](#9-the-sticky-playground) | ALXV Labs' FolloUp entry in Seeed's Sticky Playground, what the website's form is given, one version once, the device test before each submission |
-| 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape |
+| 10 | [The setup page](#10-the-setup-page) | `web/portal`, its build and size budget, `embed.py` into `components/web_portal/www`, Byte 90's web look outside DESIGN.md, the server's shape, the page's language |
 | 11 | [Memory placement](#11-memory-placement) | PSRAM wherever it works, the three things kept internal, each task's stack and why, the settings, how internal RAM is measured |
 | 12 | [Recordings at scale](#12-recordings-at-scale) | What a full card costs — the index kept in the flash, one quick check of the card, a card not seen before, a list's rows built near the page shown, Archive and Scan files by hand — and the stress walks' measurements on a V1.0 and a V2.0 |
+| 13 | [Language](#13-language) | English and Simplified Chinese from one table, how to add a word, what the build makes, LVGL's translation module, the setting and a change, what stays English |
 
 ---
 
@@ -43,7 +44,7 @@ down at the board — never at a feature.**
 | `main/app_features.def` | One `FEATURE(<component>)` line per feature — its whole wiring | — |
 | `main/bench_features.def` | The same lines for the bench build's features: `FEATURE(hw_test)`. Every build compiles them; `main.cpp` installs them only while `CONFIG_FOLLOUP_BENCH_FEATURES` is on (§4) | — |
 | `components/hw_test` | The hardware test, a bench feature kept as the reference the `sticky-hardware` skill and the bench reach for: the route `hw` and a screen for each part of the board (display, grays, type scale, benchmark, touch, buttons, sensors, clock, welcome, power, storage, microphone, about, reminders), the console words `bench`, `anim`, `pages`, `stop` and `speed`, and `clock_rules.h`. In the bench build only | `app_hooks`, `board`, `devices`, `design_tokens`, `lvgl_display`, `router`, `ui`, `widgets`, `storage_service`, LVGL, ESP-IDF's `esp_app_format`, `esp_hw_support`, `esp_timer`, `esp_psram`, `spi_flash`, `freertos`, `log` |
-| `components/app_shell` | Startup order, what stops the boot, the devices and the glass, the home screen as the router's root — a styled glass the features build into: it builds no status bar or footer of its own | `app_hooks`, `board`, `devices`, `lvgl_display`, `router`, `ui` |
+| `components/app_shell` | Startup order, what stops the boot, the devices and the glass, the home screen as the router's root — a styled glass the features build into: it builds no status bar or footer of its own | `app_hooks`, `board`, `devices`, `language`, `lvgl_display`, `router`, `ui` |
 | `components/app_hooks` | The registry: boot steps by phase, what features add to home (`OnHomeBuilt`) and what they do each time home is entered (`OnHomeEntered`), and the bench words a feature adds to the serial console (`OnConsoleWord`); sealed before the first read | Nothing of the app's |
 | `components/board_config` | Every pin and size, from STICKY_HARDWARE_SPECS | Nothing of the app's |
 | `components/board` | The bring-up: the power latch, the buses, the panel on either controller, charging, sleep and power-off, in the spec's order | `board_config`, `epaper`, `ssd1677`, `ssd2677` |
@@ -52,7 +53,8 @@ down at the board — never at a feature.**
 | `components/devices` | The SHT40, IMU, fuel gauge, RTC (read with `ReadClock`, set with `SetClock`), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's nine sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format; the microphone's listener (`StartListening`, `ReadLevel`, `StopListening`) reads levels through `microphone_service`, which owns the channel and `PDM_EN` (STICKY_HARDWARE_SPECS §4.2) | `board`, `board_config`, `bq27220`, `pcf8563`, `microphone_service`, `design_tokens` — the sounds' note type is the tokens' |
 | `components/lvgl_display` | LVGL on the glass: the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick and a widget's sound cue (`PlayCue`), each through a function the shell sets, so no widget reaches the buzzer; a hold on input that drops every press but those on the one control a screen may name, Scan files' Stop (`HoldInput`), and work run once the next frame is whole on the glass (`AfterNextFrame`), for a long hold of the shared bus; LVGL's allocator, PSRAM first (`lv_mem_psram.cpp`, §7) | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
 | `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the title bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
-| `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as the agent deck's widgets are from its theme (`widgets/include/widgets/widgets.h` says what the deck is), with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, LVGL |
+| `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as the agent deck's widgets are from its theme (`widgets/include/widgets/widgets.h` says what the deck is), with the deck's three status marks, the choice card's check and the earlier firmware's FolloUp wordmark and Welcome illustrations (`widgets/art.h`), at one bit under `marks/` — no new component and no new arrow, since the art is compiled into `widgets` like the marks: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `language`, `lvgl_display`, `router`, LVGL, ESP-IDF's `mbedtls` |
+| `components/language` | Every word FolloUp shows, in each language, and the one setting that says which (§13). A shared component that names no feature | LVGL, ESP-IDF's `nvs_flash` and `log` |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
 | `components/design_tokens` | DESIGN.md's tokens as one header ([DESIGN_BRIEF §15](../.agents/skills/design-system/references/brief.md#15-tokens-in-code)) | — |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
@@ -67,9 +69,9 @@ down at the board — never at a feature.**
 | `components/wifi_service` | The earlier firmware's Wi-Fi service, its station side ported with its names kept (FOLLOUP_UI_PORT §19, slice 4): the scan, a join the person starts, the saved network in NVS and its rejoin at boot, Disconnect, the radio's toggle, and the reconnect loop for a saved network that drops; and Byte 90's access point beside the station, WPA2 with a password made per board and kept in NVS, switched on and off live from Settings' toggle (FOLLOUP_UI_PORT §19, The access point). One worker task does the radio's work in order and a second hands each change to one handler. `ReadStationMac` gives the station MAC from the eFuse (`esp_read_mac`), and answers before `Init`. A shared component that names no feature | ESP-IDF's `esp_wifi` (public: the scan's auth mode); `esp_event`, `esp_hw_support` (the MAC), `esp_netif`, `esp_timer`, `nvs_flash`, `mbedtls`, `log` |
 | `components/gemini_service` | The earlier firmware's Gemini service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the person's API key in NVS, taken as any 1 to 128 printable characters and judged by Google alone, and its check with Google — a GET of the model with the key in its header, on a `gemini_auth` task — at each Wi-Fi join. Gemini is ready while Google accepts the key. `Transcribe` is the earlier firmware's three requests for one recording: a resumable upload's start, the WAV streamed, and `generateContent` on the file. `GenerateText` and `CountTokens` are its text requests, the summaries'. A shared component that names no feature | `recording_service` (the clip it streams); ESP-IDF's `esp_http_client`, `esp_timer`, `mbedtls` (the certificate bundle), `nvs_flash`, `log`, `freertos`; cJSON from the registry |
 | `components/transcription_service` | The earlier firmware's transcription service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): one request at a time on a `transcription` task, `gemini_service::Transcribe` for the clip, and the outcome told with no lock held. A shared component that names no feature | `recording_service` (public: the clip is in its header); `gemini_service`, ESP-IDF's `log`, `freertos` |
-| `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
-| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/`, `GET /api/state`, Wi-Fi's four writes, the key's save and delete and the time's zone and clock, and a captive DNS on its address. Its tasks are the server's `httpd`, the DNS's `portal_dns` and a save's `portal_save`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A bench build adds `BenchTimeWrite`, the time's write past the HTTP hop (§10). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service` (the clock and the zone, read and set); ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
-| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point, and told of each page write but a scan), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag, Mic and Wake word), `wake_word` ("Hey Sticky", FOLLOUP_UI_PORT §20) |
+| `components/summary_service` | The earlier firmware's summary service, ported with its names kept (FOLLOUP_UI_PORT §19, slice 5): the notes' and the to-dos' summaries of the last three days' transcripts, one request at a time on a `summary` task through `gemini_service`, each kept on the card in `summaries/`, and the outcome told with no lock held. A shared component that names no feature | `recording_archive_service` (public: `CountSources` takes its entries); `gemini_service`, `language` (the summary's language, §13), `storage_service`, ESP-IDF's `log`, `freertos`; cJSON from the registry |
+| `components/web_portal` | The setup page's server, Byte 90's trimmed to Wi-Fi, the Gemini key and the time, with the language added (§10): while the access point is up, an HTTP server on port 80 bound to its interface, serving the page embedded in `www/`, `GET /api/state`, Wi-Fi's four writes, the key's save and delete, the time's zone and clock and the language's write, and a captive DNS on its address. Its tasks are the server's `httpd`, the DNS's `portal_dns` and a save's `portal_save`, and no watcher: `folloup`'s live Wi-Fi calls `Start` and `Stop` from the Wi-Fi service's events, and a 2 s `esp_timer` retries a half that failed to start (FOLLOUP_UI_PORT §19, The setup page's server). A bench build adds `BenchTimeWrite`, the time's write past the HTTP hop (§10). A shared component that names no feature | `wifi_service`, `gemini_service` (whether a key is saved), `timezone_service` (the clock and the zone, read and set), `language` (read for the state, kept by the page's write); ESP-IDF's `esp_http_server`, `esp_netif`, `lwip`, `freertos`, `heap`, `log`, `esp_timer`; cJSON from the registry |
+| `components/folloup` | The feature that holds FolloUp's own screens: Home and, as each is ported, the screens its rows and footer open, over the ported logic's live data, on the device and in the host tests alike, through the model's `SetLive...` tables (FOLLOUP_UI_PORT §4), slice by slice ([FOLLOUP_UI_PORT](FOLLOUP_UI_PORT.md) §19). One component, so the footer's table and the model are shared inside it, never across features | `app_hooks`, `router`, `widgets`, `ui`, `design_tokens`, `language`, `lvgl_display`, `devices`, `storage_service`, `recording_archive_service`, `recording_service`, `recording_session_service`, `microphone_service`, `timezone_service`, `wifi_service`, `gemini_service`, `transcription_service`, `summary_service`, `web_portal` (started and stopped with the access point, and told of each page write but a scan), `board` (USB plugged in, for the bar's bolt), `mbedtls`, `nvs_flash` (Welcome's first-run flag, Mic and Wake word), `wake_word` ("Hey Sticky", FOLLOUP_UI_PORT §20) |
 | `components/bench_console` | The feature that owns the serial console on UART0 and its own words, `key`, `sound`, `shot`, `help`, `heap [mark]` and `stacks` (§11, Measuring); every other word is one a feature adds through `OnConsoleWord`. No screen and no route | `app_hooks`, `board`, `devices`, `lvgl_display`, ESP-IDF's `esp_driver_uart`, `esp_system`, `esp_hw_support`, `heap`, `mbedtls`, `freertos`, `log` |
 | `components/<feature>` | One feature: its `Install()` and what it registers — `folloup`, FolloUp's screens, each a route on the router's stack | `app_hooks`, `board`, `board_config`, shared components — `router` among them |
 
@@ -104,15 +106,17 @@ E1–E5.**
 **`app_shell::Run()` seals the hooks, then runs each phase's steps in registration order — the core's first.**
 
 1. `app_hooks::Seal()` — a registration after this is logged and ignored.
-2. `board::Init()` — the power latch first, then the shared SPI bus, both I2C buses, the charger and the buttons —
-   then the `kBoardUp` steps, the core's `devices::Init()` first. FolloUp's step mounts the card
+2. `board::Init()` — the power latch, a test of the free PSRAM, the shared SPI bus, both I2C buses, the charger and the
+   buttons. A failed test lets the latch go and aborts; ESP-IDF's own test is off (STICKY_HARDWARE_SPECS §7.1). Then
+   come the `kBoardUp` steps, the core's `devices::Init()` first. FolloUp's step mounts the card
    here, before the panel, as STICKY_HARDWARE_SPECS §7 orders (FOLLOUP_UI_PORT §19). It then takes the
    archive's index from the flash and checks the card against it, one listing of its folders (§12, The check of the
    card).
 3. `board::InitDisplay()` with the SHT40's temperature for the SSD2677's waveform — `lvgl_display` reads it again
    about once a minute while the glass is idle, through the source the shell gives it; the board reads the controller's
    ID and creates the `ssd1677` or `ssd2677` driver. Then `lvgl_display::Start()` — LVGL's task, the display, touch
-   and the buttons — then, under the same LVGL lock, `router::Init()` and home as the router's root: the shell styles the glass
+   and the buttons — then, under the same LVGL lock, `language::Init()` first (§13), then `ui::Start()`,
+   `router::Init()` and home as the router's root: the shell styles the glass
    and each feature's `OnHomeBuilt` builder fills it — FolloUp's status bar, content and footer — then the root is entered,
    which runs each feature's `OnHomeEntered` steps (a new greeting, or a screen pushed over Home, so a first run's first frame is not Home), drawn as a full refresh (§7). A display that does not come up
    stops the boot.
@@ -206,8 +210,11 @@ Save does. Under the four switches below, `gemini key` and `gemini forget` are s
   each `CMakeLists.txt` is ours, naming ESP-IDF 6's requirements, since 6's `driver` component no longer brings
   `esp_driver_gpio` and `esp_driver_spi` with it. The display drivers are the firmware's own (`epaper`, `ssd1677`,
   `ssd2677`), written from Seeed's sequences.
-- **The app image is 2,350,528 bytes in a 16,711,680-byte (0xFF0000) factory partition** — 86 % of it is free `[MEAS]` (2026-12-26,
-  `build/folloup.bin` with the wake word and its model; `[D]` against the slot of 2026-12-30). The wake word adds about 237 KB.
+- **The app image is 5,781,088 bytes in a 16,711,680-byte (0xFF0000) factory partition** `[MEAS]` (2027-01-01,
+  `idf.py build`), so 65 % of it is free `[D]`.
+  - The Chinese fonts' data is 3.33 MB of it
+    ([TYPOGRAPHY §18](../.agents/skills/design-system/references/typography.md#18-compiled-fonts-and-glyph-ranges)).
+  - The wake word and its model add about 237 KB `[MEAS]` (2026-12-26, `build/folloup.bin`).
   - The base build measured 996,400 bytes (0xF3430) `[MEAS]` (`idf.py size` and `build`, 2026-12-02): flash code 541,306 bytes and read-only data 359,276.
   - FolloUp's 26 px fonts and its art add about 35 KB (34,656 bytes against the base at `8cc0232`).
   - Internal RAM (DIRAM) is 111,504 of 341,760 bytes used, and IRAM is full at 16,384 of 16,384 `[MEAS]` (`idf.py size`, 2026-12-26): a new function that must run from IRAM does not fit without moving another out.
@@ -248,12 +255,17 @@ A screen is entered when it becomes the top one and exited when it stops being t
 | `Pop()` | The top gets `OnExit`, the one under it is loaded, its group bound, and gets `OnEnter`; the popped root, group and `Screen` are deleted from an `lv_async_call`, after the event that popped them |
 | `PopToRoot()` | Home, in one step; only the top screen gets `OnExit` — the rest had theirs when they were covered |
 | `GoTo(screen)` | Replaces every screen above home — the footer's tiles, through `GoToRoute`; with nothing above home it is a `Push` |
+| `Rebuild()` | Builds every screen on the stack again in place, for a change that reaches all of them, the language (§13). Each keeps its `Screen` and depth, and focus stays on the control at the same place in the walk, ringed only if it was. The overlays are dismissed, and the top screen gets `OnExit` before and `OnEnter` after. `ESP_ERR_INVALID_STATE` before `SetRoot`; `ESP_ERR_NO_MEM`, with nothing changed, when LVGL cannot make the new roots or groups |
 
+- **Never call `Rebuild` from an event of an object on a screen or an overlay** — the old objects are deleted inside the
+  call, before the new ones are made. Call it from a timer, an async call or a task. The language change calls it from a
+  timer (§13).
 - **A screen change closes the overlays first**: `Push`, `GoTo`, `Pop` and `PopToRoot` begin with `DismissOverlays`, since an
   overlay belongs to the screen it stands on.
 - **What `OnEnter` starts, `OnExit` stops** — a timer, a key observer, a benchmark's preset. A screen is exited whenever it
   stops being the top one, covered or popped, and entered again when it comes back; only the top screen runs.
-- **`OnCreate` builds and starts nothing.** A factory may build a screen that a full stack then refuses.
+- **`OnCreate` builds and starts nothing.** A factory may build a screen that a full stack then refuses. It runs again
+  after a `Rebuild` deleted what it made.
 - **The stack stops at `router::kMaxDepth`, four** — home, a screen, a sub-screen and one over it.
   LVGL allocates in PSRAM first, by `lvgl_display`'s own allocator (`lv_mem_psram.cpp`, `CONFIG_LV_USE_CUSTOM_MALLOC`):
   the C library's `malloc` gives its blocks under `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` internal RAM first, and at
@@ -464,16 +476,17 @@ packaged, `dist/` does not exist and the section holds only its marks.
 - **Never one merged image** — `partitions.csv` puts `nvs` at `0x9000`, between the partition table and the app.
   A merged image pads that gap, so writing it would wipe NVS. `make_dist.py` refuses a part that would land on
   the `nvs` range it reads from `partitions.csv`.
-- **NVS holds ten settings of FolloUp's, each below** — five are for the clock, the network and Gemini: the time zone,
-  the time override, the Wi-Fi network, the access point's password and the Gemini key. Five are the app's own:
-  Welcome's first-run flag, Settings' Mic and Wake word, the Archive news's last mark, and the cards told of as not
-  seen before.
+- **NVS holds eleven settings of FolloUp's, each below** — five are for the clock, the network and Gemini: the time
+  zone, the time override, the Wi-Fi network, the access point's password and the Gemini key. Six are the app's own:
+  the language, Welcome's first-run flag, Settings' Mic and Wake word, the Archive news's last mark, and the cards told
+  of as not seen before.
   `app_main` in `main/main.cpp` sets NVS up at boot. It erases and sets it up again only when it has no free pages or holds a newer format.
   `timezone_service` keeps the zone's name under namespace `timezone`, key `tz_name`, the earlier firmware's, so a
   board it set up keeps its zone (FOLLOUP_UI_PORT §19, The clock). It is not a secret, and plain NVS holds it by the
   person's decision (`[P]` 2026-12-21, "NVS, apply it"). An erase sets the zone back to Eastern Time, the old's
   default; the RTC keeps the wall clock. The three parts keep NVS, and a feature that stores something more there
-  updates `KEPT` in `make_dist.py` and this rule.
+  updates `KEPT` in `make_dist.py` and this rule. The language is kept too, and `KEPT` does not name it yet: `KEPT`
+  changes with the next package, because `dist/` holds 1.0.0, which has no language.
 - **The time override is in NVS beside the zone** — `timezone_service` keeps it under namespace `timezone`, key
   `time_override`, 1 while a time set by hand holds against the network, until Time's Sync or the setup page's Sync
   time (FOLLOUP_UI_PORT §19, The time set by hand). It is FolloUp's own, not a secret, and stored by the person's decision (`[P]` 2026-12-25, "Until
@@ -499,6 +512,8 @@ packaged, `dist/` does not exist and the section holds only its marks.
   judges it. The setup page takes it (§10), and so does the bench build's `gemini key` word
   (`CONFIG_FOLLOUP_BENCH_GEMINI_KEY`, never in a release). An erase forgets it, and so does the bench's
   `gemini forget`.
+- **The language is in plain NVS** — the `language` component keeps it under namespace `language`, key `code` (§13),
+  written from the glass's drop-down or the setup page. It is no secret. An erase sets it back to English.
 - **Welcome's first-run flag is in plain NVS** — the `folloup` feature's live model keeps it under namespace
   `app_state`, key `onboarded`, a `u8` of 1, the earlier firmware's, so a board it set up skips Welcome
   (FOLLOUP_UI_PORT §19, Welcome's first-run flag). Plain NVS is the person's decision (`[P]` 2026-12-23, "Plain NVS,
@@ -613,20 +628,37 @@ entry, not a second entry (the person's decision, 2026-11-29). The steps for a n
 
 **The setup page is a web page a phone opens on the Sticky's access point: its source is `web/portal`, its build is
 gzipped into `components/web_portal/www` by `embed.py`, and the `web_portal` component serves it from flash.** It
-covers three parts only, Wi-Fi, the Gemini key and the time (`[P]` 2026-12-25, "just take what we need and add in
-the logic and replace the logo"). The server's
-behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
+covers Wi-Fi, the Gemini key and the time (`[P]` 2026-12-25, "just take what we need and add in the logic and replace
+the logo"), and the language (§13). The server's behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's
+server.
 
 | Path | Holds |
 | --- | --- |
 | `web/portal/src/`, `index.html` | The page: TypeScript on `@ui-sdk/web`, Byte 90's `styles.css` and `tokens.css`, FolloUp's logo |
 | `web/portal/contract.json` | Every route, the state's shape and each error's status, shared by the page, the mock and the firmware |
 | `web/portal/mock/` | A Vite dev-server middleware answering the contract from `mock/fixtures/`, never in the build |
-| `web/portal/tests/` | The Playwright stills at a phone's width, light and dark, on the mock |
+| `web/portal/tests/` | Playwright on the mock: the stills at a phone's width, light and dark, the language walk (`language.spec.ts`) and the long network names' (`long_names.spec.ts`) |
 | `web/portal/budget.json` | The gzipped size budget, 120,000 bytes |
 | `web/portal/scripts/embed.py` | Gzips the build into `components/web_portal/www` and writes its table |
 | `components/web_portal/www/` | The gzipped files, `www_table.cpp` and `www_files.cmake`, written by `embed.py` and committed |
 | `components/web_portal/www_files.h` | The table's declaration, which the server reads the files through |
+
+### The page's language
+
+**The page speaks the Sticky's language, and can change it.**
+
+- **The state carries `language`**, `en` or `zh_CN`: the chosen one, which the glass may not show yet (§13).
+- **`PUT /api/language`** takes `{"language": "zh_CN"}`, 64 bytes at most. Any other value is `bad_value`, and a write
+  NVS does not keep is `save_failed`. It is saved on `portal_save`, and its outcome sounds as another write's does.
+- **The words come from the one table**, through `strings.gen.ts` (§13). `words.ts` names keys and writes no word of its
+  own; `index.html` names a key in `data-t` or `data-t-label`.
+- **The page redraws itself when a state names another language.** The phone keeps the last one in `localStorage`, for
+  what it shows before the Sticky answers; with none it is English.
+- **A refused change reads "Could not save", and the field goes back** to the Sticky's language.
+- **The state carries no zone labels** — the page names a zone from its name, in its own language. The contract is
+  version 2, so a page left open across a firmware update reloads once.
+- **The language walk** (`language.spec.ts`) checks on the mock that a change goes both ways and a refused one goes
+  back. In Chinese it checks that no English is left but names, and that nothing runs past a 320 px phone.
 
 ### The page's look
 
@@ -637,6 +669,9 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   (`fill="currentColor"`).
 - **A change to how it looks is the person's call on a new draft**, at a phone's width in both themes, like the first
   draft. The UI skills' gates for the glass do not judge it.
+- **A long network name wraps, and never pushes a control off a 320 px phone** (`[P]` 2027-01-01, "Ok wrap long wifi
+  names"). It takes as many lines as it needs, in the lists, the details drawer's title and the lines that say a name,
+  and is never cut. Thirty-two `W`s take four lines of a row at 320 px (`[MEAS]` 2027-01-01, the mock in a browser).
 - **A button waiting on its request shows a spinner** (`[P]` 2026-12-26, the person's yes on the draft's stills
   `spinner_1_scan_again` to `spinner_6_sync_time`, light and dark): Lucide's `loader-circle` at `--size-portal-icon`,
   resting at 45°, leading the unchanged label by the button's own gap, `aria-hidden`. The button reads `aria-busy` and
@@ -650,7 +685,7 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   person's yes on `setup_time_mock1.png`: "Yes, same size", "Update right away"). The clock is `h:mm AM` or
   `h:mm PM`, AM/PM in the digits' own type, unset `--:--`. Sync's spinner stays until the Sticky has replied and
   1000 ms have passed. The clock updates on the reply. Then "Time synced" shows as the page's success toast, or the
-  card's line "Could not sync the time" (`words.ts`).
+  card's line "Could not sync the time" (`strings.json`).
 
 ### Building and embedding
 
@@ -663,10 +698,8 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   print the gzipped total against `budget.json` and exit 1 over it. `embed.py --test` is its self-test.
 - **`www/` is managed, never edited by hand** — `MANAGED` in `.agents/project.py` lists it, by the person's decision
   (`[P]` 2026-12-25, "Commit built page"). A change to the page is built, embedded and committed with its source.
-- **Its size:** 89,881 bytes gzipped of the 120,000 budget, 75 % (`[MEAS]` 2026-12-27, `embed.py`); the buttons'
-  spinners added 433, the Time card's clock and Sync hold 118, the time's source 15. With it, the server and the wake
-  word the app is 2,360,320 bytes (`[MEAS]` 2026-12-27, `idf.py build`), and 86 % of its 16 MB slot, `0xFF0000`, is
-  free (`[D]`, from `partitions.csv`).
+- **Its size:** 94,223 bytes gzipped of the 120,000 budget, 78 % (`[MEAS]` 2027-01-01, `embed.py`). Chinese adds 4,302
+  of them: both languages' words and the Language card. The app image with the page in it is in §5.
 - **The mock and the stills:** `npm run dev` serves the page on the mock. `npx playwright test` takes the stills into
   `web/portal/shots/`, ignored, with the Mac's own Chrome.
 
@@ -676,8 +709,8 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   `Start` and `Stop` (§1). It calls only the three services' public functions, so it never includes a feature's header
   (E4). The glass hears of every write but a scan through a handler the feature sets (`SetWriteHandler`), as a
   service's event handler is set: it is told each write's outcome on the server's task, before the answer, but a
-  join started after its 202 (FOLLOUP_UI_PORT §19, The setup page's cue). Where it restates a feature's rule, the glass's signal bars, zone labels and years, a host test holds the two
-  together.
+  join started after its 202 (FOLLOUP_UI_PORT §19, The setup page's cue). Where it restates a feature's rule, the
+  glass's signal bars, years and zone words, a host test holds the two together.
 - **No watcher task**: the Wi-Fi service tells each change by an event, and the start and stop run on that event's
   task. Only a half that failed to start is retried, by a timer armed while it is down (FOLLOUP_UI_PORT §19, The
   setup page's server).
@@ -691,13 +724,22 @@ behaviour on the device is FOLLOUP_UI_PORT §19, The setup page's server.
   wipes its body before it is freed (`portal_wipe.h`; SECRETS §5).
 - **A write never touches flash on the server's task**, whose stack is in PSRAM (§11): it calls the owning service,
   which saves from its own internal-stack task. Wi-Fi's forget is queued to the service's worker (`ForgetNetwork`,
-  SECRETS §6). The Gemini key's save and delete, and the time's zone and clock, run on `portal_save`, a task with an
-  internal stack made for the one save (`portal_flash.cpp`), which the route waits for.
+  SECRETS §6). The Gemini key's save and delete, the time's zone and clock, and the language run on `portal_save`, a
+  task with an internal stack made for the one save (`portal_flash.cpp`), which the route waits for.
 - **A bench build has one public way in past the HTTP hop, for the time alone**: `BenchTimeWrite`, under
   `CONFIG_WEB_PORTAL_BENCH_WRITE`, which `folloup`'s bench word `page` selects (§4). It runs `PUT /api/time`'s
   limit, parse, decision, save and outcome on its caller's task, with no access point needed, and `RunOnInternalStack`
   takes a lock there, as the console and the server may both save (FOLLOUP_UI_PORT §19, The setup page's writes on
   the bench). A shipped image compiles neither.
+
+### Open items of the setup page
+
+**The language write and the Chinese page are untried on real hardware.**
+
+| Item | Status | Unblocked by |
+| --- | --- | --- |
+| The language's write on a real Sticky: NVS kept from `portal_save`, and its sound | Open `[?]` | A change from a phone on the access point, by a person at the Sticky, then a restart |
+| The page in Chinese on a real phone: its fonts and the native picker | Open `[?]` | The page opened in Chinese on a phone |
 
 ## 11. Memory placement
 
@@ -746,7 +788,7 @@ fonts, is an ordinary cache read and is safe.
 | LVGL's (`esp_lvgl_port`) | 8,192 | Internal | The screens' actions save to NVS on it; power-off writes the index's copy to the flash on it (§12), and its deep sleep starts there |
 | `bench_console` | 4,096 | Internal | `clock set`, `welcome unset`, `index forget told` and `gemini key` write NVS |
 | `wifi_transition` | 8,192 | Internal | Saves and forgets networks in NVS |
-| `portal_save` | 4,096 | Internal | The setup page's key save and delete, and its time's zone and clock, write NVS; made for one save and gone after it |
+| `portal_save` | 4,096 | Internal | The setup page's key save and delete, its time's zone and clock, and its language write NVS; made for one save and gone after it |
 | `wifi_callbacks` | 6,144 | Internal | Runs the listeners' code; none writes NVS today, and internal keeps a listener free to save |
 | `time_sync` | 6,144 | Internal | Commits the clock's source to NVS |
 | `auto_sleep` | 8,192 | Internal | Enters light sleep, which suspends the cache |
@@ -1157,3 +1199,159 @@ console's words pressed every key and took every frame; nobody touched the glass
 | Scan files with a card pulled part way or as its last hold ends, a file that will not read, and a hold of OK or the power-off chord during it: each seen in the host tests or read from the code, none on a board | Open | A walk with a hand on the card and the keys during `index scan files` |
 | Scan files' time and "Stop" on a V1.0 under `Keep waveform`: its times in Scan files are under `P6 Clean-up` | Open | A scan on a V1.0 by Settings, timed, with "Stop" pressed |
 | What a refused hold says: the error sound alone, while the card is busy | Open | The `ux-designer`'s pass, if the person wants words for it |
+
+## 13. Language
+
+**FolloUp speaks English and Simplified Chinese. Every word it shows is in one table,
+`components/language/strings.json`, and the chosen language is one setting for the glass, the setup page and the
+summaries.** `components/language` is a shared component: the table, its generator, the setting in NVS and the reads
+through LVGL's translation module.
+
+### Adding or changing a word
+
+**A word lives in `strings.json` and nowhere in the code; the code names it by its key.**
+
+- **A text is a key, its words in both languages, and `on`** — `on` lists where it shows, `glass`, `page` or both. A
+  `note` is optional, for whoever translates.
+- **A key is lowercase words joined by dots** — `settings.scan_files` reads in C++ as `tr::kSettingsScanFiles`, from
+  `language/strings.h`.
+- **A value is a `{name}`**, filled by `language::Format`. Both languages hold the same names, each in its own order. A
+  `%` is refused.
+- **`generate.py` writes nothing and exits 1 on a bad table** — a language missing or empty, a space at an end, values
+  that differ, a key given twice.
+- **`python3 components/language/generate.py --check`** also fails words typed into a screen's source, a key no code or
+  page uses, and a Chinese character the compiled fonts lack. The host tests run it, with `--test`, as `language_table`
+  (`bash tests/host/run.sh language_table`); the firmware's build does not.
+- **`NAMES` in `generate.py` lists the words a source may keep in English** — names of pictured controls and marks,
+  which the glass never draws, such as Welcome's picture descriptions and the footer's tile names. A word that is drawn
+  never goes there.
+- **A new Chinese character needs the fonts cut again**
+  ([TYPOGRAPHY §18](../.agents/skills/design-system/references/typography.md#18-compiled-fonts-and-glyph-ranges)).
+- **How the words are written** is the `ux-content` skill's
+  ([§6.6](../.agents/skills/ux-content/references/ux-content.md#66-ready-for-translation)).
+
+### What the build makes
+
+**`generate.py` turns the table into the firmware's constants and the setup page's dictionaries, so neither is edited by
+hand.**
+
+| Output | Holds | Made by |
+| --- | --- | --- |
+| `language/strings.h` | A `language::Text` constant for each `glass` key | The component's build and `tests/host/run.sh` (`--cpp`) |
+| `strings.cpp` | The languages, the keys and a row of words a key, as `lv_translation_add_static` takes them | The same |
+| `web/portal/src/strings.gen.ts` | A dictionary a language of the `page` texts, and the `Key` type; never committed | `npm run dev` and `npm run build`, before they start (`--ts`) |
+
+- **On the glass, a Chinese ellipsis is `⋯` (U+22EF)**, centred on the line. The table and the page keep `…`.
+
+### Why LVGL's translation module
+
+**FolloUp reads its words through LVGL's `lv_translation`, because ESP-IDF 6.1.1 has no internationalization
+component.** `CONFIG_LV_USE_TRANSLATION` turns the module on. The table has the shape of the one Espressif's ESP-Brookesia gives its own:
+`default`, `languages` and `texts`. Two choices are FolloUp's:
+
+- **Keyed by name, not by the English words** — a change of wording breaks no key, and a mistyped key does not compile.
+  LVGL answers an unknown key with the key, which would show on the glass.
+- **Fonts compiled at one bit a pixel, not drawn by FreeType** — no font engine runs on the device, and a stroke stays
+  solid black on a partial refresh
+  ([TYPOGRAPHY §18](../.agents/skills/design-system/references/typography.md#18-compiled-fonts-and-glyph-ranges)).
+
+### The setting and a change
+
+**The chosen language is the one NVS keeps, namespace `language`, key `code`, `en` or `zh_CN`, and English when it keeps
+none. The shown one is the one the glass's words are read in.** `language::Init` reads and shows it at boot, before the
+first screen. The two differ only between a choice and the redraw after it.
+
+### A change, and when it waits
+
+**A choice is kept first and drawn second, and `folloup/language_change.{h,cpp}` does the drawing for every way in.**
+Settings' and Welcome's Language drop-down and the setup page's write (`web_portal::PageWrite::kLanguage`) all go
+through it.
+
+1. `language::Choose` keeps the choice in NVS, from a task whose stack is in internal RAM (§11): LVGL's for the
+   drop-down, `portal_save` for the page (§10). It answers false and changes nothing when NVS refuses the write.
+2. `language_change::Apply` starts a 100 ms timer, which exists only while a redraw is due, and runs it on LVGL's next
+   pass.
+3. The timer calls `language::Show`, then `router::Rebuild`, which builds every open screen again in place (§7).
+
+- **Where the focus stands after a pick is the page's** — Settings leaves it on the drop-down. Welcome moves it to Next
+  before the rebuild, which keeps it there (`[P]` 2027-01-01,
+  [FOLLOUP_UI_PORT §18](FOLLOUP_UI_PORT.md#18-how-welcome-is-built)).
+
+- **A refused save keeps the old language.** The drop-down goes back to it and an error toast says
+  `tr::kLanguageChangeFailed`; the setup page is answered `save_failed`.
+- **The redraw is held** while an overlay is open, a recording or its save stands, a Format SD, an Archive or a Scan
+  files runs, or a toast's outcome stands. A wait toast alone does not hold it. The outcome is told once, so a rebuild
+  under it would lose it. No hook says when a hold ends, so the timer asks again.
+- **The redraw is one refresh**: on a V1.0 a 741 ms partial, done 1.34 s after the pick from Settings. It is a full
+  one when the refresh policy is due one: 1,581 ms, done after 2.23 s, for one of two picks made on Welcome (`[MEAS]` 2027-01-01).
+- **Locked, the lock screen changes at once** and the screens under it as it is unlocked.
+- **A rebuild the router refuses** for want of memory is tried again by the timer.
+
+| Known limit of a change from the setup page | Why |
+| --- | --- |
+| Time's rollers and its time zone, changed and not saved, go back to the clock's | `Rebuild` builds the page again from the model |
+| Welcome goes back to card 1, and the words of a summary, a transcript or a Vibe check card to their first page | The same |
+
+- **What a screen keeps over a rebuild, its `Make` begins and its `Create` leaves alone**: a list's page, Summaries'
+  choice, Wi-Fi's chosen network, and that the screen has been entered. A list is built on the page it showed, where
+  the walk is the same, so the router puts the ring back on the same row.
+- **A screen that another covers is built again with no entry**, and its news waits for the way back.
+
+### Words kept, and logic
+
+- **A list keeps what its rows are made from and words them in `View()`** (`live_lists.h`), again after a change: the
+  days' headers, times and lengths.
+- **`SetLive`'s word hook** writes Home's and the status bar's words in the shown language before either is read
+  (`model.h`).
+- **News from the table held while the screen is locked is kept as a `language::Text`** and worded when it is told
+  (`news.h`). News made from a value, as a network's name, keeps its first wording.
+- **Logic decides on a recording's tag, never on its word** — `recording_archive_service::RecordingTag` on the card and
+  `folloup::RecordTag` in the model (`model.h`); `KindWords` gives the word. The person's ruling (`[P]` 2027-01-01):
+  "There should be meta data when a user tags a recording, this meta data doesn't need to be translated it's just used
+  for the application's logic".
+- **Time's rollers stand in Chinese order**: AM/PM, hour, minute, then year, month, day.
+
+### Where a Chinese line ends
+
+**`widgets::SetWrappedWords` (`widgets/wrap.h`) sets wrapped words, with the break moved back where LVGL would start a
+line with closing punctuation, end one with an opening mark (“ ‘ （ 《 「 『 【) or part a figure from its Chinese unit.**
+LVGL breaks between any two Chinese characters. Words with no Chinese are set as they are, and LVGL's break stands
+where moving it would take the whole line.
+
+- **It sets** the words of dialogs, toasts, banners, carousel cards' titles and words, text views, empty blocks
+  (`SetEmptyBlockWords`) and Vibe check's reason. A label set another way breaks as LVGL does.
+- **The label's text may hold the added breaks.** Compare the words given to the widget (`ToastSays`,
+  `TextViewWords`), never the label's.
+- **Call it again when the width or the font changes**, with the words, not the label's text.
+- **The setup page breaks its Chinese lines with one CSS rule**, `html:lang(zh-Hans) { word-break: keep-all;
+  overflow-wrap: break-word; }` (`web/portal/src/styles.css`). A line breaks at punctuation and spaces, never inside a
+  word, but a run too long for a line of text still breaks.
+
+### What follows the language, and what stays English
+
+- **The prompt asks Gemini to transcribe in the language spoken, any Chinese in Simplified characters** — the glass's
+  fonts hold no Traditional list (`kTranscriptPrompt`).
+- **The prompt asks Gemini to write a summary in the chosen language**, whatever the recordings are spoken in
+  (`BuildSummaryInstructionText`). One already on the card stays as it is until it is summarized again.
+- **These stay English:** logs, the console's and the bench's words, the card's file names, the access point's name, the
+  prompts to Gemini, and product names. The bench build's `hw_test` screens are outside the table too.
+
+### Traps
+
+**Three traps: words left in the old language, a `Text` read off LVGL's lock, and a buffer sized for English.**
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Words stay in the old language after a change | A `const char *` taken from a `Text` points at that language's words | Keep the `Text`, and read it again where the words are drawn |
+| A crash or a torn word from another task | A `Text` read is an LVGL call | Read it only under LVGL's lock |
+| Chinese cut short, or a buffer that holds half the words | A byte buffer sized for English: a Chinese character is 3 bytes | Size it for the Chinese; `language::Format` cuts at a character's edge |
+
+### Open items of the language
+
+**A V1.0 with no card has shown the Chinese; a V2.0, a card's lists and what Gemini returns are not yet seen.**
+
+| Item | Status | Unblocked by |
+| --- | --- | --- |
+| The Chinese on the glass. A V1.0 with no card drew Home, the lists' empty pages, Settings, Wi-Fi, Time, the lock screen and Welcome's six cards whole, took changes from Settings and Welcome, and came up in Chinese after a restart (`[MEAS]` 2027-01-01) | Open `[?]` | A V2.0; on both, the lists, Details, the sheets and a Summary with a card in, and a change from the setup page |
+| The language in `KEPT`, the release's list of what a flash keeps (§8) | Open | The next package: `make_dist.py` names it in the same change |
+| What Gemini returns for the two prompts: a transcript of Chinese speech in Simplified, and a summary in the chosen language | Open `[?]` | A recording transcribed and summarized against Gemini in each language |

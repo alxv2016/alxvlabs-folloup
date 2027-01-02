@@ -15,6 +15,7 @@
 #include <ctime>
 
 #include "../../components/folloup/live_rules.h"
+#include "language/language.h"
 
 using folloup::Banner;
 using folloup::live_rules::FromArchive;
@@ -335,6 +336,40 @@ void TestAccessPointName()
     Check(std::strcmp(kAccessPointAddress, "192.168.4.1") == 0, "the setup address, the old's ap_url less http://");
 }
 
+// The same rules in Chinese, from the table's formats: the date, the day headers, a length and the free space
+// (APP_ARCHITECTURE §13). Each fits its buffer whole.
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    std::tm t = {};
+    t.tm_year = 2026 - 1900;
+    t.tm_mon = 10;
+    t.tm_mday = 29;
+    t.tm_wday = 0;
+    char weekday[16];
+    char date[24];
+    folloup::live_rules::DateWords(t, weekday, sizeof weekday, date, sizeof date);
+    Check(std::strcmp(weekday, "星期日") == 0 && std::strcmp(date, "2026年11月29日") == 0, "星期日, 2026年11月29日");
+
+    const CivilDay today = {2026, 11, 29};
+    const auto header = [](const CivilDay &day, const CivilDay *now, const char *want) {
+        char out[folloup::live_rules::kDayLabelSize];
+        folloup::live_rules::DayLabel(day, now, out, sizeof out);
+        if (std::strcmp(out, want) != 0) {
+            std::printf("      got \"%s\", want \"%s\"\n", out, want);
+            return false;
+        }
+        return true;
+    };
+    Check(header({2026, 11, 29}, &today, "今天") && header({2026, 11, 28}, &today, "昨天"), "今天 and 昨天");
+    Check(header({2026, 11, 26}, &today, "11月26日 周四"), "this year: the month, the day, the weekday");
+    Check(header({2025, 11, 26}, &today, "2025年11月26日 周三"), "another year: the year first, the longest header");
+    Check(header({2026, 11, 29}, nullptr, "2026年11月29日 周日"), "with no clock, every day has its year");
+    Check(Length(8000, "8 秒") && Length(125000, "125 秒"), "a length in seconds");
+    Check(Free(30494613504ULL, "剩余 28.4 GB") && Free(1023, "剩余 1023 B"), "the free space");
+    language::Show(language::Language::kEnglish);
+}
+
 int main()
 {
     TestAccessPointName();
@@ -355,6 +390,7 @@ int main()
     TestUnread();
     TestHours();
     TestDateWords();
+    TestChinese();
     std::printf("live rules test: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

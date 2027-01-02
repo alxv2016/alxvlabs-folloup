@@ -28,11 +28,14 @@
 #include "../../components/folloup/footer.h"
 #include "../../components/folloup/home.h"
 #include "../../components/folloup/model.h"
+#include "../../components/folloup/news.h"
 #include "../../components/folloup/sticky.h"
-#include "../../components/folloup/words.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -798,8 +801,8 @@ void TestEmpty()
     lv_obj_t *empty = folloup::followups::EmptyState();
     Check(!lv_obj_has_flag(empty, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(Tl().frame, LV_OBJ_FLAG_HIDDEN), "no follow-ups: the empty state shows and the timeline does not");
     Check(TextOf(Child(empty, 1)) == "No follow-ups yet", "the empty words are 'No follow-ups yet'");
-    Check(std::string(folloup::words::kNoFollowups) == "No follow-ups yet" && std::string(folloup::words::kNoCard) == "No SD card" &&
-              std::string(folloup::words::kTranscribing) == "Transcribing\xE2\x80\xA6" && std::string(folloup::words::kNoTranscript) == "No transcript",
+    Check(std::string(tr::kFollowupsEmpty) == "No follow-ups yet" && std::string(tr::kCommonNoSdCard) == "No SD card" &&
+              std::string(tr::kCommonTranscribing) == "Transcribing\xE2\x80\xA6" && std::string(tr::kCommonNoTranscript) == "No transcript",
           "the shared words are the approved table's, in one place");
     const Box pin = Coords(Child(empty, 0));
     Check(pin.W() == 42 && pin.H() == 56 && pin.x1 == 219 && pin.y1 == 347, "the pin is 42 by 56 at (219, 347): the 64 px art box, centred on the band");
@@ -1483,6 +1486,101 @@ bool Start()
     return true;
 }
 
+// The world language_followups_zh_mock1 draws: today is 29 November, and three follow-ups.
+std::vector<RecordingEntry> ChineseCard()
+{
+    using T = RecordingTag;
+    return {
+        Followup("rec-01", T::kNote, Nov(29, 10, 20), 7000, "给3D打印机换一个0.4mm喷嘴，再调一次平台"),
+        Followup("rec-02", T::kTask, Nov(28, 15, 40), 4000, "订购USB-C连接器和一卷黑色耗材", true),
+        Followup("rec-03", T::kIdea, Nov(25, 9, 15), 6000, "Check the solder joints on the board"),
+    };
+}
+
+// A wrapped Chinese toast's label also holds where its lines end: the screen that asks what the toast says is answered by
+// the words, not by the label.
+void TestChineseToasts()
+{
+    int broken = 0;
+    for (const language::Text *news : {&tr::kTranscribeLimit, &tr::kCommonStillTranscribing, &tr::kCommonNoCardUnchanged,
+                                       &tr::kFollowupAddNoCard, &tr::kRecordSavedLimit, &tr::kRecordSavedNoTranscript}) {
+        folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kError, *news, folloup::kFooterToastLowest);
+        Settle();
+        Check(folloup::ToastSays(*news), "the news standing is the news told: " + ToastWords());
+        const int lines = widgets::ToastLinesFor(*news);
+        Check(lv_obj_get_height(widgets::ToastNow().box) == 32 + 32 * lines, "it is drawn in the lines it was measured to take (" + std::to_string(lines) + "): " + ToastWords());
+        broken += ToastWords() != std::string(static_cast<const char *>(*news)) ? 1 : 0;
+        widgets::ClearToast();
+        Settle();
+    }
+    Check(broken > 0, "at least one of them holds an added line break (" + std::to_string(broken) + ")");
+    // Two full lines of fourteen characters, until the rule takes one down so that no line starts with the 。: then the
+    // words need a third line, which a count of the words as written does not see.
+    std::string long_by_rule;
+    for (int i = 0; i < 28; ++i) {
+        long_by_rule += i == 14 ? "。" : "中";
+    }
+    const int lines = widgets::ToastLinesFor(long_by_rule.c_str());
+    Check(lines == 3, "the added break's own line is counted (" + std::to_string(lines) + ")");
+    widgets::ShowToast(lv_screen_active(), widgets::ToastKind::kError, long_by_rule.c_str(), folloup::kFooterToastLowest);
+    Settle();
+    Check(lv_obj_get_height(widgets::ToastNow().box) == 128, "and it is drawn on three lines: " + ToastWords());
+    widgets::ClearToast();
+    Settle();
+}
+
+// Follow-ups in Chinese, as language_followups_zh_mock1 and language_dialog_zh_mock1 draw it, with its empty states
+// (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    const auto open = [](const std::vector<RecordingEntry> &listing, bool mounted) {
+        OpenOver({}, mounted);
+        world::now = world::At(2026, 11, 29, 10, 42);
+        world::listing = listing;
+        world::Boot();
+        Settle();
+        router::PopToRoot();
+        router::PushRoute("followups");
+        Settle();
+    };
+    const auto whole = [](const char *what) {
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(what) + " is whole in Chinese" + faults);
+    };
+    open(ChineseCard(), true);
+    whole("Follow-ups");
+    SaveFrame("zh_rest");
+    // The news as language_toast_zh_mock1 draws it over this page.
+    folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kError, tr::kTranscribeLimit, folloup::kFooterToastLowest);
+    Settle();
+    whole("a failed transcription's news");
+    SaveFrame("zh_toast");
+    widgets::ClearToast();
+    Settle();
+    TestChineseToasts();
+    Ring(0);
+    Click(RowOf(0));
+    whole("a follow-up's sheet");
+    SaveFrame("zh_sheet");
+    Click(lv_group_get_obj_by_index(lvgl_display::Group(), 2));
+    if (lv_obj_t *fo = lv_group_get_focused(lvgl_display::Group())) lv_obj_add_state(fo, LV_STATE_FOCUS_KEY);
+    Settle();
+    whole("the Delete dialog");
+    SaveFrame("zh_dialog");
+    widgets::CloseDialog();
+    Settle();
+    for (const bool mounted : {true, false}) {
+        open({}, mounted);
+        whole(mounted ? "Follow-ups with none" : "Follow-ups with no card");
+        SaveFrame(mounted ? "zh_empty" : "zh_nocard");
+    }
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 }  // namespace
 
 int main()
@@ -1508,6 +1606,7 @@ int main()
     TestStrikeRows();
     TestLive();
     TestLiveCovered();
+    TestChinese();
     if (s_geo != nullptr) {
         std::fclose(s_geo);
     }

@@ -3,6 +3,7 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "news.h"
 #include "request_button.h"
@@ -15,18 +16,6 @@ namespace folloup::details {
 namespace dt = design_tokens;
 
 namespace {
-
-// The words only Details says (settings_record_details_strings1's section 3 and strings2); the ones the screens share are words.h's. A curly apostrophe is \xE2\x80\x99.
-constexpr const char *kNoDate = "Details";
-constexpr const char *kNoTime = "Time not set";
-constexpr const char *kNoTranscriptYet = "No transcript yet";
-constexpr const char *kBack = "Back";
-constexpr const char *kTranscribe = "Transcribe";
-// Why Transcribe cannot work with Gemini not ready: one line for a missing key and a rejected one, the empty block's line and Transcribe's linked reason (never a toast).
-constexpr const char *kNeedsGemini = "Transcribing needs Gemini. Check its key on the FolloUp setup page.";
-// Why Transcribe waits while another recording is being transcribed (the ux-content-writer's option A, FOLLOUP_UI_PORT §5): the table has no line for it. The same place and
-// type as Gemini's, and as linked a reason.
-constexpr const char *kOtherBusy = "Another recording is being transcribed. Try again when it\xE2\x80\x99s done.";
 
 // The column is the glass less Home's `md` either side, as Follow-ups', Summary and Vibe check are. From the top: the title `md` under the bar, the header line `md` under the
 // title, the words `step-gap` under the line, Back `lg` under the words, standing on the footer's room (FOLLOUP_UI_PORT §13).
@@ -71,13 +60,14 @@ bool TranscribeOff(const DetailsData &data)
     return AudioOnly(data) && (Busy(data) || data.other_busy || !data.gemini);
 }
 
-// The empty block's line: "No transcript yet", or the cause that disables Transcribe when there is one and no toast says it.
+// The empty block's line: "No transcript yet", or the cause that disables Transcribe when there is one and no toast says it. One cause line for a missing key and
+// a rejected one; it is also Transcribe's linked reason (never a toast). Another recording being transcribed is the other cause (FOLLOUP_UI_PORT §5).
 const char *EmptyLine(const DetailsData &data)
 {
     if (!data.gemini) {
-        return kNeedsGemini;
+        return tr::kDetailsNeedsGemini;
     }
-    return data.other_busy ? kOtherBusy : kNoTranscriptYet;
+    return data.other_busy ? tr::kDetailsAnotherTranscribing : tr::kDetailsNoTranscript;
 }
 
 // Why Transcribe is disabled, said in words the screen already shows and linked to it: the toast showing while this recording's transcription is made, the line in the empty block
@@ -133,11 +123,11 @@ bool FocusIsDetails()
 void ShowRecording(const DetailsData &data)
 {
     const DetailsItem &item = data.item;
-    lv_label_set_text(s.p.title, item.date != nullptr ? item.date : kNoDate);
+    lv_label_set_text(s.p.title, item.date != nullptr ? item.date : tr::kDetailsTitle);
     widgets::SetRecordLine(s.p.line, {.audio_only = AudioOnly(data),
-                                      .time = item.time != nullptr ? item.time : kNoTime,
+                                      .time = item.time != nullptr ? item.time : tr::kCommonTimeNotSet,
                                       .duration = item.duration,
-                                      .tag = item.tag,
+                                      .tag = KindWords(item.kind),
                                       .pinned = item.pinned});
     if (item.has_transcript) {
         widgets::SetTextView(s.p.words, item.words);
@@ -211,7 +201,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = MakeTitle(root, kNoDate);
+    s.p.title = MakeTitle(root, tr::kDetailsTitle);
     s.p.line = widgets::MakeRecordLine(root, kColumnW, widgets::RecordLineLook::kRow);
     lv_obj_add_flag(s.p.line.root, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.line.root, kColumnX, kLineY);
@@ -232,9 +222,9 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_flag(s.p.empty, LV_OBJ_FLAG_HIDDEN);
 
     // The foot, in the walk's order: Back alone, or Back beside Transcribe, the black action last. Back is the outline either way.
-    s.p.back = Foot(root, kBack, widgets::ButtonVariant::kOutline, kColumnW, kColumnX, OnBack);
-    s.p.back_half = Foot(root, kBack, widgets::ButtonVariant::kOutline, kHalfW, kColumnX, OnBack);
-    s.p.transcribe = Foot(root, kTranscribe, widgets::ButtonVariant::kAction, kHalfW, kColumnX + kHalfW + dt::kSpacingMd, OnTranscribe);
+    s.p.back = Foot(root, tr::kCommonBack, widgets::ButtonVariant::kOutline, kColumnW, kColumnX, OnBack);
+    s.p.back_half = Foot(root, tr::kCommonBack, widgets::ButtonVariant::kOutline, kHalfW, kColumnX, OnBack);
+    s.p.transcribe = Foot(root, tr::kDetailsTranscribe, widgets::ButtonVariant::kAction, kHalfW, kColumnX + kHalfW + dt::kSpacingMd, OnTranscribe);
 
     s.p.footer = MakeFooterAtFoot(root);
 

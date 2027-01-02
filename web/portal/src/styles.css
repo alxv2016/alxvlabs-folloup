@@ -7,6 +7,9 @@
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
+/* Chinese breaks a line at its punctuation and spaces, never inside a word; a run too long for a line of text still
+   breaks (APP_ARCHITECTURE §13). */
+html:lang(zh-Hans) { word-break: keep-all; overflow-wrap: break-word; }
 body { font: var(--type-portal-body); background: var(--color-portal-page); color: var(--color-portal-foreground); -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
 [data-icon], [data-logo] { display: inline-flex; flex: none; }
@@ -18,6 +21,11 @@ small { display: block; font: var(--type-portal-caption); color: var(--color-por
 small.ok { color: var(--color-portal-success); }
 small.err { color: var(--color-portal-destructive); }
 .grow { flex: 1; min-width: 0; }
+/* A network's name is up to 32 bytes with perhaps no space to break at: wherever it is drawn, alone in a row or a title
+   or inside a line's words, it takes the lines it needs and never widens what holds it past the page
+   (APP_ARCHITECTURE §10). In a row, a name of two lines or more keeps clear of the dividers; one line sits as before. */
+.ssid { overflow-wrap: anywhere; }
+.join > .ssid { padding-block: var(--space-portal-inline); }
 .spacer { width: var(--size-portal-icon); flex: none; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* heard, not seen */
 

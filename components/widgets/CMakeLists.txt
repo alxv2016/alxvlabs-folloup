@@ -59,9 +59,10 @@ idf_component_register(SRCS "src/internal/base.cpp"
                             "src/empty_state.cpp"
                             "src/timeline.cpp"
                             "src/layout.cpp"
+                            "src/wrap.cpp"
                             "marks/marks.c"
                             "marks/art.c"
                        INCLUDE_DIRS "include"
                        PRIV_INCLUDE_DIRS "src"
                        REQUIRES design_tokens lvgl__lvgl ui
-                       PRIV_REQUIRES lvgl_display router mbedtls)
+                       PRIV_REQUIRES language lvgl_display router mbedtls)

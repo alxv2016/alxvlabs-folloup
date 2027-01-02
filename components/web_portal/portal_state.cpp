@@ -1,7 +1,8 @@
 // The state the setup page shows (web/portal/contract.json's "state" shape): Byte 90's state read, trimmed to the
-// three parts FolloUp's page has, Wi-Fi, the Gemini key and the time (APP_ARCHITECTURE §10). One GET answers it, and
-// every write answers the same object. It reads only the services' public calls, each safe
-// from any task, so it runs on the server's task with no lock of its own.
+// parts FolloUp's page has, Wi-Fi, the Gemini key, the time and the language (APP_ARCHITECTURE §10). One GET answers
+// it, and every write answers the same object. It reads only the services' public calls, each safe from any task, so
+// it runs on the server's task with no lock of its own. It carries no words: the page names a zone by its name, in the
+// language the state gives (APP_ARCHITECTURE §13).
 
 #include "portal_state.h"
 
@@ -11,21 +12,13 @@
 #include <string>
 
 #include "gemini_service.h"
+#include "language/language.h"
 #include "portal_logic.h"
 #include "timezone_service.h"
 #include "wifi_service.h"
 
 namespace web_portal {
 namespace {
-
-// The glass's words for the zones, in timezone_service's order: Time's dropdown's (the folloup feature's model, which
-// this restates as a feature's own; tests/host/portal_state_test holds the two together).
-constexpr const char *kZoneLabels[timezone_service::kZoneCount] = {
-    "Eastern Time",        "Central Time",        "Mountain Time", "Pacific Time", "Alaska Time",
-    "Hawaii Time",         "UTC",                 "UK Time",       "Central Europe Time",
-    "Eastern Europe Time", "Japan Time",          "China Time",    "Australia Eastern",
-    "Australia Central",   "Australia Western",
-};
 
 // Every add checked: one that fails, internal RAM short, marks the answer failed, so BuildState gives null and the
 // page is told the contract's error rather than a state with keys missing. An item that could not be added is freed.
@@ -94,7 +87,6 @@ void AddTime(Builder &b, cJSON *state)
         const char *name = timezone_service::ZoneName(i);
         cJSON *one = cJSON_CreateObject();
         b.Text(one, "name", name != nullptr ? name : "");
-        b.Text(one, "label", kZoneLabels[i]);
         b.Push(zones, one);
     }
     b.Number(obj, "earliest_year", kEarliestYear);
@@ -211,6 +203,7 @@ cJSON *BuildState()
     }
     Builder b;
     b.Number(state, "api", kApiVersion);
+    b.Text(state, "language", language::Code(language::Chosen()));  // the chosen one, which the glass may not show yet
     AddTime(b, state);
     AddWifi(b, state);
     AddKeys(b, state);

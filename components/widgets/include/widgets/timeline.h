@@ -62,7 +62,7 @@ inline constexpr int32_t kTimelineBand = 530;
 Timeline MakeTimeline(lv_obj_t *parent, const TimelineConfig &config);
 // Fills the timeline with `days` (newest first; the arrays and their strings need only outlive the call), pages it, and lands on the page of
 // recording `focus` (across every day; -1 or past the end: the first) with the focus on it — ringed if the focus that was in the timeline
-// was. The timeline keeps its own copy of the data; call it again to change it.
+// was. With -1 and the focus on a control outside the timeline, the page shown stays. The timeline keeps its own copy of the data; call it again to change it.
 void SetTimeline(const Timeline &timeline, const TimelineDay *days, int day_count, int focus = -1);
 // Ticks or unticks the box of recording `index` in place, strikes its words through or clears the line, and says the counter again: a completed
 // follow-up keeps its row, so nothing else moves.
@@ -74,5 +74,6 @@ lv_obj_t *TimelineRow(const Timeline &timeline, int index);
 int TimelineRows(const Timeline &timeline);  // every recording, built or not
 int TimelinePage(const Timeline &timeline);   // 0-based
 int TimelinePages(const Timeline &timeline);
+int TimelineTop(const Timeline &timeline);    // the first recording of the page shown, across every day; -1 with none
 
 }  // namespace widgets

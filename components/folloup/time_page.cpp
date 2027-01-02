@@ -6,6 +6,8 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "news.h"
 #include "request_button.h"
 #include "router/router.h"
@@ -16,33 +18,22 @@
 
 namespace folloup::time_page {
 namespace dt = design_tokens;
-namespace tr = time_rules;
 
 namespace {
 
-// The words only Time says: `time_strings2.md` (FOLLOUP_UI_PORT §5, §17). A curly apostrophe is \xE2\x80\x99 and the ellipsis \xE2\x80\xA6.
-constexpr const char *kTitle = "Time";
-constexpr const char *kZoneName = "Time zone";  // the field's name above it, and the select sheet's title
-constexpr const char *kHour = "Hour";
-constexpr const char *kMinute = "Minute";
-constexpr const char *kMeridiem = "AM/PM";
-constexpr const char *kMonth = "Month";
-constexpr const char *kDay = "Day";
-constexpr const char *kYear = "Year";
-constexpr const char *kSave = "Save";
-constexpr const char *kSync = "Sync";
-constexpr const char *kSaved = "Time saved";
-constexpr const char *kSaveFailed = "Couldn\xE2\x80\x99t save the time. Try again.";
-constexpr const char *kSyncWait = "Syncing time\xE2\x80\xA6";
-constexpr const char *kSynced = "Time synced";
-constexpr const char *kSyncFailed = "Couldn\xE2\x80\x99t sync the time. Try again.";
-// The accessible names that differ from the drawn words (`time_strings2.md`): never drawn, the device has no screen reader.
+// The accessible names that differ from the drawn words (`time_strings2.md`): never drawn, the device has no screen reader, so they are not in the
+// words' table.
 constexpr const char *kMeridiemName = "AM or PM";
 constexpr const char *kSaveName = "Save time";
 constexpr const char *kSyncName = "Sync time";
 constexpr const char *kMonthNames[12] = {"January", "February", "March",     "April",   "May",      "June",
                                          "July",    "August",   "September", "October", "November", "December"};
-constexpr const char *kAmPm[2] = {"AM", "PM"};
+
+// AM or PM as the roller draws it.
+const char *AmPm(bool pm)
+{
+    return pm ? tr::kTimePm : tr::kTimeAm;
+}
 
 // The column is `edge`, 24 px, in from the glass's sides, 432 wide, as Settings' and Wi-Fi's are. From the top: the title `lg` under the status bar; the zone's name and field, `lg` under it; the
 // time row's rollers with their names; `lg`; the date row's; and Sync and Save anchored `xl` over the footer's tiles, `step-gap` apart, half the column each, as Wi-Fi's Scan and Connect are.
@@ -86,8 +77,9 @@ struct State {
     bool pending_page = false;  // and it is the setup page's: shown unless the rollers hold an edit (RollersHeld)
     bool sync_took_edits = false;  // Sync cleared `edited` and `time_edited` for the network's time to replace the rollers; a sync that fails gives the rollers' edit back
     bool time_edited_before = false, net_pending_before = false;  // what Sync found: the rollers' edit, and a network time that waited for an open roller
-    lv_obj_t *parked = nullptr;       // the Year roller, where the ring waits while Save is disabled; nullptr when it was not ringed on Save
+    lv_obj_t *parked = nullptr;       // the last roller, where the ring waits while Save is disabled; nullptr when it was not ringed on Save
     lv_obj_t *parked_sync = nullptr;  // and while Sync is
+    lv_obj_t *last_roller = nullptr;  // the walk's roller before Sync: Year, and Day in Chinese
 };
 State s;
 
@@ -103,7 +95,7 @@ void LinkReason(const TimeData &data);
 void OnToastGone()
 {
     if (s.p.root != nullptr && s.active && SyncBusy(Time())) {
-        ShowNews(s.p.root, widgets::ToastKind::kWait, kSyncWait, kFootButtonToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kWait, tr::kTimeSyncWait, kFootButtonToastLowest);
         LinkReason(Time());
     }
 }
@@ -152,7 +144,7 @@ TimeClock RollersClock()
 // The Day roller stops at the chosen month's last day, leap years counted, and a day past it comes in to it (the person's ruling, FOLLOUP_UI_PORT §5).
 void ClampDay()
 {
-    widgets::SetRollerCount(s.p.day, tr::DaysInMonth(widgets::RollerValue(s.p.year), widgets::RollerValue(s.p.month)));
+    widgets::SetRollerCount(s.p.day, time_rules::DaysInMonth(widgets::RollerValue(s.p.year), widgets::RollerValue(s.p.month)));
 }
 
 // The rollers on `clock`, except a roller that is open for editing, which is left as it is; the screen shows the rest when it closes (`net_pending`).
@@ -263,7 +255,7 @@ void TellSave(const TimeRequest &request)
     if ((!done && request.phase != TimePhase::kFailed) || request.told) {
         return;
     }
-    ShowNews(s.p.root, done ? widgets::ToastKind::kDone : widgets::ToastKind::kError, done ? kSaved : kSaveFailed, kFootButtonToastLowest);
+    ShowNews(s.p.root, done ? widgets::ToastKind::kDone : widgets::ToastKind::kError, done ? tr::kTimeSaved : tr::kTimeSaveFailed, kFootButtonToastLowest);
     MarkTimeSaveTold();
 }
 
@@ -279,13 +271,13 @@ void TellSync(const TimeRequest &request)
     case TimePhase::kIdle:
         break;
     case TimePhase::kStarted:
-        ShowNews(s.p.root, widgets::ToastKind::kWait, kSyncWait, kFootButtonToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kWait, tr::kTimeSyncWait, kFootButtonToastLowest);
         break;
     case TimePhase::kSucceeded:
-        ShowNews(s.p.root, widgets::ToastKind::kDone, kSynced, kFootButtonToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kDone, tr::kTimeSynced, kFootButtonToastLowest);
         break;
     case TimePhase::kFailed:
-        ShowNews(s.p.root, widgets::ToastKind::kError, kSyncFailed, kFootButtonToastLowest);
+        ShowNews(s.p.root, widgets::ToastKind::kError, tr::kTimeSyncFailed, kFootButtonToastLowest);
         break;
     case TimePhase::kOffline:
         break;  // the model's guard: Sync is disabled with no network joined, so a press never reaches it and nothing is told
@@ -310,14 +302,14 @@ void Tell(const TimeData &data)
     }
 }
 
-// Save and Sync are both disabled while a sync runs, in the kit's disabled face, the wait toast their linked reason; the ring waits on the Year roller before the one it was on and goes back
+// Save and Sync are both disabled while a sync runs, in the kit's disabled face, the wait toast their linked reason; the ring waits on the walk's roller before Sync (Year, or Day in Chinese) and goes back
 // when the sync ends, if the person has not moved it, as Summarize's does (FOLLOUP_UI_PORT §9, §17). Their words stay "Save" and "Sync": the approved words have no busy label.
 // Sync is disabled too while no network is joined, the same face: Save keeps the rollers' time with no network, so it stays enabled. A ring on Sync when the network goes moves to Year and, as
 // for any button disabled for a cause, is not given back when the cause clears (DESIGN → Components → States → Busy; the person, 2026-12-25: "sync with no wifi saves nothing, should be disabled button").
 void ShowButtons(const TimeData &data)
 {
-    SetButtonOff(s.p.sync, SyncBusy(data) || !data.connected, SyncBusy(data), s.p.year.root, s.parked_sync, /*park_unringed=*/false);
-    SetButtonOff(s.p.save, SyncBusy(data), SyncBusy(data), s.p.year.root, s.parked, /*park_unringed=*/false);
+    SetButtonOff(s.p.sync, SyncBusy(data) || !data.connected, SyncBusy(data), s.last_roller, s.parked_sync, /*park_unringed=*/false);
+    SetButtonOff(s.p.save, SyncBusy(data), SyncBusy(data), s.last_roller, s.parked, /*park_unringed=*/false);
 }
 
 // Why they are disabled, said in words the screen already shows and linked to them: the wait toast. Called after the toast is told, so the wait's words exist.
@@ -389,6 +381,56 @@ void OnSync(lv_event_t *)
     Apply(data, Status());
 }
 
+// The time, then the date: each a row of three rollers, made in the order they are drawn, which is the walk's. Chinese
+// puts AM or PM before the hour, as it says them, and the year before the month and the day (APP_ARCHITECTURE §13).
+void BuildTimeRow(const TimeData &data, bool chinese)
+{
+    s.p.time_row = RollerRow(s.p.root, kTimeY);
+    const auto make_meridiem = [&data] {
+        widgets::RollerSpec meridiem{};
+        meridiem.name = tr::kTimeAmpm;
+        meridiem.count = 2;
+        meridiem.label = [](int index, char *, size_t, void *) -> const char * { return AmPm(index == 1); };
+        meridiem.selected = data.clock.pm ? 1 : 0;
+        meridiem.step = 1;
+        s.p.meridiem = widgets::MakeRoller(s.p.time_row, meridiem);
+    };
+    if (chinese) {
+        make_meridiem();
+    }
+    s.p.hour = widgets::MakeNumberRoller(s.p.time_row, tr::kTimeHour, 1, 12, 1, 2, true, data.clock.hour);
+    s.p.minute = widgets::MakeNumberRoller(s.p.time_row, tr::kTimeMinute, 0, 59, 1, 2, true, data.clock.minute);
+    if (chinese) {
+        SetRowWidths(s.p.meridiem, s.p.hour, s.p.minute);
+    } else {
+        make_meridiem();
+        SetRowWidths(s.p.hour, s.p.minute, s.p.meridiem);
+    }
+}
+
+void BuildDateRow(const TimeData &data, bool chinese)
+{
+    s.p.date_row = RollerRow(s.p.root, kDateY);
+    const auto make_year = [&data] {
+        s.p.year = widgets::MakeNumberRoller(s.p.date_row, tr::kTimeYear, time_rules::kFirstYear, time_rules::kLastYear, 1, 4, false, data.clock.year);
+    };
+    if (chinese) {
+        make_year();
+    }
+    s.p.month = widgets::MakeNumberRoller(s.p.date_row, tr::kTimeMonth, 1, 12, 1, 2, true, data.clock.month);
+    s.p.day = widgets::MakeNumberRoller(s.p.date_row, tr::kTimeDay, 1, 31, 1, 2, false, data.clock.day);
+    if (chinese) {
+        SetRowWidths(s.p.year, s.p.month, s.p.day);
+        s.last_roller = s.p.day.root;
+    } else {
+        make_year();
+        SetRowWidths(s.p.month, s.p.day, s.p.year);
+        s.last_roller = s.p.year.root;
+    }
+    ClampDay();
+    widgets::SetRollerValue(s.p.day, data.clock.day);
+}
+
 void BuildPage()
 {
     lv_obj_t *root = s.p.root;
@@ -396,30 +438,13 @@ void BuildPage()
 
     // The zone: its name above the field, the field a stop; OK opens the select sheet, the sheet's title the field's name.
     lv_obj_t *zone_host = widgets::MakePlaced(root, kColumnX, kZoneY, kColumnW, kZoneH);
-    s.p.zone = widgets::MakeDropdown(zone_host, kZoneName, TimeZoneNames(), kTimeZoneCount, data.zone, widgets::DropdownName::kAbove);
+    s.p.zone = widgets::MakeDropdown(zone_host, tr::kTimeZone, TimeZoneNames(), kTimeZoneCount, data.zone, widgets::DropdownName::kAbove);
     lv_obj_add_event_cb(s.p.zone->field, OnZoneChosen, LV_EVENT_VALUE_CHANGED, nullptr);
     lv_obj_add_event_cb(s.p.zone->field, OnZonePicked, LV_EVENT_READY, nullptr);
 
-    // The time, then the date: each a row of three rollers in the walk's order.
-    s.p.time_row = RollerRow(root, kTimeY);
-    s.p.hour = widgets::MakeNumberRoller(s.p.time_row, kHour, 1, 12, 1, 2, true, data.clock.hour);
-    s.p.minute = widgets::MakeNumberRoller(s.p.time_row, kMinute, 0, 59, 1, 2, true, data.clock.minute);
-    widgets::RollerSpec meridiem{};
-    meridiem.name = kMeridiem;
-    meridiem.count = 2;
-    meridiem.label = [](int index, char *, size_t, void *) { return kAmPm[index == 1 ? 1 : 0]; };
-    meridiem.selected = data.clock.pm ? 1 : 0;
-    meridiem.step = 1;
-    s.p.meridiem = widgets::MakeRoller(s.p.time_row, meridiem);
-    SetRowWidths(s.p.hour, s.p.minute, s.p.meridiem);
-
-    s.p.date_row = RollerRow(root, kDateY);
-    s.p.month = widgets::MakeNumberRoller(s.p.date_row, kMonth, 1, 12, 1, 2, true, data.clock.month);
-    s.p.day = widgets::MakeNumberRoller(s.p.date_row, kDay, 1, 31, 1, 2, false, data.clock.day);
-    s.p.year = widgets::MakeNumberRoller(s.p.date_row, kYear, tr::kFirstYear, tr::kLastYear, 1, 4, false, data.clock.year);
-    SetRowWidths(s.p.month, s.p.day, s.p.year);
-    ClampDay();
-    widgets::SetRollerValue(s.p.day, data.clock.day);
+    const bool chinese = language::Shown() == language::Language::kChinese;
+    BuildTimeRow(data, chinese);
+    BuildDateRow(data, chinese);
     for (widgets::Roller *roller : kRollers) {
         lv_obj_add_event_cb(roller->root, OnRollerKept, LV_EVENT_VALUE_CHANGED, nullptr);
         lv_obj_add_event_cb(roller->root, OnRollerState, LV_EVENT_STATE_CHANGED, nullptr);
@@ -427,11 +452,11 @@ void BuildPage()
 
     // Sync, the outline, then Save, the page's one action: half the column each, `step-gap` apart, as Wi-Fi's Scan and Connect.
     // Sync is made before Save because the focus walk follows creation order (both are IGNORE_LAYOUT).
-    s.p.sync = widgets::MakeButton(root, kSync, widgets::ButtonVariant::kOutline, kButtonW);
+    s.p.sync = widgets::MakeButton(root, tr::kTimeSync, widgets::ButtonVariant::kOutline, kButtonW);
     lv_obj_add_flag(s.p.sync, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.sync, kColumnX, kSaveY);
     lv_obj_add_event_cb(s.p.sync, OnSync, LV_EVENT_CLICKED, nullptr);
-    s.p.save = widgets::MakeButton(root, kSave, widgets::ButtonVariant::kAction, kButtonW);
+    s.p.save = widgets::MakeButton(root, tr::kCommonSave, widgets::ButtonVariant::kAction, kButtonW);
     lv_obj_add_flag(s.p.save, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.p.save, kColumnX + kButtonW + dt::kSpacingStepGap, kSaveY);
     lv_obj_add_event_cb(s.p.save, OnSave, LV_EVENT_CLICKED, nullptr);
@@ -448,7 +473,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
 
-    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kColumn);
+    s.p.title = widgets::MakePageTitle(root, tr::kTimeTitle, widgets::TitleSpot::kColumn);
 
     BuildPage();
     s.p.footer = MakeFooterAtFoot(root, Here::kTime);
@@ -532,19 +557,19 @@ const char *AccessibleName(lv_obj_t *control, char *out, size_t size)
         return out;
     }
     if (control == s.p.zone->field) {
-        std::snprintf(out, size, "%s, %s", kZoneName, TimeZoneNames()[widgets::DropdownSelected(s.p.zone)]);
+        std::snprintf(out, size, "%s, %s", static_cast<const char *>(tr::kTimeZone), TimeZoneNames()[widgets::DropdownSelected(s.p.zone)]);
     } else if (control == s.p.hour.root) {
-        std::snprintf(out, size, "%s, %d", kHour, widgets::RollerValue(s.p.hour));
+        std::snprintf(out, size, "%s, %d", static_cast<const char *>(tr::kTimeHour), widgets::RollerValue(s.p.hour));
     } else if (control == s.p.minute.root) {
-        std::snprintf(out, size, "%s, %d", kMinute, widgets::RollerValue(s.p.minute));
+        std::snprintf(out, size, "%s, %d", static_cast<const char *>(tr::kTimeMinute), widgets::RollerValue(s.p.minute));
     } else if (control == s.p.meridiem.root) {
-        std::snprintf(out, size, "%s, %s", kMeridiemName, kAmPm[widgets::RollerSelected(s.p.meridiem) == 1 ? 1 : 0]);
+        std::snprintf(out, size, "%s, %s", kMeridiemName, AmPm(widgets::RollerSelected(s.p.meridiem) == 1));
     } else if (control == s.p.month.root) {
-        std::snprintf(out, size, "%s, %s", kMonth, kMonthNames[widgets::RollerValue(s.p.month) - 1]);
+        std::snprintf(out, size, "%s, %s", static_cast<const char *>(tr::kTimeMonth), kMonthNames[widgets::RollerValue(s.p.month) - 1]);
     } else if (control == s.p.day.root) {
-        std::snprintf(out, size, "%s, %d", kDay, widgets::RollerValue(s.p.day));
+        std::snprintf(out, size, "%s, %d", static_cast<const char *>(tr::kTimeDay), widgets::RollerValue(s.p.day));
     } else if (control == s.p.year.root) {
-        std::snprintf(out, size, "%s, %d", kYear, widgets::RollerValue(s.p.year));
+        std::snprintf(out, size, "%s, %d", static_cast<const char *>(tr::kTimeYear), widgets::RollerValue(s.p.year));
     } else if (control == s.p.sync) {
         std::snprintf(out, size, "%s", kSyncName);
     } else if (control == s.p.save) {

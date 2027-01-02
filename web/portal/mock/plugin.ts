@@ -177,6 +177,11 @@ function applyWrite(s: Json, key: string, query: URLSearchParams, b: Json, fixtu
       }
       return 200
     }
+    case "PUT /api/language": {
+      if (b.language !== "en" && b.language !== "zh_CN") bad()
+      s.language = b.language
+      return 200
+    }
     case "PUT /api/key": {
       if (b.agent !== "gemini" || typeof b.key !== "string" || !b.key) bad()
       const length = b.key.length

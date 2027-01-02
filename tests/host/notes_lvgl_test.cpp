@@ -31,8 +31,10 @@
 #include "../../components/folloup/record.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/timeline_page.h"
-#include "../../components/folloup/words.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "lvgl.h"
+#include "stand_ins/glass_words.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "stand_ins/world.h"
@@ -491,7 +493,7 @@ void TestPin()
     Check(folloup::Notes().list.days[0].items[0].pinned && Pinned(0), "Follow up sets the pin and the row shows it");
     Check(world::listing[0].metadata.follow_up && !world::listing[0].metadata.follow_up_completed && world::listing[0].metadata.tag == kNote,
           "the card's recording is a follow-up now, still a Note");
-    Check(std::string(folloup::Notes().list.days[0].items[0].tag) == "Note", "the note keeps its kind");
+    Check(folloup::Notes().list.days[0].items[0].kind == folloup::RecordTag::kNote, "the note keeps its kind");
     Check(Rows() == 11 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 11", "nothing moved and the list still counts eleven");
     Check(widgets::ToastShowing() && ToastWords() == "Added to follow-ups" && s_success == ok0 + 1, "the toast says Added to follow-ups, with the success sound (" + ToastWords() + ")");
     Check(lv_group_get_focused(G()) == RowOf(0) && lv_obj_has_state(RowOf(0), LV_STATE_FOCUS_KEY), "the focus and the ring stay on the note: the toast stands under it");
@@ -718,7 +720,7 @@ void TestTranscribing()
     Open();
     world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
     Settle();
-    Check(ToastWords() == folloup::words::kTranscribeLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+    Check(ToastWords() == std::string(tr::kTranscribeLimit) && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
           "Gemini\xE2\x80\x99s limit is said in three lines, 128 px (" + ToastWords() + ")");
     SaveFrame("n5_limit");
     router::PopToRoot();
@@ -756,14 +758,14 @@ void TestSaveTranscribing()
     RecordANote();
     world::TranscriptionEnds("");
     Settle();
-    Check(ToastWords() == folloup::words::kSavedNoTranscript && s_error == bad0 + 1, "a failure's toast says the note is saved with no transcript (" + ToastWords() + ")");
+    Check(ToastWords() == std::string(tr::kRecordSavedNoTranscript) && s_error == bad0 + 1, "a failure's toast says the note is saved with no transcript (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(0))) == "No transcript", "the note says No transcript");
     World(TenAndASave());
     Open();
     RecordANote();
     world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
     Settle();
-    Check(ToastWords() == folloup::words::kSavedNoTranscriptLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+    Check(ToastWords() == std::string(tr::kRecordSavedLimit) && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
           "Gemini\xE2\x80\x99s limit is said in three lines, 128 px (" + ToastWords() + ")");
 }
 
@@ -983,7 +985,7 @@ void TestLive()
     world::mounted = false;
     const int bad0 = s_error;
     Choose(0, 1);  // Follow up
-    Check(widgets::ToastShowing() && ToastWords() == folloup::words::kFollowNoCard && s_error == bad0 + 1,
+    Check(widgets::ToastShowing() && ToastWords() == std::string(tr::kFollowupAddNoCard) && s_error == bad0 + 1,
           "live: Follow up with no card says so (" + ToastWords() + ")");
 }
 
@@ -1027,6 +1029,152 @@ void TestRefusedOpen()
     Settle();
 }
 
+// A change of language from the setup page while Details covers Notes builds both again (router::Rebuild): the way back is
+// still a return, so a transcription that runs shows its wait on Notes, and one that ended under Details is told there,
+// once, and never on the covered list (FOLLOUP_UI_PORT §11).
+void TestRebuiltUnderDetails()
+{
+    World(Eleven());
+    Open();
+    const int ok0 = s_success;
+    Choose(2, 0);  // the audio-only 8:02 AM note
+    Click(folloup::details::PartsNow().transcribe);
+    router::Rebuild();
+    Settle();
+    Click(folloup::details::PartsNow().back_half);
+    Check(fn::Root() == lv_screen_active() && lv_group_get_focused(G()) == RowOf(2), "built again under Details, Notes is back with the focus on its note");
+    Check(widgets::ToastShowing() && ToastWords() == "Transcribing\xE2\x80\xA6", "and shows the wait of the transcription that runs (" + ToastWords() + ")");
+    Choose(0, 0);  // another note's Details, which has no news of it
+    world::TranscriptionEnds(kTranscribed);
+    Settle();
+    router::Rebuild();
+    Settle();
+    Check(!folloup::Notes().transcribe.told && s_success == ok0 && !widgets::ToastShowing(), "built again under Details, the list tells no outcome");
+    Click(folloup::details::PartsNow().back_half);
+    Check(fn::Root() == lv_screen_active() && ToastWords() == "Transcript saved" && lv_obj_get_screen(widgets::ToastNow().box) == fn::Root() &&
+              s_success == ok0 + 1 && folloup::Notes().transcribe.told,
+          "the way back tells it on Notes, with its sound (" + ToastWords() + ")");
+    router::PopToRoot();
+    Settle();
+}
+
+// A change of language leaves a long list where it is: on a middle page with the ring on a note, with the ring on a tile,
+// and under Details, where the way back is to the note it was opened from. A new visit opens on the first page.
+void TestRebuiltKeepsPage()
+{
+    Card card;
+    for (int i = 0; i < 24; ++i) {
+        char id[32];
+        std::snprintf(id, sizeof id, "20261130-%02d%02d00-k%03d", 9 - i / 6, 50 - i % 6, i);
+        card.push_back(Rec(id, kNote, Nov(30, 9 - i / 6, 50 - i % 6), 2000, "A note of a long day"));
+    }
+    World(card);
+    Open();
+    constexpr int kAt = 13;
+    for (int i = 0; i < kAt; ++i) {
+        lv_group_focus_next(G());
+        Settle();
+    }
+    const int page = widgets::TimelinePage(Tl());
+    Check(page > 1 && page + 2 < widgets::TimelinePages(Tl()) && lv_group_get_focused(G()) == RowOf(kAt), "the ring is on a middle page (" + N(page) + ")");
+    Ring(kAt);
+    router::Rebuild();
+    Settle();
+    Check(widgets::TimelinePage(Tl()) == page && lv_group_get_focused(G()) == RowOf(kAt) && lv_obj_has_state(RowOf(kAt), LV_STATE_FOCUS_KEY),
+          "built again, the ring is on the same note of the same page (" + N(widgets::TimelinePage(Tl())) + ")");
+    Check(CounterWords() == "14 of 24", "and the counter says so (" + CounterWords() + ")");
+
+    Choose(kAt, 0);
+    router::Rebuild();
+    Settle();
+    Click(folloup::details::PartsNow().back_half);
+    Check(widgets::TimelinePage(Tl()) == page && lv_group_get_focused(G()) == RowOf(kAt), "built again under Details, the way back is to the same note");
+
+    lv_group_focus_obj(Tile(1));
+    Settle();
+    router::Rebuild();
+    Settle();
+    Check(widgets::TimelinePage(Tl()) == page && lv_group_get_focused(G()) == Tile(1), "built again with the focus on a tile, the page and the tile stay (" + N(widgets::TimelinePage(Tl())) + ")");
+
+    Open();
+    Check(widgets::TimelinePage(Tl()) == 0 && lv_group_get_focused(G()) == RowOf(0), "a new visit opens on the first note");
+    router::PopToRoot();
+    Settle();
+}
+
+// Follow-ups keeps its own parts: built again under Details, the way back is a return to the same row of the same page
+// too, with what left the card meanwhile gone from it.
+void TestFollowupsRebuilt()
+{
+    Card card;
+    for (int i = 0; i < 24; ++i) {
+        char id[32];
+        std::snprintf(id, sizeof id, "20261130-%02d%02d00-f%03d", 9 - i / 6, 50 - i % 6, i);
+        card.push_back(Rec(id, kNote, Nov(30, 9 - i / 6, 50 - i % 6), 2000, "A follow-up of a long day", true));
+    }
+    World(card);
+    router::PopToRoot();
+    router::PushRoute("followups");
+    Settle();
+    const auto list = []() -> const widgets::Timeline & { return *folloup::followups::TimelineParts(); };
+    constexpr int kAt = 13;
+    for (int i = 0; i < kAt; ++i) {
+        lv_group_focus_next(G());
+        Settle();
+    }
+    const int page = widgets::TimelinePage(list());
+    Click(widgets::TimelineRow(list(), kAt));
+    Click(lv_group_get_obj_by_index(G(), 0));  // Open
+    router::Rebuild();
+    Settle();
+    world::listing.pop_back();
+    CardChanged();
+    Check(widgets::TimelineRows(list()) == 24, "covered, Follow-ups is not drawn again");
+    router::Pop();
+    Check(widgets::TimelineRows(list()) == 23, "the way back draws it as the card is now, before any poll (" + N(widgets::TimelineRows(list())) + ")");
+    Settle();
+    Check(page > 1 && lv_screen_active() == folloup::followups::Root() && widgets::TimelinePage(list()) == page &&
+              lv_group_get_focused(G()) == widgets::TimelineRow(list(), kAt),
+          "Follow-ups built again under Details: the way back is to the same row of page " + N(page) + " (" + N(widgets::TimelinePage(list())) + ")");
+    router::PopToRoot();
+    router::PushRoute("followups");
+    Settle();
+    Check(widgets::TimelinePage(list()) == 0, "a new visit to Follow-ups opens on its first page");
+    router::PopToRoot();
+    Settle();
+}
+
+// Notes in Chinese: its rows, a note's sheet, the Delete dialog and the empty states, every word whole (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    const auto whole = [](const char *what, const char *frame) {
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(what) + " is whole in Chinese" + faults);
+        SaveFrame(frame);
+    };
+    World(Extremes());
+    Open();
+    whole("Notes", "zh_rest");
+    Ring(0);
+    Click(RowOf(0));
+    whole("a note's sheet", "zh_sheet");
+    Click(lv_group_get_obj_by_index(G(), 2));
+    whole("the Delete dialog", "zh_dialog");
+    widgets::CloseDialog();
+    Settle();
+    World({});
+    Open();
+    whole("Notes with none", "zh_empty");
+    World(Extremes(), Nov(30, 10, 42), 82, false);
+    Open();
+    whole("Notes with no card", "zh_nocard");
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 void RunChecks()
 {
     TestPages();
@@ -1047,6 +1195,10 @@ void RunChecks()
     TestLive();
     SaveStates();
     TestRefusedOpen();
+    TestRebuiltUnderDetails();
+    TestRebuiltKeepsPage();
+    TestFollowupsRebuilt();
+    TestChinese();
 }
 
 }  // namespace

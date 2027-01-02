@@ -370,6 +370,8 @@ void TestRequests()
           "the request carries the key and is JSON");
     Check(gen.post.find("Generate a verbatim transcript of the speech in this audio.") != std::string::npos,
           "the request has the old's prompt");
+    Check(gen.post.find("Keep the language spoken, and write any Chinese in Simplified characters.") != std::string::npos,
+          "and asks for the characters the glass can draw");
     Check(gen.post.find(R"("fileData":{"mimeType":"audio/wav","fileUri":")" + kFileUri + "\"") != std::string::npos,
           "the request names the uploaded file");
     Check(gen.post.find(R"("generationConfig":{"temperature":0})") != std::string::npos, "temperature 0, as the old's");

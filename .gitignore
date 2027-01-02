@@ -28,6 +28,8 @@ web/portal/dist/
 web/portal/test-results/
 web/portal/test-report/
 web/portal/shots/
+# The page's dictionaries, written from components/language/strings.json before the dev server and the build.
+web/portal/src/strings.gen.ts
 
 # Editors and the OS
 .DS_Store

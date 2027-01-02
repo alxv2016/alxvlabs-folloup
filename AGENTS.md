@@ -27,7 +27,7 @@ and the code: find out which is intended before changing either
 
 | Path | Holds |
 | --- | --- |
-| [`main/`](main/), [`components/`](components/) | The ESP-IDF firmware: `main` composes, `app_shell` sequences, `board` brings the hardware up, `devices`, `lvgl_display`, `ui` and `widgets` serve it, `router` stacks the screens and their routes ([APP_ARCHITECTURE §7](docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus)), features such as `folloup` and `bench_console` plug in, and `hw_test`, the hardware test kept as the hardware skill's reference, is the bench build's alone (`main/bench_features.def`, `sdkconfig.bench`) — [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) |
+| [`main/`](main/), [`components/`](components/) | The ESP-IDF firmware: `main` composes, `app_shell` sequences, `board` brings the hardware up, `devices`, `lvgl_display`, `ui` and `widgets` serve it, `language` holds every word the glass and the setup page say, in English and Chinese, in one table ([APP_ARCHITECTURE §13](docs/APP_ARCHITECTURE.md#13-language)), `router` stacks the screens and their routes ([APP_ARCHITECTURE §7](docs/APP_ARCHITECTURE.md#7-screens-routes-and-focus)), features such as `folloup` and `bench_console` plug in, and `hw_test`, the hardware test kept as the hardware skill's reference, is the bench build's alone (`main/bench_features.def`, `sdkconfig.bench`) — [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) |
 | [`components/folloup`](components/folloup/) | FolloUp's own screens, a feature, each ported over the live model — [FOLLOUP_UI_PORT](docs/FOLLOUP_UI_PORT.md) |
 | [`components/epaper`](components/epaper/), [`ssd1677`](components/ssd1677/), [`ssd2677`](components/ssd2677/) | The display drivers: the panel interface and bus, and each controller — how the glass is refreshed is [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) |
 | [`web/portal`](web/portal/), [`components/web_portal`](components/web_portal/) | The setup page a phone opens on the Sticky's access point: the page's source, contract, mock, stills and `embed.py` in `web/portal`, Byte 90's web look kept outside DESIGN.md; its gzipped build in `components/web_portal/www`, and the shared component that serves it with a captive DNS — [APP_ARCHITECTURE §10](docs/APP_ARCHITECTURE.md#10-the-setup-page) |
@@ -38,8 +38,8 @@ and the code: find out which is intended before changing either
 | `.agents/` | The agent kit: skills, agents, rubrics, hooks, the project settings ([.agents/README.md](.agents/README.md)) |
 
 Every arrow points at `app_hooks` or down at the board, never at a feature. Main points at `app_shell` and the listed features. The shell,
-`app_shell`, points at `app_hooks`, `board`, `devices`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `bench_console`, and the bench build's `hw_test`) points at `app_hooks`
-and the shared components, `router` among them. The `widgets` component points at `router`, and `router` at `lvgl_display`. The `board` component
+`app_shell`, points at `app_hooks`, `board`, `devices`, `language`, `lvgl_display`, `router` and `ui`. A feature (`folloup`, `bench_console`, and the bench build's `hw_test`) points at `app_hooks`
+and the shared components, `router` among them. The `widgets` component points at `router` and `language`, and `router` at `lvgl_display`. The `board` component
 points at `board_config` and the display drivers. The check, `esp_idf.py check`, fails a break (E1–E5,
 [APP_ARCHITECTURE §2](docs/APP_ARCHITECTURE.md#2-rules)).
 
@@ -206,8 +206,8 @@ settings: [`.agents/project.py`](.agents/project.py); the whole of it: [HARNESS]
 
 ## Configuration and generated files
 
-- **Generated, never committed:** `GENERATED` in `.agents/project.py` — `build/`, `managed_components/`, `sdkconfig`.
-  A hand-edit is logged, and the next build writes over it.
+- **Generated, never committed:** `GENERATED` in `.agents/project.py` — `build/`, `managed_components/`, `sdkconfig`,
+  the setup page's words `web/portal/src/strings.gen.ts`. A hand-edit is logged, and the next build writes over it.
 - **Managed by a tool, committed:** `MANAGED` — `dependencies.lock`; change `main/idf_component.yml`, and the tool's
   next run writes over a hand-edit. Seeed's `gt911`, `bq27220`, `pcf8563` and `debug_logging` components are kept as
   Seeed ships them.

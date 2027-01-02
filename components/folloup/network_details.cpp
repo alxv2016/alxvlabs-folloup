@@ -6,6 +6,7 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "news.h"
 #include "router/router.h"
 #include "ui.h"
@@ -18,20 +19,8 @@ namespace dt = design_tokens;
 
 namespace {
 
-// The words only this page says (network_details_ux1's string table). A curly apostrophe is \xE2\x80\x99.
-constexpr const char *kTitle = "Network details";
-constexpr const char *kBack = "Back";
-constexpr const char *kForget = "Forget";
-constexpr const char *kAskTitle = "Forget this network?";
-constexpr const char *kAskMessage = "You\xE2\x80\x99ll need its password to join again.";
-constexpr const char *kTheNetwork = "the network";
-constexpr const char *kFactNames[kFactCount] = {"Network", "Status", "Signal", "IP address", "Subnet mask"};
-constexpr const char *kConnected = "Connected";
-constexpr const char *kNotConnected = "Not connected";
-constexpr const char *kWifiOff = "Wi-Fi is off";
-// The error toast's sentence is its before and its after round the network's name; a name that takes the toast past three lines is "the network", as the Wi-Fi screen's toasts do.
-constexpr const char *kNotForgottenBefore = "Couldn\xE2\x80\x99t forget ";
-constexpr const char *kNotForgottenAfter = ". Try again.";
+// The facts' names, in the rows' order.
+constexpr const language::Text *kFactNames[kFactCount] = {&tr::kSettingsNetwork, &tr::kNetStatus, &tr::kNetSignal, &tr::kNetIp, &tr::kNetSubnet};
 
 // The measures, the Wi-Fi screen's: the title `lg` under the status bar at the column's x; the facts `lg` under the title; Back and Forget on Scan and Connect's row, `step-gap` apart,
 // `xl` over the footer's tiles.
@@ -60,7 +49,7 @@ void OnRootDelete(lv_event_t *e)
 
 const char *SignalWords(int bars)
 {
-    return bars >= 3 ? "Strong" : bars == 2 ? "Fair" : bars == 1 ? "Weak" : "Very weak";
+    return bars >= 3 ? tr::kNetStrong : bars == 2 ? tr::kNetFair : bars == 1 ? tr::kNetWeak : tr::kNetVeryWeak;
 }
 
 // A fact's value, or the row gone: set only when it differs, so a model change that moves nothing here redraws nothing.
@@ -83,7 +72,7 @@ void ShowFacts(const WifiData &data)
     const bool joined = data.wifi && data.in_use >= 0 && data.in_use < data.count &&
                         std::strcmp(data.networks[data.in_use].ssid, s.ssid) == 0;
     SetFact(kNetwork, s.ssid, true);
-    SetFact(kStatus, !data.wifi ? kWifiOff : joined ? kConnected : kNotConnected, true);
+    SetFact(kStatus, !data.wifi ? tr::kNetOff : joined ? tr::kNetConnected : tr::kNetNotConnected, true);
     SetFact(kSignal, joined ? SignalWords(data.networks[data.in_use].signal) : "", joined);
     SetFact(kIpAddress, joined && data.ip_address != nullptr ? data.ip_address : "", joined);
     SetFact(kSubnetMask, joined && data.netmask != nullptr ? data.netmask : "", joined);
@@ -94,9 +83,9 @@ void ShowFacts(const WifiData &data)
 void SayNotForgotten()
 {
     char words[160];
-    std::snprintf(words, sizeof words, "%s%s%s", kNotForgottenBefore, s.ssid, kNotForgottenAfter);
+    language::Format(words, sizeof words, tr::kNetForgetFailed, {{"name", s.ssid}});
     if (widgets::ToastLinesFor(words) > kSentenceLines) {
-        std::snprintf(words, sizeof words, "%s%s%s", kNotForgottenBefore, kTheNetwork, kNotForgottenAfter);
+        language::Format(words, sizeof words, tr::kNetForgetFailed, {{"name", tr::kWifiTheNetwork}});
     }
     ShowNews(s.p.root, widgets::ToastKind::kError, words, kFootButtonToastLowest);
 }
@@ -125,9 +114,9 @@ void OnBack(lv_event_t *)
 void OnForget(lv_event_t *)
 {
     widgets::DialogConfig config{};
-    config.title = kAskTitle;
-    config.message = kAskMessage;
-    config.action = kForget;
+    config.title = tr::kNetForgetTitle;
+    config.message = tr::kNetForgetMessage;
+    config.action = tr::kNetForget;
     config.cancel = nullptr;  // "Cancel"
     config.destructive = true;  // it opens with focus on Cancel
     config.done = OnAsked;
@@ -152,7 +141,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.p.bar = widgets::MakeStatusBar(root);
-    s.p.title = widgets::MakePageTitle(root, kTitle, widgets::TitleSpot::kColumn);
+    s.p.title = widgets::MakePageTitle(root, tr::kNetTitle, widgets::TitleSpot::kColumn);
     lv_obj_update_layout(root);
 
     s.p.facts = widgets::MakeStack(root, {});
@@ -160,11 +149,11 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_set_size(s.p.facts, kColumnW, LV_SIZE_CONTENT);
     lv_obj_set_pos(s.p.facts, kColumnX, lv_obj_get_y(s.p.title) + lv_obj_get_height(s.p.title) + dt::kSpacingLg);
     for (int i = 0; i < kFactCount; ++i) {
-        s.p.rows[i] = widgets::MakeDetailRow(s.p.facts, kFactNames[i], "").root;
+        s.p.rows[i] = widgets::MakeDetailRow(s.p.facts, *kFactNames[i], "").root;
     }
 
-    s.p.back = Button(root, kBack, widgets::ButtonVariant::kOutline, kColumnX, OnBack);
-    s.p.forget = Button(root, kForget, widgets::ButtonVariant::kAction, kColumnX + kButtonW + dt::kSpacingStepGap, OnForget);
+    s.p.back = Button(root, tr::kCommonBack, widgets::ButtonVariant::kOutline, kColumnX, OnBack);
+    s.p.forget = Button(root, tr::kNetForget, widgets::ButtonVariant::kAction, kColumnX + kButtonW + dt::kSpacingStepGap, OnForget);
     s.p.footer = MakeFooterAtFoot(root, Here::kNone);
     widgets::SetStatusBar(s.p.bar, Status());
     ShowFacts(data);

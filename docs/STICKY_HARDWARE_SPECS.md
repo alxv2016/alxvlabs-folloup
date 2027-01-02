@@ -541,10 +541,11 @@ flowchart LR
 - **`VDD_3V3_ENn` reaches no ESP32-S3 GPIO** — it is the PCF8563's `INT` (`RTC_INTn`), on the always-on RTC rail. So
   the RTC's alarm and timer interrupts are cleared and disabled before the latch is released, and again at every
   start, after the firmware reads whether the RTC started the board (`devices::ClearRtcWake`, `RtcStartedBoard`)
-  `[SCH]` `[FW]`.
+  `[SCH]` `[FW]`. A failed PSRAM test's release is the one that leaves them (§7.1).
 - **The RTC's countdown can power the board on from off** — `devices::SetRtcWake(seconds)` counts at 1 Hz, up to
-  255 s, then holds `RTC_INTn` low until cleared `[DS]` `[FW]`. No firmware screen sets it. A power-off with it
-  set to 60 s powered a V2.0 board on from off (§5.2) `[MEAS]`.
+  255 s, then holds `RTC_INTn` low until cleared `[DS]` `[FW]`. No screen of the shipping build sets it; the bench
+  build's hardware test does (`components/hw_test`). A power-off with it set to 60 s powered a V2.0 board on from off
+  (§5.2) `[MEAS]`.
 
 ### 5.4 Charger and power sensing
 
@@ -716,11 +717,11 @@ on USB showed `[FW]`.**
 
 ## 7. Bring-up order
 
-**The order the firmware brings the board up in: the latch first, then power and sensors, then the shared bus with
-the card before the panel, then the rest.**
+**The order the firmware brings the board up in: the latch first, then the PSRAM test, power and sensors, then the
+shared bus with the card before the panel, then the rest.**
 
 1. **The power latch** — `PWR_HOLD` = 1 and a `PWR_LOCK` pulse, so the board stays on once the button is released
-   `[FW]`.
+   `[FW]`. The PSRAM test runs next, before anything below (§7.1) `[FW]`.
 2. **Power** — charger pins, charging enabled, the power-input ADC, then the sensor I2C bus with the BQ27220 and the
    PCF8563 `[FW]`.
 3. **The buzzer**, for start-up feedback `[FW]`.
@@ -738,6 +739,39 @@ the card before the panel, then the rest.**
    asks for the microphone, never at boot (§4.2) `[FW]`, on a V1.0 only; a V2.0's is unwalked. The recorder's `Init`,
    at the firmware's ready step as the earlier firmware's, allocates the RX channel with `PDM_EN` low `[SRC]`.
 10. **The buttons**, last `[FW]`.
+
+### 7.1 The PSRAM test
+
+**`board::Init()` tests the free PSRAM just after the latch, and a failed test lets the power go**
+(`components/board/psram_check.h`).
+
+- **ESP-IDF's own boot test is off** (`CONFIG_SPIRAM_MEMTEST=n`, `sdkconfig.defaults`) — it runs before `app_main`, so
+  it holds the latch back by its whole length. That is 429 ms on a V1.0, from `cpu_start: Multicore app` at 1,058 ms
+  to `SPI SRAM memory test OK` at 1,487 ms (`[MEAS]` 2027-01-01, one boot).
+- **It tests as ESP-IDF's does** — one word every 32 bytes, all of them written and then all read back. Each is given
+  its address in words against `0xAAAAAAAA`, where ESP-IDF's takes the offset from the start of PSRAM. A bit stuck
+  against that value fails, and so do two tested addresses that reach one cell (`esp_psram.c`, ESP-IDF 6.1.1;
+  `tests/host/psram_check_test.cpp`).
+- **It covers up to eight free blocks** — the largest, then the largest of what is left, down to 4 KB, freed after a
+  pass. On a V1.0 that is 8,172 of 8,192 KB, in 371 ms (`[MEAS]` 2027-01-01, three boots). A V2.0's is unmeasured (§10).
+- **The PSRAM in use as it runs is not tested** — 20 of 8,192 KB on a V1.0 (`[MEAS]` 2027-01-01). It holds the
+  zero-initialized variables that stand there (§2) and the heap's own records. A fault there passes, and so does an
+  address that reaches one of those cells. ESP-IDF's test runs before anything uses PSRAM `[D]`.
+- **A failure lets the latch go (§5.3's release), then logs `PSRAM test failed`, then aborts.** Nothing is freed: the
+  heap's records are in PSRAM, where the fault may have written over them. Nothing is shown on the glass.
+- **The failure line goes out through the ROM** (`ESP_EARLY_LOGE`, as ESP-IDF's test does), since `ESP_LOGE` writes
+  through `stdio`, whose records such a fault can reach too.
+- **A V1.0 showed both, with the test's writes forced to land on the heap's records** `[FW]` (2027-01-01). Freeing
+  before the release crashed in `heap_caps_free`, with the latch held. Releasing first, `ESP_LOGE` crashed in `stdio`,
+  after the release. With `ESP_EARLY_LOGE` it logged the failure, aborted and restarted.
+- **On battery a failed test turns the board off once OK is let go** `[D]` (§10). On USB it restarts again and again,
+  as it does when ESP-IDF's test fails.
+- **The release on a failure leaves the PCF8563's interrupts as they are**, since the sensor bus is not up. With
+  `RTC_INTn` asserted the board stays powered (§5.3). No screen of the shipping build arms the countdown; the bench
+  build's hardware test does (`components/hw_test`) `[D]`.
+- **A crash between the latch and the test's end, as anywhere after the latch, leaves the power held** through its
+  restart, since a restart of the chip does not clock U3 (§5.2) `[D]`. Taking the blocks is in that stretch, and it
+  reads and writes the heap's records in PSRAM.
 
 ---
 
@@ -866,6 +900,8 @@ from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 | The auto-sleep task's stack, 8 KB in internal RAM, against what a light sleep and the status bar's redraw use | Open | `uxTaskGetStackHighWaterMark` on the task after a chip wake |
 | The LSM6DS3TR-C's current at 104 Hz with the accelerometer and gyro both on (§6.3) — whether the gyro, which auto-sleep does not read, is worth turning off | Open | The rail's current with `CTRL2_G` at `0x40` and `0x00` |
 | The motion wake's `WK_THS` 2 (62.5 mg) in §6.3: a board picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The board asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
+| How long OK is held from off until the latch holds (§5.2) — the bootloader checks the whole image before the firmware's first act. On a V1.0 the image of 5,781,088 B logs its first line after the latch at 1,193 ms (`[MEAS]` 2027-01-01, three boots on USB). The board is up at 1,766 ms, with the PSRAM test done (§7.1), and Home is on the glass at 4,762 ms (`[MEAS]` 2027-01-01, the same three boots). The released 1.0.0 logs that first line at 1,091 ms (`[MEAS]` 2027-01-01, one boot on USB). It has no Chinese fonts, and ESP-IDF's PSRAM test runs before its latch. The bootloader spends 640 ms on the first segment, 4,092,940 B with the fonts in it (`[MEAS]` 2027-01-01, TYPOGRAPHY §18). So OK is held about 0.1 s longer from off than on 1.0.0 `[D]` | Open | The shortest hold that latches on battery, on a V1.0 and a V2.0, and a V2.0's boot log with its PSRAM test's time |
+| A failed PSRAM test on battery (§7.1) — the release turns the board off once OK is let go `[D]`. Faults forced into the test were run on a V1.0 on USB alone (2027-01-01), where the rail cannot be cut | Open | A build with a forced failure, turned on from off on battery: the board off once OK is let go |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |
 | How `sound.complete` sounds on a V1.0's buzzer (§4.2): three notes, told apart from `sound.success` | Open | The person hearing a Mark complete on a V1.0 |
 | The microphone's slow offset (§4.2): a quiet capture's mean near 1900 falling to about 1400, so the level meter reads 4 to 5 % in silence — its cause, which is not known. The speech check takes each window's peak from its mean, so silence is no speech (§4.2) | Open | Captures of 30 s or more in a quiet room, from power-up and after a minute on, on a V1.0 and a V2.0 |

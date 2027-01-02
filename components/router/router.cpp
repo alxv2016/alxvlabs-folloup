@@ -79,12 +79,10 @@ void LogHeap(size_t depth)
              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
 }
 
-// Makes the root and the group, binds the group — so the controls OnCreate makes join it — and builds the screen. The root
-// is press-locked: LVGL sets the flag on every object with a parent and a screen has none, so a press that begins on the
-// background would otherwise be handed to whatever the finger slides over. A screen opens with no ring: the group still
-// names the control lv_group_add_obj focused, and the ring a key press opening it put there is taken off (DESIGN → Focus
-// and input). False with no memory, the group bound before restored.
-bool MakeEntry(std::unique_ptr<Screen> screen, Entry *out)
+// A screen's root and group, both empty. The root is press-locked: LVGL sets the flag on every object with a parent and a
+// screen has none, so a press that begins on the background would otherwise be handed to whatever the finger slides over.
+// False with no memory, and nothing made.
+bool MakeRoot(Entry *out)
 {
     lv_obj_t *root = lv_obj_create(nullptr);
     lv_group_t *group = root != nullptr ? lv_group_create() : nullptr;
@@ -98,16 +96,67 @@ bool MakeEntry(std::unique_ptr<Screen> screen, Entry *out)
     lv_obj_set_press_lock(root, true);
     lv_group_set_wrap(group, true);  // UP past the first control reaches the last, DOWN past the last the first
     lv_group_set_editing(group, false);
-    lvgl_display::SetGroup(group);
+    out->root = root;
+    out->group = group;
+    return true;
+}
+
+// Binds the group — so the controls OnCreate makes join it — and builds the screen on its root. A screen opens with no ring:
+// the group still names the control lv_group_add_obj focused, and the ring a key press opening it put there is taken off
+// (DESIGN → Focus and input).
+void Build(Entry &entry)
+{
+    lvgl_display::SetGroup(entry.group);
     detail::BeginStatusBand();
-    screen->OnCreate(root, group);
-    const detail::StatusBand band = detail::TakeStatusBand();
-    lv_obj_t *named = lv_group_get_focused(group);
+    entry.screen->OnCreate(entry.root, entry.group);
+    entry.band = detail::TakeStatusBand();
+    lv_obj_t *named = lv_group_get_focused(entry.group);
     if (named != nullptr) {
         lv_obj_remove_state(named, LV_STATE_FOCUS_KEY);
     }
-    *out = Entry{std::move(screen), root, group, band};
+}
+
+// False with no memory.
+bool MakeEntry(std::unique_ptr<Screen> screen, Entry *out)
+{
+    if (!MakeRoot(out)) {
+        return false;
+    }
+    out->screen = std::move(screen);
+    Build(*out);
     return true;
+}
+
+// Where focus stands in a screen's walk, kept over a Rebuild: the objects are new, the order is the same.
+struct Place {
+    uint32_t index = 0;
+    bool ringed = false;
+};
+
+Place PlaceIn(lv_group_t *group)
+{
+    lv_obj_t *focused = lv_group_get_focused(group);
+    Place place;
+    for (uint32_t i = 0; focused != nullptr && i < lv_group_get_obj_count(group); ++i) {
+        if (lv_group_get_obj_by_index(group, i) == focused) {
+            place = Place{i, lv_obj_has_state(focused, LV_STATE_FOCUS_KEY)};
+        }
+    }
+    return place;
+}
+
+// A control that is no longer there, is hidden or cannot be used now leaves focus where the screen put it.
+void FocusPlace(lv_group_t *group, const Place &place)
+{
+    lv_obj_t *obj = lv_group_get_obj_by_index(group, place.index);
+    if (obj == nullptr || lv_obj_has_state(obj, LV_STATE_DISABLED) || lv_obj_is_hidden(obj)) {
+        return;
+    }
+    lv_group_focus_obj(obj);
+    lv_obj_remove_state(obj, LV_STATE_FOCUS_KEY);  // as it was, whichever input LVGL read last
+    if (place.ringed) {
+        Ring(obj);
+    }
 }
 
 Entry &Top()
@@ -265,6 +314,46 @@ void PopToRoot()
     }
     detail::StatusEntered(Top().band);
     Top().screen->OnEnter();
+}
+
+esp_err_t Rebuild()
+{
+    if (!s_ready || s_depth == 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    // Every root and group first, so a failure is found while the old ones still stand.
+    Entry fresh[kMaxDepth];
+    for (size_t i = 0; i < s_depth; ++i) {
+        if (!MakeRoot(&fresh[i])) {
+            while (i > 0) {
+                --i;
+                lv_group_delete(fresh[i].group);
+                lv_obj_delete(fresh[i].root);
+            }
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    detail::StatusLeaving();
+    DismissOverlays();
+    Top().screen->OnExit();
+    Place places[kMaxDepth];
+    Show(fresh[s_depth - 1]);  // the buttons and the glass never point into what is deleted below; nothing draws before the end
+    for (size_t i = 0; i < s_depth; ++i) {
+        places[i] = PlaceIn(s_stack[i].group);
+        lv_group_delete(s_stack[i].group);
+        lv_obj_delete(s_stack[i].root);
+        fresh[i].screen = std::move(s_stack[i].screen);
+        s_stack[i] = std::move(fresh[i]);
+    }
+    for (size_t i = 0; i < s_depth; ++i) {
+        Build(s_stack[i]);
+        FocusPlace(s_stack[i].group, places[i]);
+    }
+    Show(Top());
+    detail::StatusEntered(Top().band);
+    Top().screen->OnEnter();
+    FocusPlace(Top().group, places[s_depth - 1]);  // again: a screen may fill its list as it is entered
+    return ESP_OK;
 }
 
 size_t Depth()

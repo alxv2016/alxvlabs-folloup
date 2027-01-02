@@ -34,9 +34,11 @@
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/time_page.h"
 #include "../../components/folloup/time_rules.h"
+#include "language/language.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -44,7 +46,7 @@
 
 namespace dt = design_tokens;
 namespace tp = folloup::time_page;
-namespace tr = folloup::time_rules;
+namespace rules = folloup::time_rules;
 
 // --- The stand-ins for lvgl_display's side ----------------------------------------------------------------------------------------
 
@@ -624,17 +626,23 @@ void TestLayout()
 // Pure rules: days in a month, leap years counted, and the 12-hour clock's two ways.
 void TestRules()
 {
-    Check(tr::IsLeap(2020) && tr::IsLeap(2028) && !tr::IsLeap(2026) && !tr::IsLeap(2100) && tr::IsLeap(2000) && !tr::IsLeap(1900), "a leap year is every fourth but not a century that is not a fourth century");
+    Check(rules::IsLeap(2020) && rules::IsLeap(2028) && !rules::IsLeap(2026) && !rules::IsLeap(2100) && rules::IsLeap(2000) && !rules::IsLeap(1900), "a leap year is every fourth but not a century that is not a fourth century");
     const int days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     bool ok = true;
     for (int m = 1; m <= 12; ++m) {
-        ok = ok && tr::DaysInMonth(2027, m) == days[m - 1] && tr::DaysInMonth(2028, m) == (m == 2 ? 29 : days[m - 1]);
+        ok = ok && rules::DaysInMonth(2027, m) == days[m - 1] && rules::DaysInMonth(2028, m) == (m == 2 ? 29 : days[m - 1]);
     }
     Check(ok, "each month's days in 2027 and in 2028, whose February has 29");
-    Check(tr::DaysInMonth(2100, 2) == 28 && tr::DaysInMonth(2000, 2) == 29, "February of 2100 has 28 days, of 2000 has 29");
-    char words[16];
-    tr::ClockWords(words, sizeof words, 9, 5, true);
+    Check(rules::DaysInMonth(2100, 2) == 28 && rules::DaysInMonth(2000, 2) == 29, "February of 2100 has 28 days, of 2000 has 29");
+    char words[rules::kClockWordsSize];
+    rules::ClockWords(words, sizeof words, 9, 5, true);
     Check(std::string(words) == "9:05 PM", "the bar's clock has no leading zero on the hour: 9:05 PM");
+    language::Show(language::Language::kChinese);
+    rules::ClockWords(words, sizeof words, 12, 59, false);
+    Check(std::string(words) == "上午12:59", std::string("in Chinese AM stands before the time: ") + words);
+    rules::ClockWords(words, sizeof words, 9, 5, true);
+    Check(std::string(words) == "下午9:05", std::string("and PM: ") + words);
+    language::Show(language::Language::kEnglish);
 }
 
 // The walk, one pass: the zone, the rollers, Sync, Save, the five tiles, and round; UP wraps the other way.
@@ -800,7 +808,7 @@ void TestDayClamp()
         SetBy(p.year, year);
         for (int month = 1; month <= 12; ++month) {
             SetBy(p.month, month);
-            ok = ok && widgets::RollerCount(p.day) == tr::DaysInMonth(year, month);
+            ok = ok && widgets::RollerCount(p.day) == rules::DaysInMonth(year, month);
         }
     }
     Check(ok, "each month of 2027 and 2028 gives its own Day roller length");
@@ -1997,6 +2005,52 @@ void TestModel()
     ModelWorlds();
 }
 
+// Time in Chinese, as language_time_zh_mock1 draws it: AM or PM before the hour and the year before the month and the
+// day, the walk as the rollers are drawn, and every word whole (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    Open(Rest());
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    Settle();
+    tp::Parts p = P();
+    Check(Coords(p.meridiem.root).x1 < Coords(p.hour.root).x1 && Coords(p.hour.root).x1 < Coords(p.minute.root).x1,
+          "in Chinese the time row is AM or PM, the hour, the minute");
+    Check(Coords(p.year.root).x1 < Coords(p.month.root).x1 && Coords(p.month.root).x1 < Coords(p.day.root).x1,
+          "and the date row the year, the month, the day");
+    Open(Rest());
+    p = P();
+    std::vector<lv_obj_t *> walk = {p.zone->field, p.meridiem.root, p.hour.root, p.minute.root, p.year.root, p.month.root, p.day.root, p.sync, p.save};
+    for (size_t k = 0; k < 5; ++k) walk.push_back(Tile(k));
+    Check(lv_group_get_focused(G()) == walk[0], "it opens on the zone");
+    for (size_t i = 1; i < walk.size(); ++i) {
+        Next();
+        Check(lv_group_get_focused(G()) == walk[i], "in Chinese DOWN step " + N(static_cast<int>(i)) + " follows what is drawn");
+    }
+    std::string faults = glass_words::Faults();
+    Check(faults.empty(), "every word of Time is whole in Chinese" + faults);
+    const int room = lv_obj_get_content_width(p.zone->value);
+    bool fits = true;
+    for (int i = 0; i < folloup::kTimeZoneCount; ++i) {
+        fits = fits && ui::TextWidth(ui::Type::kLabel, folloup::TimeZoneNames()[i]) <= room;
+    }
+    Check(fits, "every zone's Chinese name fits the field");
+    Open({true, world::At(2026, 11, 29, 10, 42), 0, true});  // the mock's zone, Eastern
+    SaveFrame("zh_time");
+    Open(Rest());
+    SyncByKey();
+    Check(lv_group_get_focused(G()) == P().day.root, "Sync ringed then disabled: the ring waits on the day, the roller before it");
+    faults = glass_words::Faults();
+    Check(faults.empty(), "the sync's wait is whole in Chinese" + faults);
+    SaveFrame("zh_time_syncing");
+    NetworkAnswers(true, true);
+    faults = glass_words::Faults();
+    Check(faults.empty(), "the synced news is whole in Chinese" + faults);
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
+}
+
 void RunChecks()
 {
     TestRules();
@@ -2022,6 +2076,7 @@ void RunChecks()
     TestTouchAndWords();
     TestFooterTile();
     TestModel();
+    TestChinese();
 }
 
 }  // namespace

@@ -9,6 +9,7 @@
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "ui.h"
+#include "widgets/wrap.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -383,6 +384,7 @@ void Build(lv_obj_t *screen, ToastKind kind, const char *words, int32_t lowest_t
     lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(label, inner + kToastMark + kToastGap, inner);
     lv_obj_set_size(box, w, 100);
+    SetWrappedWords(label, words);
     lv_obj_update_layout(box);
     const int lines = static_cast<int>(lv_obj_get_height(label) / line);
     const int32_t h = ToastHeight(lines, line);
@@ -504,6 +506,11 @@ ToastParts ToastNow()
     return s_parts;
 }
 
+bool ToastSays(const char *words)
+{
+    return ToastShowing() && words != nullptr && s_state.Words() == words;
+}
+
 bool ToastHoldsRing(const lv_obj_t *control)
 {
     return control != nullptr && control == s_unringed && router::LastInputWasKeys();
@@ -521,8 +528,9 @@ int ToastLinesFor(const char *words)
     }
     const lv_font_t *font = ui::Font(ui::Type::kCaption);
     const int32_t spare = LineSpare();
+    const int32_t width = ToastWordsWidth(ToastWidth(GlassWidth(nullptr)));
     lv_point_t size;
-    lv_text_get_size(&size, words, font, 0, spare > 0 ? spare : 0, ToastWordsWidth(ToastWidth(GlassWidth(nullptr))), LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&size, WrappedWords(words, font, 0, width).c_str(), font, 0, spare > 0 ? spare : 0, width, LV_TEXT_FLAG_NONE);
     return static_cast<int>((size.y + spare) / ui::LineBox(ui::Type::kCaption));
 }
 

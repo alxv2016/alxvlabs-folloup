@@ -273,8 +273,11 @@ another step and another refresh on the way to the one that matters.
   the control the change leads to. The ring goes along only if the control had it: `SetHiddenHandingFocus` and
   `DeleteHandingFocus` (APP_ARCHITECTURE §7 → Moving focus by hand), as the text input's cross does.
 - **A change of state never moves focus or changes screens** — Wi-Fi arriving, a reading updating, a request ending. A
-  ring that jumps under a resting hand is a press nobody aimed. The hand-over above, and a busy button handing the ring
-  to the half beside it while it waits (DESIGN → Components → States → Busy), are the exceptions.
+  ring that jumps under a resting hand is a press nobody aimed. Three exceptions stand:
+  - the hand-over above;
+  - a busy button handing the ring to the half beside it while it waits (DESIGN → Components → States → Busy);
+  - a saved pick in the Language list on Welcome's first card, which moves the focus to Next (the person, 2027-01-01;
+    FOLLOUP_UI_PORT §18).
 - **In LVGL, hiding an object that holds `LV_STATE_FOCUSED` focuses the next one in its group**, wrapping — possibly
   the screen's first control; deleting the focused object refocuses by the group's refocus policy
   (`lv_group_set_refocus_policy`, previous by default). Focus the right neighbour first, then hide or delete.

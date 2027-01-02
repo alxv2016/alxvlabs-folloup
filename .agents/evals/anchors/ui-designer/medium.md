@@ -28,3 +28,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 - **2026-12-31, good** (T64) — "it looks good on device"
 - **2027-01-01, good** (T65) — "Yes ghost is gone now"
 - **2027-01-01, poor** (T66) — "I'm noticing faint ghosting as I navigate between pages"
+- **2027-01-01, good** (T68) — "I think C looks the best and most legible"

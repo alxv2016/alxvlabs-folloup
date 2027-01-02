@@ -32,8 +32,10 @@
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/wifi.h"
 #include "lvgl.h"
+#include "language/language.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -1465,6 +1467,31 @@ void TestNetworkBack()
     Land(kW1);
 }
 
+// A change of language from the setup page builds the screens again (router::Rebuild): under the network's page or on top,
+// Wi-Fi keeps the visit it is in, so nothing scans and the network chosen stays chosen.
+void TestRebuiltInPlace()
+{
+    OpenNetworkPage();
+    router::Rebuild();
+    Settle();
+    Check(PageUp() && D().scan == ScanPhase::kDone, "the page and the list under it built again, with no scan");
+    Click(NP().back);
+    Check(ListUp() && D().scan == ScanPhase::kDone, "Back pops to the list with no rescan");
+    Ring(P().rows[2]);
+    Click(P().rows[2]);  // Office-5G: chosen, its keyboard open
+    Click(KeyCancel());
+    router::Rebuild();
+    Settle();
+    Check(ListUp() && fw::Chosen() == 2 && Chosen(P().rows[2]), "on top, the network chosen stays chosen");
+    Check(D().scan == ScanPhase::kDone, "and nothing scans");
+    router::PopToRoot();
+    Settle();
+    router::PushRoute("settings.wifi");
+    Settle();
+    Check(D().scan == ScanPhase::kRunning && fw::Chosen() == 0, "a fresh opening scans and chooses the network in use");
+    Land(kW1);
+}
+
 // A drop and Wi-Fi off, in place: the name and the status stay, the other three go, and nothing is told.
 void TestNetworkDrop()
 {
@@ -1672,6 +1699,7 @@ void TestNetworkPage()
     TestNetworkEntry();
     TestNetworkFacts();
     TestNetworkBack();
+    TestRebuiltInPlace();
     TestNetworkDrop();
     TestNetworkForget();
     TestNetworkForgetDropped();
@@ -1807,6 +1835,52 @@ void TestBootWindow()
     Leave();
 }
 
+// Wi-Fi and Network details in Chinese: every state with no word missing a glyph, cut, or opening a line with closing
+// punctuation (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    Leave();
+    language::Show(language::Language::kChinese);
+    Check(router::Rebuild() == ESP_OK, "Home built again in Chinese");
+    Settle();
+    int n = 0;
+    const auto whole = [&n](const char *what) {
+        Settle();
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(what) + " is whole in Chinese" + faults);
+        SaveFrame("zh_" + std::to_string(n++));
+    };
+    Open(kW1);
+    whole("the list");
+    for (const Scene *scene : {&kW3, &kW4, &kW5, &kW6}) {
+        Open(*scene);
+        whole("an empty state");
+    }
+    OpenJoining();
+    whole("a join's wait");
+    TellJoined(kOffice);
+    whole("the joined news");
+    OpenAfterJoin(false);
+    whole("a refused password's news");
+    Open(kW1);
+    Click(P().rows[RowNamed(kOffice)]);
+    whole("the password keyboard");
+    OpenNetworkPage();
+    whole("Network details");
+    router::Pop();
+    Settle();
+    Ring(P().connect);
+    Click(P().connect);  // Disconnect
+    TellLeft();
+    whole("the disconnect news");
+    OpenFarPage(0);
+    whole("a long name's Network details");
+    Leave();
+    language::Show(language::Language::kEnglish);
+    Check(router::Rebuild() == ESP_OK, "and back in English");
+    Settle();
+}
+
 void RunChecks()
 {
     TestBootWindow();
@@ -1834,6 +1908,7 @@ void RunChecks()
     TestRebuildRingedOnTop();
     TestRebuildCovered();
     TestJoinChoice();
+    TestChinese();
 }
 
 // LVGL, its display, the keypad, the touch and the group, ui and the router; false, having said why, when one does not start.

@@ -9,7 +9,7 @@
 
 namespace web_portal {
 
-inline constexpr int kApiVersion = 1;  // contract.json's "version", in the state as "api"
+inline constexpr int kApiVersion = 2;  // contract.json's "version", in the state as "api"
 // The years a moment may name: the glass's Year roller's (time_rules.h, kFirstYear and kLastYear, a feature's, which
 // this restates; the host test holds the two together).
 inline constexpr int kEarliestYear = 2020;

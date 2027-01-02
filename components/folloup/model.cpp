@@ -5,7 +5,8 @@
 #include <list>
 #include <string>
 
-#include "words.h"
+#include "language/language.h"
+#include "language/strings.h"
 
 // Details' working copy and its own request stand in PSRAM by EXT_RAM_BSS_ATTR, with
 // CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY (FOLLOUP_UI_PORT §4). They are 76 bytes, well under internal RAM's growth
@@ -34,6 +35,7 @@ constexpr TranscribeRequest kNoRequest = {TranscribePhase::kIdle, nullptr, Trans
 // The hooks the live model installs (FOLLOUP_UI_PORT §19); nullptr until it does.
 const HomeData *s_live_home = nullptr;
 const DeviceStatus *s_live_status = nullptr;
+void (*s_live_word)() = nullptr;  // writes the words of both in the language shown, before either is read
 const LiveFollowups *s_live_followups = nullptr;
 const LiveNotes *s_live_notes = nullptr;
 const LiveTodos *s_live_todos = nullptr;
@@ -158,11 +160,17 @@ void StartListRequest(LiveOwner owner, const char *recording_id, bool after_save
 
 const HomeData &Home()
 {
+    if (s_live_word != nullptr) {
+        s_live_word();
+    }
     return s_live_home != nullptr ? *s_live_home : kNoHome;
 }
 
 const DeviceStatus &Status()
 {
+    if (s_live_word != nullptr) {
+        s_live_word();
+    }
     const DeviceStatus &base = s_live_status != nullptr ? *s_live_status : kNoStatus;
     if (!s_powering_off && !s_asleep) {
         return base;
@@ -188,10 +196,11 @@ bool Asleep()
     return s_asleep;
 }
 
-void SetLive(const HomeData *home, const DeviceStatus *status)
+void SetLive(const HomeData *home, const DeviceStatus *status, void (*word)())
 {
     s_live_home = home;
     s_live_status = status;
+    s_live_word = word;
 }
 
 // --- Follow-ups, Notes, To-dos and the Sticky --------------------------------------------------------------------------
@@ -467,8 +476,8 @@ void MarkTranscribeTold()
 
 namespace {
 
-constexpr DetailsItem kNoDetails = {.recording_id = "", .date = nullptr, .time = nullptr, .duration = "", .tag = "", .words = "",
-                                    .has_transcript = false, .pinned = false};
+constexpr DetailsItem kNoDetails = {.recording_id = "", .date = nullptr, .time = nullptr, .duration = "", .words = "",
+                                    .has_transcript = false, .pinned = false, .kind = RecordTag::kNote};
 
 EXT_RAM_BSS_ATTR DetailsData s_details;           // zero until an Open fills it
 EXT_RAM_BSS_ATTR TranscribeRequest s_details_own;  // the request of a recording no list holds a request for: Follow-ups'; it outlives an Open
@@ -541,26 +550,53 @@ LiveOwner OwnerOf(const TranscribeRequest *req)
 // (FOLLOUP_UI_PORT §13). On LVGL's task, with the display's lock held.
 struct LiveCopy {
     FollowupItem item{};
-    std::string id, time, duration, tag, words, day;
+    std::string id, time, duration, words, day;
+    const char *date = nullptr;  // `day`, or nullptr for the undated
+    language::Language language = language::Language::kEnglish;  // what the header's words are in
 };
 LiveCopy s_live_copy;
+
+// The copy's header from `found`, whose words and day's label are in the language shown.
+void CopyHeader(const FollowupItem &found, const char *day)
+{
+    s_live_copy.time = found.time;
+    s_live_copy.duration = found.duration;
+    s_live_copy.day = day;
+    s_live_copy.item.time = s_live_copy.time == static_cast<const char *>(tr::kCommonTimeUnknown) ? nullptr : s_live_copy.time.c_str();
+    s_live_copy.item.duration = s_live_copy.duration.c_str();
+    s_live_copy.item.kind = found.kind;
+    s_live_copy.date = s_live_copy.day == static_cast<const char *>(tr::kCommonDateNotSet) ? nullptr : s_live_copy.day.c_str();
+    s_live_copy.language = language::Shown();
+}
 
 const FollowupItem *CopyLive(const FollowupItem &found, const char *&day)
 {
     s_live_copy.id = found.recording_id;
-    s_live_copy.time = found.time;
-    s_live_copy.duration = found.duration;
-    s_live_copy.tag = found.tag;
     s_live_copy.words = found.words;
-    s_live_copy.day = day;
     s_live_copy.item = found;
     s_live_copy.item.recording_id = s_live_copy.id.c_str();
-    s_live_copy.item.time = s_live_copy.time == words::kTimeNotSet ? nullptr : s_live_copy.time.c_str();
-    s_live_copy.item.duration = s_live_copy.duration.c_str();
-    s_live_copy.item.tag = s_live_copy.tag.c_str();
     s_live_copy.item.words = s_live_copy.words.c_str();
-    day = s_live_copy.day == words::kDateNotSet ? nullptr : s_live_copy.day.c_str();
+    CopyHeader(found, day);
+    day = s_live_copy.date;
     return &s_live_copy.item;
+}
+
+// After a change of language the copy's header is read again from the lists, which have it in the new one; a recording
+// no list holds any more keeps the words it has (APP_ARCHITECTURE §13).
+void RewordCopy()
+{
+    if (s_live_copy.language == language::Shown()) {
+        return;
+    }
+    const char *day = nullptr;
+    if (const FollowupItem *found = FindInLists(s_details.item.recording_id, day); found != nullptr) {
+        CopyHeader(*found, day);
+        s_details.item.date = s_live_copy.date;
+        s_details.item.time = s_live_copy.item.time;
+        s_details.item.duration = s_live_copy.item.duration;
+        s_details.item.kind = s_live_copy.item.kind;
+    }
+    s_live_copy.language = language::Shown();
 }
 
 // The card's whole words for the recording, or nullptr: the list's then stand.
@@ -584,6 +620,7 @@ void TakeLiveWords(const char *words)
 // that another owner holds, which an Open follows (OpenDetails) and so is met only if it began after.
 void SyncDetails()
 {
+    RewordCopy();
     if (!s_details.item.has_transcript) {
         const char *day = nullptr;
         const FollowupItem *found = FindInLists(s_details.item.recording_id, day);
@@ -651,7 +688,7 @@ bool OpenDetails(const char *recording_id)
         s_details_owner = OwnerOf(running);
     }
     s_details_loaded = true;
-    s_details = {{found->recording_id, day, found->time, found->duration, found->tag, transcript ? found->words : "", transcript, pinned}, true, kNoRequest, false};
+    s_details = {{found->recording_id, day, found->time, found->duration, transcript ? found->words : "", transcript, pinned, found->kind}, true, kNoRequest, false};
     SyncDetails();
     return true;
 }
@@ -1207,9 +1244,10 @@ namespace {
 
 // The earlier firmware's catalogue of zones in its order (`kTimezones` in `timezone_service.cpp`), in the words `time_strings2.md` gives: the Australian three without "Time", the two Europes at 19
 // characters the widest.
-constexpr const char *kZones[kTimeZoneCount] = {
-    "Eastern Time", "Central Time", "Mountain Time",     "Pacific Time",        "Alaska Time",         "Hawaii Time",       "UTC",          "UK Time",
-    "Central Europe Time", "Eastern Europe Time", "Japan Time", "China Time", "Australia Eastern", "Australia Central", "Australia Western",
+constexpr const language::Text *kZones[kTimeZoneCount] = {
+    &tr::kZoneEastern, &tr::kZoneCentral, &tr::kZoneMountain, &tr::kZonePacific, &tr::kZoneAlaska, &tr::kZoneHawaii, &tr::kZoneUtc,
+    &tr::kZoneUk, &tr::kZoneEuropeCentral, &tr::kZoneEuropeEastern, &tr::kZoneJapan, &tr::kZoneChina, &tr::kZoneAuEast,
+    &tr::kZoneAuCentral, &tr::kZoneAuWest,
 };
 
 constexpr TimeClock kNeverSet = {2020, 1, 1, 12, 0, false};  // the rollers' start when the clock was never set: 12:00 AM, 01/01/2020 (the person, 2026-11-30)
@@ -1233,7 +1271,11 @@ bool WifiConnected()
 
 const char *const *TimeZoneNames()
 {
-    return kZones;
+    static const char *names[kTimeZoneCount];
+    for (int i = 0; i < kTimeZoneCount; ++i) {
+        names[i] = *kZones[i];
+    }
+    return names;
 }
 
 const TimeData &Time()

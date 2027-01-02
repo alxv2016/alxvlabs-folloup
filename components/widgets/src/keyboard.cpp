@@ -8,6 +8,7 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/keyboard_pages.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "widgets/button.h"
@@ -93,10 +94,10 @@ void Refresh(KeyboardState *kb)
     const int n = static_cast<int>(std::strlen(Typed(kb)));
     char count[64];
     if (n < kb->config.min_length) {
-        std::snprintf(count, sizeof count, kb->config.min_length == 1 ? "%d of %d character needed" : "%d of %d characters needed", n,
-                      kb->config.min_length);
+        language::Format(count, sizeof count, kb->config.min_length == 1 ? tr::kKeyboardNeedOne : tr::kKeyboardNeedMany,
+                         {{"typed", n}, {"least", kb->config.min_length}});
     } else {
-        std::snprintf(count, sizeof count, n == 1 ? "%d character" : "%d characters", n);
+        language::Format(count, sizeof count, n == 1 ? tr::kKeyboardCountOne : tr::kKeyboardCountMany, {{"typed", n}});
     }
     lv_label_set_text(kb->count, count);
     if (kb->action != nullptr) {  // the pad has no action in its footer, and no count line to say why one waits
@@ -232,7 +233,7 @@ lv_obj_t *MakeKey(lv_obj_t *row, const KeyboardState *kb, const KeyDef &def, Key
     lv_obj_set_flex_align(key, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(key, dt::kSpacingSm, 0);
     lv_obj_t *word = lv_label_create(key);
-    lv_label_set_text(word, def.label);
+    lv_label_set_text(word, def.word != nullptr ? static_cast<const char *>(*def.word) : def.label);
     lv_obj_set_style_text_font(word, ui::Font(ui::Type::kLabel), 0);
     ui::AddKeyline(word, key);  // a character key's word stands on the light dither; a white or black key takes none
     if (!KeyEnabled(def, kb->digits_only)) {
@@ -415,7 +416,7 @@ void BuildFooter(KeyboardState *kb, bool pad)
     lv_obj_set_style_pad_column(footer, dt::kSpacingMd, 0);
     LetRingOut(footer);
     constexpr int32_t kHalf = (dt::kSpacingContent - dt::kSpacingMd) / 2;
-    kb->cancel = MakeButton(footer, "Cancel", ButtonVariant::kOutline, kHalf);
+    kb->cancel = MakeButton(footer, tr::kCommonCancel, ButtonVariant::kOutline, kHalf);
     lv_obj_add_event_cb(kb->cancel, OnCancelClicked, LV_EVENT_CLICKED, kb);
     if (!pad) {
         kb->action = MakeButton(footer, kb->action_words.c_str(), ButtonVariant::kAction, kHalf);
@@ -458,7 +459,7 @@ Keyboard OpenKeyboard(const KeyboardConfig &config)
     }
     kb->config = config;
     kb->title = config.title != nullptr ? config.title : "";
-    kb->action_words = config.action != nullptr ? config.action : "Done";
+    kb->action_words = config.action != nullptr ? config.action : static_cast<const char *>(tr::kCommonDone);
     kb->config.title = kb->title.c_str();
     kb->config.action = kb->action_words.c_str();
     const bool pad = config.kind == KeyboardKind::kNumberPad;

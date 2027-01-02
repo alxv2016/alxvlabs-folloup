@@ -14,8 +14,6 @@
 
 namespace folloup::scan_files {
 
-inline constexpr const char *kScanFiles = "Scan files";  // the button's words at rest (scan_files_strings1.md)
-
 // Settings' root, its section view and the button in it, as Create built them; the button's click stays Settings' to
 // pass on as Pressed.
 void Begin(lv_obj_t *root, const widgets::SectionView &view, lv_obj_t *button);

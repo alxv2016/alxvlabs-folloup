@@ -37,9 +37,12 @@
 #include "../../components/folloup/vibe.h"
 #include "../../components/folloup/welcome.h"
 #include "../../components/folloup/wifi.h"
+#include "language/language.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
+#include "stand_ins/language_choice.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -440,7 +443,15 @@ std::vector<uint8_t> InkOf(Part part, const Box &r)
     }
     lv_obj_add_flag(TitleOf(), LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(WordsOf(), LV_OBJ_FLAG_HIDDEN);
+    // Card 1's Language field stands between the words and the picture: neither's ink.
+    lv_obj_t *field_host = Shown() == 0 ? lv_obj_get_parent(P().language->frame) : nullptr;
+    if (field_host != nullptr) {
+        lv_obj_add_flag(field_host, LV_OBJ_FLAG_HIDDEN);
+    }
     std::vector<uint8_t> ink = Ink(r);
+    if (field_host != nullptr) {
+        lv_obj_remove_flag(field_host, LV_OBJ_FLAG_HIDDEN);
+    }
     lv_obj_remove_flag(TitleOf(), LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(WordsOf(), LV_OBJ_FLAG_HIDDEN);
     for (uint32_t i = 0; i < lv_obj_get_child_count(holder); ++i) {
@@ -527,8 +538,8 @@ constexpr int kWordsBottom[kCards] = {246, 310, 310, 246, 246, 314};
 constexpr int kArtW[kCards] = {392, 345, 392, 373, 382, 367};
 constexpr int kArtH[kCards] = {329, 290, 329, 313, 321, 308};
 // Px each picture stands below the card's inner foot: card 3's words end 5 px lower since "p" and "q" went a cell deeper, so its picture drops 5 to keep `pair-lg` under them
-// (the person, 2026-12-25, "Lower picture 5 px"; DESIGN → Exceptions → Welcome).
-constexpr int kArtDrop[kCards] = {0, 0, 5, 0, 0, 0};
+// (the person, 2026-12-25, "Lower picture 5 px"; DESIGN → Exceptions → Welcome). Card 1's drops 52 to leave the Language field its room (APP_ARCHITECTURE §13).
+constexpr int kArtDrop[kCards] = {52, 0, 5, 0, 0, 0};
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
 
@@ -555,7 +566,7 @@ void TestLayout()
         lv_obj_t *holder = Holder(card);
         Check(holder != nullptr, who + "it has an illustration");
         const Box h = Coords(holder), pic = Coords(Child(holder, 0));
-        Check(h.x1 == 44 && h.W() == 392 && h.y2 == 619 + kArtDrop[card] && h.H() == kArtH[card], who + "the illustration's holder is the room wide and ends on the card's inner foot, y 619, card 3's 5 lower ("+ N(h.x1) + " " + N(h.W()) + "x" + N(h.H()) + " to " + N(h.y2) + ")");
+        Check(h.x1 == 44 && h.W() == 392 && h.y2 == 619 + kArtDrop[card] && h.H() == kArtH[card], who + "the illustration's holder is the room wide and ends on the card's inner foot, y 619, card 1's 52 and card 3's 5 lower ("+ N(h.x1) + " " + N(h.W()) + "x" + N(h.H()) + " to " + N(h.y2) + ")");
         Check(pic.W() == kArtW[card] && pic.H() == kArtH[card] && pic.y2 == 619 + kArtDrop[card], who + "the picture is " + N(kArtW[card]) + " by " + N(kArtH[card]) + ", the kit's cut");
         const bool centred = card == 0 || card == 5;
         Check(centred ? pic.x1 == 44 + (392 - kArtW[card]) / 2 : pic.x1 == 44, who + (centred ? "the picture stands centred in the room" : "the picture stands at the room's left"));
@@ -563,6 +574,15 @@ void TestLayout()
         const std::vector<uint8_t> art = InkOf(Part::kPicture, room);
         const int top = FirstInkRow(art, room);
         Check(top - (words.y2 + 1) >= dt::kSpacingPairLg, who + "the picture's first ink is at least `pair-lg` 24 under the words (" + N(top - (words.y2 + 1)) + ")");
+        const Box field = Coords(p.language->field);
+        if (card == 0) {
+            const Box name = Coords(Child(p.language->frame, 0));
+            Check(Visible(lv_obj_get_parent(p.language->frame)) && field.x1 == 44 && field.W() == 392 && field.y1 == 303 && field.y2 == 366, who + "the Language field is the words wide and 64 high at y 303 (" + N(field.x1) + "," + N(field.y1) + " " + N(field.W()) + "x" + N(field.H()) + ")");
+            Check(name.y1 == 263 && TextOf(Child(p.language->frame, 0)) == "Language" && TextOf(p.language->value) == "English", who + "its name stands over it at y 263 and it reads the language shown (" + N(name.y1) + ")");
+            Check(top - (field.y2 + 1) == 15, who + "15 px of white stand under the field, over the picture's ink (" + N(top - (field.y2 + 1)) + ")");
+        } else {
+            Check(!Visible(lv_obj_get_parent(p.language->frame)), who + "the Language field is card 1's alone");
+        }
         for (int other = 0; other < kCards; ++other) {
             if (other != card && Holder(other) != nullptr) {
                 Check(!Visible(Holder(other)), who + "card " + N(other + 1) + "'s illustration is hidden");
@@ -715,7 +735,7 @@ void TestWords()
     Check(TextOf(WordsOf()) == "FolloUp sleeps when you leave it. To turn it on, hold OK. To turn it off, hold OK and UP together.", "card 4's words end \"hold OK and UP together.\"");
 }
 
-// The walk is Skip, Back, then Next (Done), no global footer; it opens on Next with no ring, and the first press shows the focus and presses nothing.
+// The walk is Skip, Back, then Next (Done), with card 1's Language field before Skip, no global footer; it opens on Next with no ring, and the first press shows the focus and presses nothing.
 void TestWalk()
 {
     for (int card = 0; card < kCards; ++card) {
@@ -729,7 +749,11 @@ void TestWalk()
             want.push_back(p.carousel.back);
         }
         want.push_back(p.carousel.next);
-        Check(walk == want, who + "the walk is Skip, " + (card != 0 ? "Back, " : "") + (card == 5 ? "Done" : "Next") + ", wrapping (" + N(static_cast<int>(walk.size())) + " stops)");
+        if (card == 0) {  // read from Skip, so the field, before it, comes round last
+            want.push_back(p.language->field);
+            Check(lv_group_get_obj_by_index(G(), 0) == p.language->field, who + "the Language field is the walk's first stop");
+        }
+        Check(walk == want, who + "the walk is " + (card == 0 ? "Language, " : "") + "Skip, " + (card != 0 ? "Back, " : "") + (card == 5 ? "Done" : "Next") + ", wrapping (" + N(static_cast<int>(walk.size())) + " stops)");
     }
     OpenCard(0);
     Check(lv_obj_get_child_count(P().root) == 3, "the screen is the status bar, the content and the footer's row of Back and Next, and nothing more: no global footer (" + N(static_cast<int>(lv_obj_get_child_count(P().root))) + ")");
@@ -796,6 +820,186 @@ void TestTurns()
     Check(Shown() == 0, "a swipe right turns back");
     Swipe(100, 200);
     Check(Shown() == 0 && s_at_end == ends + 1, "a swipe right on card 1 turns nothing and sounds at-end");
+}
+
+// DOWN from Next wraps to the Language field. Focus left anywhere else is put on it, so a wrong focus fails its own check
+// and the steps after it still run.
+void DownToLanguage()
+{
+    PressKey(LV_KEY_NEXT);
+    if (lv_group_get_focused(G()) != P().language->field) {
+        Ring(P().language->field);
+    }
+}
+
+// Every open screen back in English, as a saved pick draws it.
+void DrawEnglish()
+{
+    (void)language::Choose(language::Language::kEnglish);
+    language::Show(language::Language::kEnglish);
+    (void)router::Rebuild();
+}
+
+// By keys, from English: Cancel, the language already shown, then 中文. It leaves card 1 open in Chinese, Next ringed.
+void TestLanguageByKeys()
+{
+    OpenCard(0);
+    Ok();  // shows the focus on Next
+    PressKey(LV_KEY_NEXT);
+    Check(lv_group_get_focused(G()) == P().language->field && Ringed(P().language->field), "DOWN from Next wraps to the Language field");
+    Ok();
+    Check(widgets::SelectSheetOpen(), "OK on it opens its list");
+    SaveFrame("sheet_card1");
+    PressKey(LV_KEY_NEXT);
+    PressKey(LV_KEY_NEXT);  // Cancel, under the two languages
+    Ok();
+    Check(!widgets::SelectSheetOpen() && language::Shown() == language::Language::kEnglish && lv_group_get_focused(G()) == P().language->field && Ringed(P().language->field), "Cancel picks nothing: the focus and its ring stay on the field");
+    Ok();
+    Ok();  // the language already shown, picked again
+    Check(!widgets::SelectSheetOpen() && language::Shown() == language::Language::kEnglish && lv_group_get_focused(G()) == P().carousel.next && Ringed(P().carousel.next) && !Ringed(P().language->field), "the language already shown, picked by keys, puts the ringed focus on Next");
+    DownToLanguage();
+    Ok();
+    PressKey(LV_KEY_NEXT);
+    Ok();
+    const wl::Parts zh = P();
+    Check(language::Shown() == language::Language::kChinese && router::Depth() == 2 && Shown() == 0, "picking 中文 shows card 1 in Chinese");
+    Check(TextOf(TitleOf()) == "欢迎使用 FolloUp" && TextOf(zh.language->value) == "中文" && Label(zh.carousel.skip) != "Skip", "its title, the field and Skip read Chinese (" + TextOf(TitleOf()) + ")");
+    Check(lv_group_get_focused(G()) == zh.carousel.next && Ringed(zh.carousel.next) && !Ringed(zh.language->field), "the ringed focus is on Next of the card built again, so OK goes on");
+    const Box field = Coords(zh.language->field);
+    Check(field.x1 == 44 && field.W() == 392 && field.y1 == 303 && field.y2 == 366, "the field stands where it did (" + N(field.y1) + ")");
+    SaveFrame("zh_card1");
+}
+
+// On the Chinese card TestLanguageByKeys leaves: Cancel, and a swipe from the ringed field.
+void TestLanguageInChinese()
+{
+    DownToLanguage();
+    Ok();
+    SaveFrame("zh_sheet_card1");
+    PressKey(LV_KEY_NEXT);  // Cancel, under 中文, the row chosen
+    Ok();
+    Check(!widgets::SelectSheetOpen() && language::Shown() == language::Language::kChinese && lv_group_get_focused(G()) == P().language->field && Ringed(P().language->field), "Cancel in Chinese leaves the focus on the field too");
+    const Box c = Coords(CardBox());
+    const int y = (c.y1 + c.y2) / 2 + 100;
+    Finger(400, y, true);
+    for (int x = 392; x >= 296; x -= 8) {
+        Finger(x, y, true);
+    }
+    Finger(296, y, false);
+    Settle();
+    Check(Shown() == 1 && !Visible(lv_obj_get_parent(P().language->frame)) && lv_group_get_focused(G()) == P().carousel.next, "a swipe to card 2 hides the field, its focus handed to Next");
+    router::PopToRoot();
+    Settle();
+    OpenCard(0);
+    SaveFrame("zh_rest_card1");
+    router::PopToRoot();
+    Settle();
+}
+
+// From English, a choice NVS refuses.
+void TestLanguageRefused()
+{
+    DrawEnglish();
+    OpenCard(0);
+    host_language::refuse = true;
+    const int bad = s_error;
+    Tap(Coords(P().language->field));
+    Tap(Coords(lv_group_get_obj_by_index(G(), 1)));
+    Check(language::Chosen() == language::Language::kEnglish && TextOf(P().language->value) == "English" && widgets::ToastShowing() && s_error == bad + 1, "a refused choice keeps English and tells so, with the error sound");
+    Check(Coords(widgets::ToastNow().box).y2 < Coords(P().carousel.next).y1, "the toast stands over Back and Next");
+    Check(lv_group_get_focused(G()) == P().language->field, "and the focus stays on the field");
+    SaveFrame("refused_card1");
+    host_language::refuse = false;
+    widgets::ClearToast();
+    Settle();
+}
+
+// By touch a saved pick moves the focus to Next with no ring, though the keys had shown one. It leaves Home in English.
+void TestLanguageByTouch()
+{
+    OpenCard(0);
+    Ok();  // shows the focus on Next
+    Tap(Coords(P().language->field));
+    Tap(Coords(lv_group_get_obj_by_index(G(), 1)));
+    Check(language::Shown() == language::Language::kChinese && lv_group_get_focused(G()) == P().carousel.next && !Ringed(P().carousel.next) && !Ringed(P().language->field), "a pick by touch puts the focus on Next with no ring");
+    Ok();
+    Check(Shown() == 0 && Ringed(P().carousel.next), "the next press only shows the ring, on Next");
+    ToHome();
+    DrawEnglish();
+    Settle();
+}
+
+// Card 1's Language field (APP_ARCHITECTURE §13): a language the Sticky saved puts the focus on Next, ringed only when
+// keys picked it, whether it redraws Welcome and Home under it or is the one already shown; a list closed with no pick and
+// a refused choice leave the focus on the field; a swipe takes a ringed field's ring to Next.
+void TestLanguage()
+{
+    TestLanguageByKeys();
+    TestLanguageInChinese();
+    TestLanguageRefused();
+    TestLanguageByTouch();
+}
+
+// Where card `card`'s parts stand that no language moves: the title's corner, the picture's room, the indicator row,
+// Skip's end, Back and Next.
+std::string Places(int card)
+{
+    const wl::Parts p = P();
+    const auto box = [](const Box &b) { return "(" + N(b.x1) + "," + N(b.y1) + " " + N(b.x2) + "," + N(b.y2) + ")"; };
+    const Box title = Coords(TitleOf()), skip = Coords(p.carousel.skip), next = Coords(p.carousel.next);
+    std::string out = "title " + N(title.x1) + "," + N(title.y1) + " picture " + box(Coords(Child(Holder(card), 0))) + " dots y " + N(Coords(Dots()).y1) +
+                      " skip " + N(skip.x2) + "," + N(skip.y1) + " next " + N(next.x2) + "," + N(next.y1) + " " + N(next.H());
+    if (card > 0) {
+        const Box back = Coords(p.carousel.back);
+        out += " back " + N(back.x1) + "," + N(back.y1) + " " + N(back.H());
+    }
+    return out;
+}
+
+// The six cards in Chinese (APP_ARCHITECTURE §13): every word whole and no line broken at punctuation, the words and the
+// labels clear of the picture's ink, and the picture, the dots, Skip, Back and Next where they stand in English. Card 1
+// at rest is TestLanguageInChinese's zh_rest_card1.
+void TestChineseCards()
+{
+    std::vector<std::string> english;
+    for (int card = 0; card < kCards; ++card) {
+        OpenCard(card);
+        english.push_back(Places(card));
+    }
+    ToHome();
+    (void)language::Choose(language::Language::kChinese);
+    language::Show(language::Language::kChinese);
+    (void)router::Rebuild();
+    for (int card = 0; card < kCards; ++card) {
+        OpenCard(card);
+        const std::string who = "card " + N(card + 1) + " in Chinese: ";
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), who + "every word is whole" + faults);
+        const std::string places = Places(card);
+        Check(places == english[static_cast<size_t>(card)], who + "the picture and the controls stand as in English (" + places + " against " + english[static_cast<size_t>(card)] + ")");
+        lv_obj_t *holder = Holder(card);
+        const Box h = Coords(holder), words = Coords(WordsOf()), room = {44, 80, 435, 619 + kArtDrop[card]};
+        const std::vector<uint8_t> art = InkOf(Part::kPicture, room);
+        const int top = FirstInkRow(art, room);
+        Check(top - (words.y2 + 1) >= dt::kSpacingPairLg, who + "the picture's first ink is at least `pair-lg` 24 under the words (" + N(top - (words.y2 + 1)) + ")");
+        if (lv_obj_get_child_count(holder) > 1) {
+            for (uint32_t i = 1; i < lv_obj_get_child_count(holder); ++i) {
+                const Box b = Coords(Child(holder, i));
+                Check(b.x1 >= h.x1 && b.x2 <= h.x2 && b.y1 >= h.y1 && b.y2 <= h.y2 && b.y1 > words.y2,
+                      who + "label " + N(static_cast<int>(i)) + " stands inside the card's room, under the words (" + N(b.x1) + "," + N(b.y1) + " to " + N(b.x2) + "," + N(b.y2) + ")");
+            }
+            const std::vector<uint8_t> labels = InkOf(Part::kLabels, room);
+            const int clear = Clearance(labels, art, room, 12);
+            Check(clear >= 8, who + "no label's ink is within 8 px of the picture's (" + N(clear) + ")");
+        }
+        if (card > 0) {
+            SaveFrame("zh_card" + N(card + 1));
+        }
+    }
+    ToHome();
+    (void)language::Choose(language::Language::kEnglish);
+    language::Show(language::Language::kEnglish);
+    (void)router::Rebuild();
 }
 
 // The first run: Welcome over Home while NVS keeps no flag; Skip, and Done on card 6, keep it in NVS and return to Home; a screen built when the flag is set tells nothing.
@@ -1021,6 +1225,8 @@ void RunChecks()
     TestWalk();
     TestFocusFrames();
     TestTurns();
+    TestLanguage();
+    TestChineseCards();
     TestFirstRun();
     TestFromSettings();
     TestHold();

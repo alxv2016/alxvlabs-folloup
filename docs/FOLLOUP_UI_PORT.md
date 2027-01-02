@@ -101,11 +101,11 @@ Record, Settings, Wi-Fi, Time and Welcome. The lock screen, drafted and approved
 | To-dos | `todos` | Home's fifth row | Built from mock 2 (mock 1 with the 16 × 12 done check) on the host at the 26 px scale, with the approved words and the person's rulings (§5, §12); approved as built 2026-12-06; seen on a V2.0 |
 | Details | `details`, item id | Open on a recording in Follow-ups, Notes or To-dos | Built from mock 3 (mock 2 without the card, the date as the title) on the host at the 26 px scale, with the person's rulings (§5, §13); approved as built 2026-12-06; seen on a V1.0, one To-do page, and a V2.0 |
 | Record | overlay, no route | holding OK | Built from mock 3 (mock 2 with the mic's three states) on the host at the 26 px scale, with the approved words (§5, §14); approved as built 2026-12-07; seen on a V2.0 |
-| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0. The Voice section, the 72 × 32 toggle and the turning page (§15, §20) are built on the host from `settings_mock2`, drawn on a V2.0, not yet seen as built or on the glass |
+| Settings | `settings` | the footer's Settings | Built as the earlier firmware's one page, from mock 2's first page (the access point's description under its row), on the host at the 26 px scale, with the approved words and the person's rulings (§5, §15); approved as built 2026-12-07; seen on a V2.0. The Voice section, the 72 × 32 toggle and the turning page (§15, §20) are built on the host from `settings_mock2`, drawn on a V2.0, not yet seen as built or on the glass. The Language section first in the page (§15) is seen on a V1.0, not on a V2.0 |
 | Wi-Fi | `settings.wifi` | the footer's Wi-Fi | Built from mock 4 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §16); approved as built 2026-12-07; seen on a V2.0 |
 | Network details | `settings.wifi.network` | OK or a tap on Wi-Fi's network in use | An addition the person asked for (§5): built from network details mock 2 on the host, 0 px against its 24 frames on both refreshes (§16) |
 | Time | `settings.time` | the footer's Time | Built from mock 7 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §17); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
-| Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); approved as built 2026-12-07; seen on a V1.0 and a V2.0 |
+| Welcome | `welcome` | first run, until it is finished; Settings' Setup guide | Built from mock 5 over mock 6 on the host at the 26 px scale, with the approved words and the person's rulings (§5, §18); approved as built 2026-12-07; seen on a V1.0 and a V2.0. Card 1's Language field and its lower picture (§18) are seen on a V1.0, not on a V2.0 |
 | Lock screen | overlay, no route | OK pressed twice | Built from `lock_mock1.png` (the 160 px clock) on the host, 0 px against the mock's frame in the body, the status row at the build's 26 px scale (§19, The lock screen); approved as built 2026-12-24; walked on a V1.0 and a V2.0 |
 
 **The board pass of 2026-12-07 is the person's sign-off, "Both look right" (`[P]`)**. It covers the screens seen on both boards and those seen only on a V2.0: the Toast, Vibe check, Notes, To-dos, Record, Settings and Wi-Fi, and Details on a V1.0's one To-do page. Follow-ups and the Sticky are not in it.
@@ -202,7 +202,7 @@ flowchart TD
 | `lock_screen.cpp`, `lock_screen.h` | The lock screen: the double press's two functions, the full-glass overlay with the hour over the minute, the weekday and the date, the minute's redraw, and the news held until it is gone (§19, The lock screen) |
 | `timeline_page.cpp`, `timeline_page.h` | What Follow-ups, Notes and To-dos share: the window and empty page, the days into the timeline, where a recording stands, the Delete dialog; where the focus stays when a list is shown again and whether a screen is on top (§19); and Notes' and To-dos' one screen skeleton, `RecordingsPage`: the page, the acting recording, its sheet and every write's answer (§11, §12) |
 | `news.cpp`, `news.h` | `ShowNews`: the Toast, held while the lock screen covers its screen, shared by the screens; and Notes' and To-dos' transcription news and toast foot, `TellTranscription`, `TellWaitAgain`, `kFooterToastLowest` (§10, §11, §12) |
-| `words.h` | The words the screens share, including the news Vibe check, Notes and To-dos tell |
+| `language_change.cpp`, `language_change.h` | The Language drop-down of Settings and Welcome, and the redraw a change of language asks for (APP_ARCHITECTURE §13) |
 | `greetings.h`, `greeting_rules.h` | The list of greetings and the line count that skips a long one |
 
 The new kit parts are `widgets::MakeStatusBar`, `MakeCountBadge`, `MakeMenuList`, `MakeBanner` and `MakeNavFooter`; the keyline across the kit is
@@ -317,7 +317,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 | Notes offers no Transcribe and no retry: its sheet keeps the four approved options, and a failed transcription's retry stays with the ported logic | `[P]` 2026-12-06 | The person's answer, "No, as approved (Recommended)" (§11) |
 | To-dos is built from mock 2 (mock 1 with the 16 × 12 done check) over the approved words, `notes_todos_strings1.md`'s To-dos column. The recovered `todos_mock2.jpg` and `todos_mock1.png` stand for the approved mocks | `[P]` 2026-11-30, 2026-12-06 | The person: "Looks good approve" on mock 1, "new checkmark looks good I approve mock" on mock 2, "yes in all words table", and "let's building these approved screens as how they were approved" |
 | To-dos' actions sheet reads "Mark complete" and "Mark incomplete", and its toasts "Marked complete" and "Marked incomplete" and the errors "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again." | `[P]` 2026-12-06 | The person's "Match Follow-ups (Recommended)", over the table's "Mark done" and "Mark not done". The errors follow the table's own pattern "Couldn’t <action>. Try again.", and the person approved them with the built screen: "Yes, approve To-dos" |
-| Follow-ups tells a refused write as Notes and To-dos do: an error toast over the footer's tiles, the page as it was and the focus back on the recording, with `sound.error`. Delete refused: "Couldn’t delete the follow-up. Try again."; Mark complete or Mark incomplete refused: To-dos' "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again.", which `words.h` now holds for both screens; the card gone: `kDeleteNoCard` for Delete and `kNothingChanged` for the marks | `[P]` 2026-12-21 | The person's "Yes, approve both" on the error-recovery brief and its words, recorded by `verify.py approve` as `ux brief.md` and `copy words.md` (the commit's Verified line names them); they then said "drop those fixes" for the other five items and "yes build 2" for this one |
+| Follow-ups tells a refused write as Notes and To-dos do: an error toast over the footer's tiles, the page as it was and the focus back on the recording, with `sound.error`. Delete refused: "Couldn’t delete the follow-up. Try again."; Mark complete or Mark incomplete refused: To-dos' "Couldn’t mark complete. Try again." and "Couldn’t mark incomplete. Try again.", one text in `strings.json` for both screens; the card gone: `tr::kDeleteNoCard` for Delete and `tr::kCommonNoCardUnchanged` for the marks | `[P]` 2026-12-21 | The person's "Yes, approve both" on the error-recovery brief and its words, recorded by `verify.py approve` as `ux brief.md` and `copy words.md` (the commit's Verified line names them); they then said "drop those fixes" for the other five items and "yes build 2" for this one |
 | With the card gone, Mark complete and Mark incomplete tell "No SD card, so nothing changed. Insert one and try again." | `[R]` | The table's rule: "Couldn’t <action>: no SD card. Insert one and try again." where it fits 60 characters; "mark complete" makes it 61 and "mark incomplete" 63, so the 57-character fallback stands |
 | A to-do has one done state. Mark complete or Mark incomplete, in Follow-ups or To-dos, changes its box in both and Home's tracker counts it; done, it leaves the Sticky. A to-do the card holds done by either flag is done. A Note or an Idea in Follow-ups has its own box and no part in the tracker | `[P]` 2026-12-31 | The person: "Follow up ticks should tick in both follow ups and to dos, they count towards the same progress, follow ups are is pinned priority". It departs from the earlier firmware, which keeps two flags apart (`todos_page_runtime.cpp`, `follow_up_page_runtime.cpp`) |
 | To-dos lists the recordings of the kind To-do, newest first by day, each with its pin where it is a follow-up and its box ticked where it is done; Follow up and Remove follow-up set and clear the pin, keep the kind and the place, and leave it as done as it is | `[R]` | The earlier firmware's logic (`todos_page_coordinator.cpp`, `IsTodoTag`; `todos_page_runtime.cpp`, `HandleItemActionSelection`) |
@@ -559,6 +559,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
   - Days are laid out into pages of whole rows on a sheet one page tall each, shown by scrolling the window to a page, never by pixel. Only the page shown, its two neighbours and the first and last pages are built (APP_ARCHITECTURE §12).
   - The rows join the focus group where the timeline stood in it. The walk is every recording across every day, then the five tiles.
   - Focus on a row of another page turns the page; a swipe turns one.
+  - A list read again while the focus is on a footer tile stays on the page it shows, in Follow-ups, Notes and To-dos.
 - **Its parts** are `MakeTag`, `MakeRecordLine`, `MakeCheckMark`, `MakeListRowShell` and `MakeScrollIndicator`.
 - **The actions** are `OpenActionsSheet`: the select sheet with no field and no option chosen.
   - OK or a tap on a row opens it, titled "Today, 9:15 AM".
@@ -585,7 +586,7 @@ The earlier firmware's files named in the rows are kept outside the repo.
 - **The glyphs** `kTranscript`, `kAudio`, `kPin` (32 px art box), `kPinEmpty` (64), `kCheckS16` (16 × 12) are cut by `make_marks.py`. So are the chevrons `kChevronLeft` and `kChevronRight` (a 38 px art box at half coverage, 19 × 32). The one cross, `kClose`, 30 × 30, is cut by it too. `IconAction::kClose` and `IconAction::kClear` draw it; the toast's error mark is the warning, not the cross.
 - **The art** is the earlier firmware's; the check is BYTE-90's.
 - **`ui::Type::kTitle`** is the Sticky's words.
-- **The words** both screens share are `components/folloup/words.h`.
+- **The words** are `components/language/strings.json`'s, in both languages (APP_ARCHITECTURE §13).
 
 ### The data the model holds
 
@@ -1059,29 +1060,32 @@ None in the glass.
 
 ## 15. How Settings is built
 
-**Settings is a routed screen, `settings`, the earlier firmware's page over the live model with a Voice section added, at the 26 px type scale (§5).** Network, Voice and Storage stand in a column that moves by rows. Its Network and Storage follow mock 2's first page, which is mock 1 with the access point's description under its row; its Voice section, the 72 × 32 toggle and the turning page follow `settings_mock2` of the voice work (`[P]` 2026-12-26). The footer's Settings tile `GoToRoute`s to it. Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it, and `voice_strings1.md` for Voice; its values are mock 1's values file and `settings_mock2.md`. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
+**Settings is a routed screen, `settings`, the earlier firmware's page over the live model with a Voice and a Language section added, at the 26 px type scale (§5).** Language, Network, Voice and Storage stand in a column that moves by rows. Its Network and Storage follow mock 2's first page, which is mock 1 with the access point's description under its row; its Voice section, the 72 × 32 toggle and the turning page follow `settings_mock2` of the voice work (`[P]` 2026-12-26). The footer's Settings tile `GoToRoute`s to it. Its words are `settings_record_details_strings1.md` §1 with `settings_record_details_strings2.md` over it, and `voice_strings1.md` for Voice; its values are mock 1's values file and `settings_mock2.md`. Those files are kept outside the repo, with the approvals in the harness's record. Every state is drawn on the host from the real code, partial and full (`tests/host/settings_lvgl_test.cpp`; frames in `build/host/settings/`).
 
 ### The screen
 
 - **The column is `edge`, 24 px, in from the glass's sides, 432 wide** (§5): the title "Settings" in `headline` at x 24, `md` under the status bar at y 60, and under it the page, from y 108 to the footer's top, 596 px.
-- **Network, Voice, then Storage.** The Network heading's words stand `lg` 24 under the title, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
+- **Language first.** Its heading stands under the title and the drop-down field alone `xs` under the heading, 432 by 64
+  at y 168, with no name of its own (`[P]` 2027-01-01, APP_ARCHITECTURE §13). It reads the language shown, and a pick
+  changes it (`language_change::Picked`).
+- **Network, Voice, then Storage.** The Network heading's words stand `lg` 24 under the field, and the two toggle rows, Wi-Fi and Access point, straight under it, each the kit's toggle row, 64 tall, with the earlier firmware's hairline between them, `xs` in from either side.
   - **While the access point is on, its network, password and address stand as their own block under the row**: `caption` on three 32 px lines at the name's x, `pair-md` under the name's line box: "Join" and the name, "Password" and the password, "Then open" and the address. The words are option A of the access point's description strings, and the host frame `g3_ap_on` is 0 px against mock `ap_password_mock1`. The longest line is 21 characters of the 27 the column holds. The password shows in clear while the access point is on, and the lines go with it off. The logic's side is in The access point, below.
   - **Voice stands lower by the block's height.** The block is no stop and is not part of the row's hit area or ring.
 - **Storage** is its heading `lg` under what is above it, then the status `step-gap` under the heading. The status is the SD card glyph in a `spacing.icon` 44 px box, then `xs` to the kit's progress bar, which runs to the column's right edge. Under the bar stand "SD card" at its left and the free space at its right edge ("28.4 GB free" in G1), or "No card" with an empty bar.
 - **Four buttons the column wide stand under the status**, in this order: Scan files, Archive recordings and Format SD, each `md` under what is above it, then Setup guide, `step-gap` under Format SD. Format SD is the primary one, the others secondary (`scan_files_mock1`, form A, and `archive_mock1`, form B, kept outside the repo; DESIGN → Exceptions → Settings' third boxed button).
-- **The walk** is Wi-Fi, Access point, Mic, Wake word, Scan files, Archive recordings, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
+- **The walk** is Language, Wi-Fi, Access point, Mic, Wake word, Scan files, Archive recordings, Format SD, Setup guide, then the footer's five tiles, wrapping; with Mic off, Wake word is skipped. It opens on the Wi-Fi toggle with no ring. The title, the headings, the description, the status and the scroll indicator are no stops. `settings_lvgl_test.cpp` checks that the stops are these and no others.
 
 ### Voice and the page's turn
 
 **Settings moves by rows, and Voice stands between Network and Storage** (`[P]` 2026-12-27, `settings_mock3`, §5).
 
-- **Voice** is its heading `lg` under Network, then Mic and Wake word, two toggle rows with the same hairline between them (§20), at y 348 and 412 with the access point off.
+- **Voice** is its heading `lg` under Network, then Mic and Wake word, two toggle rows with the same hairline between them (§20), at y 472 and 536 with the access point off.
 - **While Mic is off**, Wake word is disabled and shows its remembered On or Off in the disabled face with "Mic is off" under its name.
-- **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it stands at 0, 56, 120, 184 or 240 px with the access point off, and at 0, 56, 120, 282 or 338 with it on. At the top with the access point off, the Storage status and Scan files show under Voice, Archive recordings is cut at the foot, taking no tap, and Format SD and Setup guide are past it. With it on, Scan files is too (`[D]`). The last position leaves 36 px of white under Setup guide, with the access point on or off. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
+- **The page moves by rows** (the kit's section view, `widgets::SectionView`; DESIGN → Layout → Paging): it has seven places to stand, from the top to 364 px with the access point off and to 462 px with it on. At the top with the access point off, Language, Network and Voice show whole, the foot cuts the Storage status, and Scan files is past it. The last position leaves 36 px of white under Setup guide, with the access point on or off. The kit's scroll indicator stands in the right margin, x 467 to 474, 248 px long from y 282.
 - **Keys and swipes move it as any section view moves** (DESIGN → Layout → Paging; [INPUT §11.2](../.agents/skills/input-and-feedback/references/input.md#112-pages)). The keys keep the stop on each side of the ring whole; a swipe goes to the furthest position within 532 px, which on Settings is the page's end or its top. Settings opens at the top; a pop back keeps the position it left.
 - **A toast stands over the page's lowest rows and buttons** (DESIGN → Exceptions → The toast covers what is under it), and the focused control it covers has no ring while it does (§9).
   - **A refusal of Scan files or of Archive recordings covers the button** where the keys ring it with the access point off: Scan files at y 552 to 615 under a card of two or three lines, Archive recordings at 504 to 567 under one of three. With it on, Scan files is ringed at 424 to 487, clear of the card (`[D]`). Where covered, OK draws the toast and takes the ring off in one refresh (`[P]` 2026-12-27, §5). The next OK, UP or DOWN takes the toast down, rings the button again and does nothing else: no second try, no error sound, no step. A tap on the card only takes it away, so a tap on the card over a button presses nothing (`TestScanRefusals`, `TestArchiveRefusals`, `TestTapOnToast` `[HOST]`).
-  - **Format SD's two-line toasts reach its ring at the page's end.** There it stands at y 528 to 591 and a two-line card from y 600, inside the 10 px the toast keeps for a ring. So "No SD card. Insert one to format it." and "Couldn’t format the SD card. Try again." take the ring off until they go, and the next OK, UP or DOWN only takes the card down and rings it (`[P]` 2026-12-31, "Leave it (Recommended)"); "SD card formatted", one line, leaves it ringed (`TestFormatNoCard`, `TestFormatDone` `[HOST]`). With the page at 184, where the keys ring Archive recordings, Format SD is whole at y 584 to 647 and takes a tap, and a two-line toast covers its foot (`[D]`, from `settings.cpp`'s positions).
+  - **Format SD's two-line toasts reach its ring at the page's end.** There it stands at y 528 to 591 and a two-line card from y 600, inside the 10 px the toast keeps for a ring. So "No SD card. Insert one to format it." and "Couldn’t format the SD card. Try again." take the ring off until they go, and the next OK, UP or DOWN only takes the card down and rings it (`[P]` 2026-12-31, "Leave it (Recommended)"); "SD card formatted", one line, leaves it ringed (`TestFormatNoCard`, `TestFormatDone` `[HOST]`). With the page at 308, where the keys ring Archive recordings, Format SD is whole at y 584 to 647 and takes a tap, and a two-line toast covers its foot (`[D]`, from `settings.cpp`'s positions).
   - **A card put in leaves either "no card" toast standing** until a press or its 5 s. A press that then reaches its button asks, so it takes the toast down as it opens the dialog, and Cancel leaves none (`TestFormatStaleNoCard`, `TestArchiveRefusals` `[HOST]`).
 
 ### What each control does
@@ -1142,7 +1146,7 @@ None in the glass.
 
 **The 26 px scale changes sizes, never roles or tokens**, measured on the host:
 
-- **Each caption line is 32 px, shorter in the draw.** The description block's three lines are 96 px, so with the access point on, Voice stands 98 px lower than at rest, and its Wake word row ends at y 573, inside the page.
+- **Each caption line is 32 px, shorter in the draw.** The description block's three lines are 96 px, so with the access point on, Voice stands 98 px lower than at rest, and its Wake word row ends at y 697, inside the page.
 - **The SD card glyph stands in the token's 44 px box**, against the draw's 40 (its ink is DESIGN's, Components → Icons).
 - **The dialog's message wraps by the new scale**, and the dialog is the kit's, as the toasts are (DESIGN → Components → The kit).
 - **The page 2 of the draw is not built**: the earlier firmware's Settings has one page (§5). The one page moves by rows, Storage's buttons past its first view because Voice stands above them.
@@ -1377,7 +1381,8 @@ None in the glass.
 | Shown at the first run until it is finished, and again from Settings | Home's first entry opens it while the first-run flag is unset; Setup guide (§15) |
 | Skip | On every card, the person's ruling (§5) |
 
-- **No item is added.** Skip, the words and the illustrations' re-lettering are the person's rulings (§5).
+- **One item is added: the Language drop-down on card 1** (`[P]` 2027-01-01, "On Welcome's first card (Recommended)").
+  Skip, the words and the illustrations' re-lettering are the person's rulings (§5).
 - **The screen has no global footer:** Back and Next stand where the kit's carousel puts them.
 
 ### The screen
@@ -1386,16 +1391,26 @@ None in the glass.
 - **The title is `label`, 30 on a 36 px line,** bold; a one-line title takes y 80 to 105 and "Notes, to-dos and follow-ups" two lines. **The words stand `pair-md`, 16 px, under it in `caption`,** 26 on a 32 px line, at y 122 (158 under a two-line title). A character advances 16 px, so a line of the 392 px between the card's insets holds 24.
 - **The words take 4, 6, 6, 4, 4 and 5 lines** on cards 1 to 6 and end at y 246, 310, 310, 246, 246 and 314.
 - **The illustration stands on the card's inner foot, y 619,** in a holder 392 wide and as tall as its picture: 329, 290, 329, 313, 321 and 308 px. Cards 1 and 6 centre it; the others stand it at the holder's left. Card 3's picture stands 5 px lower, its holder ending at y 624 (`CarouselIllustration::drop`; the person, 2026-12-25, "Lower picture 5 px"). The picture's first ink is at least `pair-lg`, 24 px, under the words: 24 on card 3, 33 on card 6 and 53 on card 2. Each is measured from the row under the words' last line; `welcome_lvgl_test.cpp` checks it from the drawn frame, with the labels hidden.
+- **Card 1 carries the Language drop-down** under its words, 392 by 64 at y 303, its name "Language" over it at y 263.
+  Its picture's holder ends 52 px lower to keep the field's room, with 15 px of white under the field. The field shows on card 1
+  alone, and a swipe from it hands the ring to Next. A pick changes the language (APP_ARCHITECTURE §13), and a refused
+  one says so over Back and Next (`welcome_lvgl_test.cpp` `[HOST]`).
+- **A saved pick puts the focus on Next** (`[P]` 2027-01-01, "Yes do that"), so OK goes on to card 2 and DOWN does not
+  meet Skip first: the other language, and the one already shown. The ring shows on Next after a pick by keys, none
+  after a pick by touch. A list closed with Cancel and a refused pick leave the focus on the field
+  (`welcome_lvgl_test.cpp` `[HOST]`).
 - **The labels** are `caption` over the picture, each at a place from the picture's top left, near where the old words stood; the table below gives them. Card 1 and card 6 have none.
 - **The indicator and the footer are the kit's:** "1 of 6" and the dots under the card, Skip flush right on the same row, and Back and Next at the foot's right end, 64 high at y 720. There is no global footer.
-- **The walk** is Skip, Back (cards 2 to 6), then Next or Done, wrapping. It opens on Next with no ring: the first press shows the focus and presses nothing. The card, the title, the words, the illustration and the counter are no stops.
-- **On the glass** the words, the labels and the illustrations read right on a V1.0 and a V2.0.
+- **The walk** is Language (card 1), Skip, Back (cards 2 to 6), then Next or Done, wrapping. It opens on Next with no ring: the first press shows the focus and presses nothing. The card, the title, the words, the illustration and the counter are no stops.
+- **On the glass** the English cards read right on a V1.0 and a V2.0. A V1.0 drew the Chinese cards whole
+  (`[MEAS]` 2027-01-01); a V2.0 has not.
   - The words are `caption` on a 32 px line, and the labels wrap and stand apart, card 3's 16 px.
   - The illustrations are 392 px wide in 1-bit, with the cut art's thin outlines and the logo's small letters.
 
 ### The words and the labels
 
-**These are the strings and places `welcome.cpp` holds.** A slash is a line break the screen writes with `\n`. A label's x is its left edge and y the middle of its block of lines, in px from the picture's top left. Mock 5's place is the slide coordinate in `make_art.py`'s `CARDS` at the card's scale (0.8, 0.909, 0.866, 0.886), where y is the middle of the old one-line word.
+**These are the English strings and the places.** The words of both languages are `strings.json`'s, and the places are
+`welcome.cpp`'s. A slash is a line break the words carry. A label's x is its left edge and y the middle of its block of lines, in px from the picture's top left. Mock 5's place is the slide coordinate in `make_art.py`'s `CARDS` at the card's scale (0.8, 0.909, 0.866, 0.886), where y is the middle of the old one-line word.
 
 | Card | Title and words | Label: build (x, y) | Mock 5 (x, y) |
 | --- | --- | --- | --- |
@@ -1729,7 +1744,8 @@ their writes go to the card and show at once.**
   any dated one, so it stands last. Details opened on it is titled "Details" and says "Time not set" (§13).
 - **The time** is the save's instant in the zone applied now (`timezone_service::LocalTimeOf`, under the time
   service's lock), "9:15 AM". **The length** is whole seconds, rounded, "1 s" at least (`live_rules::DurationWords`).
-  **The kind** is words.h's: a Task is "To-do". A transcript, trimmed, is the row's words; none, the audio glyph.
+  **The kind** is `KindWords`' (`model.h`): a Task is "To-do". A transcript, trimmed, is the row's words; none, the audio
+  glyph.
 
 ### The lists' writes
 
@@ -2510,13 +2526,14 @@ setup page's draft approved in light and dark). How the page is built and embedd
   - the Gemini key's two, `PUT /api/key` and `DELETE /api/key?agent=gemini` (§19, The setup page's server: the key's
     writes);
   - the time's one, `PUT /api/time` (§19, The setup page's server: the time's writes);
+  - the language's one, `PUT /api/language` (APP_ARCHITECTURE §10);
   - a 302 to the page for the phones' probes and every other unknown path, and a JSON `not_found` under `/api/`.
-- **The state holds Wi-Fi, the Gemini key and the time**, from `wifi_service`, `gemini_service` and
-  `timezone_service`:
+- **The state holds the language, Wi-Fi, the Gemini key and the time**, from `language`, `wifi_service`,
+  `gemini_service` and `timezone_service`:
   - Wi-Fi's state, the one saved network, and the scan's networks each named once, with the glass's -50, -60 and
     -70 dBm bars and the network joined always listed;
   - whether a key is saved, and nothing of it;
-  - the clock, the zone, and the 15 zones with Time's labels, in the years of Time's Year roller.
+  - the clock, the zone, and the 15 zones by name, which the page words itself, in the years of Time's Year roller.
 - **The log names no address, no password and no key.** At each start it gives the internal RAM left. After a request
   it gives the server task's least free stack whenever that is a new low (`httpd: … bytes of its stack never used`).
   The DNS task gives its own as it stops.
@@ -2695,6 +2712,7 @@ when it took, `sound.error` when it failed.** Its words are on the page, and no 
   200, an error for a refusal. A disconnect is a success only once the station has left, and a forget only once the
   network's name is erased (The setup page's server: writes). The time's write lands first, then its sound (§17,
   What follows the setup page).
+- **The language's write sounds the same way.** A kept one then asks for the redraw (APP_ARCHITECTURE §13).
 - **Settings on top makes one sound.** A key saved or deleted raises Settings' toast, which sounds as its kind does,
   as The Gemini key's news says. First, `LandPageWrite` runs `live_gemini`'s pass (`live_gemini::CatchUp`). So the
   news the write raised is decided before the cue. No cue plays when Settings told that news as its toast.
@@ -2717,8 +2735,9 @@ no cue has been heard.**
 - **Host tests of the server and the rules:** `portal_api_test`'s `TestOutcomes` runs `TestOutcomesUntold`,
   `TestOutcomesWifi` and `TestOutcomesKeyAndTime`. They check each route's outcome, a scan and a refusal before the
   parse never told, and the join's generation, told after its 202. `live_rules_test`'s `TestPageJoinNews` checks the
-  join's rule.
-- **Host tests of the landing:** `live_model_test`'s `TestPageCue` and `TestPageTime`, and `settings_lvgl_test`'s:
+  join's rule. `TestLanguage` checks the language's route.
+- **Host tests of the landing:** `live_model_test`'s `TestPageCue`, `TestPageTime` and `TestPageLanguage`, and
+  `settings_lvgl_test`'s:
   - `TestPageKeyCue`: one sound with Settings on top, the cue alone under a dialog;
   - `TestKeyNewsAfterToast`: the cue as the write lands behind another toast, and the key's toast after it;
   - `TestPageJoinCue`: a join replaced, ended by Disconnect, by Wi-Fi off or by the glass's scan, the boot's rejoin,
@@ -2754,7 +2773,7 @@ no cue has been heard.**
   shape, with no key the contract does not name. It covers joined, joining, idle and the radio off, the network
   joined missed by the scan, thirty networks heard, and each failure with the saved network rejected only for its own
   password. Each zone name is checked against `timezone_service.cpp` and
-  each label against Time's. Memory refused at any one of cJSON's allocations gives no state, so the page gets
+  the word the page gives it against Time's. Memory refused at any one of cJSON's allocations gives no state, so the page gets
   `save_failed`, and nothing is left allocated.
 - **`wifi_service_test`** checks that the access point reads up only once the worker raises it. Its DHCP server is
   stopped, set to offer `192.168.4.1` as the DNS, and started again, once for the netif. Its `TestForgetNetwork`

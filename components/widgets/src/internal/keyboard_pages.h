@@ -21,6 +21,7 @@
 #include <cstdint>
 
 #include "design_tokens.h"
+#include "language/strings.h"
 
 namespace widgets::detail {
 
@@ -43,10 +44,11 @@ enum class KeyKind : uint8_t {
 };
 
 struct KeyDef {
-    const char *label;
+    const char *label;  // what it draws and types; nullptr for a key whose word is translated
     KeyKind kind;
     uint8_t slot;   // the first slot it stands in, 0 to 5 (the pad's column, 0 to 3)
     uint8_t slots;  // how many it joins, 1 or 2
+    const language::Text *word = nullptr;  // the word it draws in place of a label (APP_ARCHITECTURE §13)
     const char *name = nullptr;  // the accessible name when the drawn word is shorter: "Delete" for "Del"; never drawn
 };
 
@@ -67,9 +69,9 @@ inline constexpr KeyDef kLowerRow2[] = {{"m", KeyKind::kChar, 0, 1}, {"n", KeyKi
 inline constexpr KeyDef kLowerRow3[] = {{"s", KeyKind::kChar, 0, 1}, {"t", KeyKind::kChar, 1, 1}, {"u", KeyKind::kChar, 2, 1},
                                         {"v", KeyKind::kChar, 3, 1}, {"w", KeyKind::kChar, 4, 1}, {"x", KeyKind::kChar, 5, 1}};
 inline constexpr KeyDef kLowerRow4[] = {{"y", KeyKind::kChar, 0, 1}, {"z", KeyKind::kChar, 1, 1}, {".", KeyKind::kChar, 2, 1},
-                                        {"@", KeyKind::kChar, 3, 1}, {"Delete", KeyKind::kDelete, 4, 2}};
-inline constexpr KeyDef kLowerRow5[] = {{"Shift", KeyKind::kShift, 0, 2}, {"123", KeyKind::kToNumbers, 2, 2},
-                                        {"Space", KeyKind::kSpace, 4, 2}};
+                                        {"@", KeyKind::kChar, 3, 1}, {nullptr, KeyKind::kDelete, 4, 2, &tr::kKeyDelete}};
+inline constexpr KeyDef kLowerRow5[] = {{nullptr, KeyKind::kShift, 0, 2, &tr::kKeyShift}, {"123", KeyKind::kToNumbers, 2, 2},
+                                        {nullptr, KeyKind::kSpace, 4, 2, &tr::kKeySpace}};
 
 inline constexpr KeyDef kUpperRow0[] = {{"A", KeyKind::kChar, 0, 1}, {"B", KeyKind::kChar, 1, 1}, {"C", KeyKind::kChar, 2, 1},
                                         {"D", KeyKind::kChar, 3, 1}, {"E", KeyKind::kChar, 4, 1}, {"F", KeyKind::kChar, 5, 1}};
@@ -80,7 +82,7 @@ inline constexpr KeyDef kUpperRow2[] = {{"M", KeyKind::kChar, 0, 1}, {"N", KeyKi
 inline constexpr KeyDef kUpperRow3[] = {{"S", KeyKind::kChar, 0, 1}, {"T", KeyKind::kChar, 1, 1}, {"U", KeyKind::kChar, 2, 1},
                                         {"V", KeyKind::kChar, 3, 1}, {"W", KeyKind::kChar, 4, 1}, {"X", KeyKind::kChar, 5, 1}};
 inline constexpr KeyDef kUpperRow4[] = {{"Y", KeyKind::kChar, 0, 1}, {"Z", KeyKind::kChar, 1, 1}, {".", KeyKind::kChar, 2, 1},
-                                        {"@", KeyKind::kChar, 3, 1}, {"Delete", KeyKind::kDelete, 4, 2}};
+                                        {"@", KeyKind::kChar, 3, 1}, {nullptr, KeyKind::kDelete, 4, 2, &tr::kKeyDelete}};
 
 inline constexpr KeyDef kNumbersRow0[] = {{"1", KeyKind::kChar, 0, 1}, {"2", KeyKind::kChar, 1, 1}, {"3", KeyKind::kChar, 2, 1},
                                           {"4", KeyKind::kChar, 3, 1}, {"5", KeyKind::kChar, 4, 1}, {"6", KeyKind::kChar, 5, 1}};
@@ -91,18 +93,18 @@ inline constexpr KeyDef kNumbersRow2[] = {{":", KeyKind::kChar, 0, 1}, {";", Key
 inline constexpr KeyDef kNumbersRow3[] = {{"@", KeyKind::kChar, 0, 1}, {"\"", KeyKind::kChar, 1, 1}, {".", KeyKind::kChar, 2, 1},
                                           {",", KeyKind::kChar, 3, 1}, {"?", KeyKind::kChar, 4, 1}, {"!", KeyKind::kChar, 5, 1}};
 inline constexpr KeyDef kNumbersRow4[] = {{"'", KeyKind::kChar, 0, 1}, {"+", KeyKind::kChar, 1, 1}, {"_", KeyKind::kChar, 2, 1},
-                                          {"#", KeyKind::kChar, 3, 1}, {"Delete", KeyKind::kDelete, 4, 2}};
+                                          {"#", KeyKind::kChar, 3, 1}, {nullptr, KeyKind::kDelete, 4, 2, &tr::kKeyDelete}};
 inline constexpr KeyDef kNumbersRow5[] = {{"#+=", KeyKind::kToSymbols, 0, 2}, {"ABC", KeyKind::kToLetters, 2, 2},
-                                          {"Space", KeyKind::kSpace, 4, 2}};
+                                          {nullptr, KeyKind::kSpace, 4, 2, &tr::kKeySpace}};
 
 inline constexpr KeyDef kSymbolsRow0[] = {{"=", KeyKind::kChar, 0, 1}, {"*", KeyKind::kChar, 1, 1}, {"%", KeyKind::kChar, 2, 1},
                                           {"^", KeyKind::kChar, 3, 1}, {"~", KeyKind::kChar, 4, 1}, {"|", KeyKind::kChar, 5, 1}};
 inline constexpr KeyDef kSymbolsRow1[] = {{"\\", KeyKind::kChar, 0, 1}, {"{", KeyKind::kChar, 1, 1}, {"}", KeyKind::kChar, 2, 1},
                                           {"[", KeyKind::kChar, 3, 1}, {"]", KeyKind::kChar, 4, 1}, {"`", KeyKind::kChar, 5, 1}};
 inline constexpr KeyDef kSymbolsRow2[] = {{"<", KeyKind::kChar, 0, 1}, {">", KeyKind::kChar, 1, 1}};
-inline constexpr KeyDef kSymbolsRow4[] = {{"Delete", KeyKind::kDelete, 4, 2}};
+inline constexpr KeyDef kSymbolsRow4[] = {{nullptr, KeyKind::kDelete, 4, 2, &tr::kKeyDelete}};
 inline constexpr KeyDef kSymbolsRow5[] = {{"123", KeyKind::kToNumbers, 0, 2}, {"ABC", KeyKind::kToLetters, 2, 2},
-                                          {"Space", KeyKind::kSpace, 4, 2}};
+                                          {nullptr, KeyKind::kSpace, 4, 2, &tr::kKeySpace}};
 
 // The number pad: BYTE-90's map (ui_keyboard.cpp, `kNumberMap`), the four columns' `slot` being the column.
 inline constexpr KeyDef kPadRow0[] = {{"1", KeyKind::kChar, 0, 1}, {"2", KeyKind::kChar, 1, 1}, {"3", KeyKind::kChar, 2, 1},
@@ -110,9 +112,9 @@ inline constexpr KeyDef kPadRow0[] = {{"1", KeyKind::kChar, 0, 1}, {"2", KeyKind
 inline constexpr KeyDef kPadRow1[] = {{"4", KeyKind::kChar, 0, 1}, {"5", KeyKind::kChar, 1, 1}, {"6", KeyKind::kChar, 2, 1},
                                       {"+", KeyKind::kChar, 3, 1}};
 inline constexpr KeyDef kPadRow2[] = {{"7", KeyKind::kChar, 0, 1}, {"8", KeyKind::kChar, 1, 1}, {"9", KeyKind::kChar, 2, 1},
-                                      {"Del", KeyKind::kDelete, 3, 1, "Delete"}};
+                                      {nullptr, KeyKind::kDelete, 3, 1, &tr::kKeyDel, "Delete"}};
 inline constexpr KeyDef kPadRow3[] = {{".", KeyKind::kChar, 0, 1}, {"0", KeyKind::kChar, 1, 1}, {",", KeyKind::kChar, 2, 1},
-                                      {"OK", KeyKind::kDone, 3, 1}};
+                                      {nullptr, KeyKind::kDone, 3, 1, &tr::kKeyOk}};
 
 #define WIDGETS_KEY_ROW(array) RowDef{array, static_cast<uint8_t>(sizeof(array) / sizeof(array[0]))}
 

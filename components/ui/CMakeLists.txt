@@ -1,6 +1,7 @@
 # ui is DESIGN.md's look in LVGL: Bitcount Single at each type role, compiled at one bit a pixel (fonts/bitcount, licence
 # fonts/bitcount/OFL.txt), and the components built from the token header (TYPOGRAPHY §18; DESIGN_BRIEF §15).
-# Regenerate the Bitcount files with fonts/bitcount/make_fonts.sh.
+# Regenerate the Bitcount files with fonts/bitcount/make_fonts.sh. Each of its sizes words are set in falls back to Noto
+# Sans SC for Chinese (fonts/noto, made by its make_fonts.py, licence fonts/noto/OFL.txt).
 idf_component_register(SRCS "ui.cpp"
                             "line_box.cpp"
                             "keyline.cpp"
@@ -26,6 +27,11 @@ idf_component_register(SRCS "ui.cpp"
                             "fonts/bitcount/bitcount_700_100.c"
                             "fonts/bitcount/bitcount_700_120.c"
                             "fonts/bitcount/bitcount_700_160.c"
+                            "fonts/noto/noto_500_30.c"
+                            "fonts/noto/noto_600_26.c"
+                            "fonts/noto/noto_600_30.c"
+                            "fonts/noto/noto_700_30.c"
+                            "fonts/noto/noto_700_40.c"
                        INCLUDE_DIRS "include"
                        REQUIRES lvgl__lvgl
                        PRIV_REQUIRES lvgl_display design_tokens log)

@@ -41,8 +41,9 @@ idf_component_register(SRCS "folloup.cpp"
                             "network_details.cpp"
                             "time_page.cpp"
                             "welcome.cpp"
+                            "language_change.cpp"
                             "model.cpp"
-                       PRIV_REQUIRES app_hooks router widgets ui design_tokens lvgl_display esp_hw_support lvgl__lvgl log
+                       PRIV_REQUIRES app_hooks router widgets ui design_tokens language lvgl_display esp_hw_support lvgl__lvgl log
                                      devices storage_service recording_archive_service recording_service
                                      recording_session_service microphone_service timezone_service board board_config
                                      esp_timer wifi_service gemini_service transcription_service summary_service mbedtls

@@ -15,9 +15,12 @@
 #include "app_hooks.h"
 #include "../../components/folloup/model.h"
 #include "../../components/folloup/power_off.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
@@ -128,6 +131,21 @@ std::unique_ptr<router::Screen> Blank()
 }
 
 // --- The checks ----------------------------------------------------------------------------------------------------------------------
+
+// The dialog in Chinese: the string table's words, whole (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    po::Open();
+    Settle();
+    Check(widgets::DialogOpen() && Words(Stop(0)) == static_cast<const char *>(tr::kCommonCancel) &&
+              Words(Stop(1)) == static_cast<const char *>(tr::kCommonOk),
+          "the dialog in Chinese: Cancel then Ok");
+    const std::string faults = glass_words::Faults();
+    Check(faults.empty(), "and whole" + faults);
+    Click(Stop(0));
+    language::Show(language::Language::kEnglish);
+}
 
 void TestChordOpens()
 {
@@ -341,6 +359,7 @@ int main()
           "the bar is B1's, from the live model");
     TestChordOpens();
     TestCancel();
+    TestChinese();
     TestBlocked();
     TestDeletedUnanswered();
     TestOk();

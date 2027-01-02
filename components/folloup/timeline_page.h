@@ -63,7 +63,14 @@ struct RecordingsPage {
     std::vector<std::string> row_ids;  // the recording each row shows, across every day, as last applied
     bool stale = false;                // the model's list changed while the screen was covered: shown when it is on top
 
-    bool entered = false;          // the router has entered the screen once; an entry after that is a return from the screen that covered it
+    // The router has entered the screen once; an entry after that is a return from the screen that covered it. The
+    // screen's Make clears it, and a build does not: a change of language builds a covered screen again.
+    bool entered = false;
+    // The first recording of the page the list showed when its screen was taken down, or -1. Kept and cleared as
+    // `entered` is: built again the list opens on that page, where the walk is the same, so the router finds the place
+    // the ring had in it.
+    int top = -1;
+    bool rebuilt = false;         // built again since, and not entered yet: it tells no news, which its next entry tells
     bool generation_seen = false;  // this screen has looked at the request's `generation` (the model's `told` is another thing: the outcome was shown)
     uint32_t generation = 0;
     void (*toast_gone)() = nullptr;  // the screen's own, set while it stands
@@ -80,11 +87,11 @@ struct RecordingsPage {
 };
 
 // Builds the screen on `page`, reset first: its status bar, `title`, the timeline or its empty page (`glyph` over `empty_words`; `no_checkbox` as MakeTimelinePage's), and the
-// footer, with `toast_gone` called when an outcome toast has gone. The caller applies the model's list next, then FocusFirstRow. The screen's own delete clears `page`.
+// footer, with `toast_gone` called when an outcome toast has gone. The caller applies the model's list next, at `page.top`, then FocusFirstRow. The screen's own delete clears `page` but for `entered` and `top`.
 void CreateRecordingsPage(RecordingsPage &page, lv_obj_t *root, const char *title, bool no_checkbox, widgets::TimelineOpen open, widgets::Glyph glyph, const char *empty_words,
                           void (*toast_gone)());
-// The screen opens on its first recording, with no ring: the footer was made before the rows were placed ahead of it, so the group named a tile.
-void FocusFirstRow(const RecordingsPage &page);
+// The screen opens on the first recording of the page shown, with no ring: the footer was made before the rows were placed ahead of it, so the group named a tile.
+void FocusFirstRow(const widgets::Timeline &timeline);
 // The router entered the screen. False for the first entry, after the build. True for a return from the screen that covered it (Details, popped): the screen's toast callback is armed
 // again, the one that screen set having been cleared with it, and its `generation` forgotten, so the wait of a transcription that still runs shows again and an outcome nobody has told
 // is told; the caller applies the model's list next, `focus` -1 (FOLLOUP_UI_PORT §5, §11).
@@ -110,7 +117,9 @@ bool OutcomeStands(const RecordingsPage &page);
 void PageNews(const RecordingsPage &page, widgets::ToastKind kind, const char *words);
 // OK or a tap on recording `item` of `day`: it becomes the acting one, and it is returned; nullptr, and nothing changes, for a place the list does not have.
 const FollowupItem *BeginActing(RecordingsPage &page, const FollowupsData &data, int day, int item);
-// The actions sheet, titled "<the day's label>, <the time>", with the four `options`; `picked` is told the index.
+// A sheet's title for one recording, "<the day's label>, <the time>", a space for the comma in Chinese.
+std::string SheetTitle(const char *day, const char *time);
+// The actions sheet, titled so, with the four `options`; `picked` is told the index.
 void OpenRecordingActions(const FollowupsData &data, int day, const FollowupItem &item, const char *const *options, void (*picked)(int index, void *user));
 // Open: the recording's details, the route `details` with its id, the model told first which list it is `from`, so a transcription Details starts is that list's (FOLLOUP_UI_PORT §13).
 // A build that registered no such route, a host test of one list alone, ticks and opens nothing.

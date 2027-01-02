@@ -11,6 +11,8 @@
 #include <cstring>
 #include <ctime>
 
+#include "language/strings.h"
+
 namespace folloup {
 
 // The banner that takes the tracker's place.
@@ -78,18 +80,26 @@ constexpr int Hour24(int hour12, bool pm)
     return hour12 % 12 + (pm ? 12 : 0);
 }
 
-// Home's date line, the old's form (FOLLOUP_UI_PORT §5): the weekday, "Sunday", and the date, "Nov 29, 2026", with no
-// leading zero on the day. Written by hand, not by strftime, so no locale can change the words.
+// The words below are the shown language's, from the table's formats, so they are read under LVGL's lock
+// (APP_ARCHITECTURE §13): never strftime, so no locale can change them.
+
+// The months as a date names them, "Nov" or "11月", January first.
+inline constexpr const language::Text *kMonthWords[12] = {
+    &tr::kDateMonthJan, &tr::kDateMonthFeb, &tr::kDateMonthMar, &tr::kDateMonthApr, &tr::kDateMonthMay, &tr::kDateMonthJun,
+    &tr::kDateMonthJul, &tr::kDateMonthAug, &tr::kDateMonthSep, &tr::kDateMonthOct, &tr::kDateMonthNov, &tr::kDateMonthDec};
+
+// Home's date line, the old's form (FOLLOUP_UI_PORT §5): the weekday, "Sunday" or "星期日", and the date, "Nov 29, 2026"
+// or "2026年11月29日", with no leading zero on the day. Home says which comes first.
 inline void DateWords(const std::tm &local, char *weekday, size_t weekday_size, char *date, size_t date_size)
 {
-    static constexpr const char *kWeekdays[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
-                                                "Thursday", "Friday", "Saturday"};
-    static constexpr const char *kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    static constexpr const language::Text *kWeekdays[] = {
+        &tr::kDateWeekdaySun, &tr::kDateWeekdayMon, &tr::kDateWeekdayTue, &tr::kDateWeekdayWed,
+        &tr::kDateWeekdayThu, &tr::kDateWeekdayFri, &tr::kDateWeekdaySat};
     const int day = local.tm_wday >= 0 && local.tm_wday < 7 ? local.tm_wday : 0;
     const int month = local.tm_mon >= 0 && local.tm_mon < 12 ? local.tm_mon : 0;
-    std::snprintf(weekday, weekday_size, "%s", kWeekdays[day]);
-    std::snprintf(date, date_size, "%s %d, %d", kMonths[month], local.tm_mday, local.tm_year + 1900);
+    language::Format(weekday, weekday_size, *kWeekdays[day], {});
+    language::Format(date, date_size, tr::kDateLong,
+                     {{"month", *kMonthWords[month]}, {"day", local.tm_mday}, {"year", local.tm_year + 1900}});
 }
 
 // --- The timeline's words (slice 1's lists) --------------------------------------------------------------------------
@@ -161,55 +171,100 @@ constexpr int Weekday(CivilDay civil)
     return static_cast<int>(((days + 4) % 7 + 7) % 7);
 }
 
-// The day header: "Today", "Yesterday", "Sat 28 Nov" in today's year, "Wed 26 Nov 2025" in another, and the year too
-// for every day while the clock is not set (`today` null), since no year is known to leave out. A day after today, a
-// clock set back, takes the plain form: there is no "Tomorrow". Undated recordings take words::kDateNotSet, not this.
-inline void DayLabel(const CivilDay &day, const CivilDay *today, char *out, size_t size)
+// How a day's header reads: "Today", "Yesterday", "Sat 28 Nov" in today's year, "Wed 26 Nov 2025" in another, and the
+// year too for every day while the clock is not set (`today` null), since no year is known to leave out. A day after
+// today, a clock set back, takes the plain form: there is no "Tomorrow".
+enum class DayForm : uint8_t { kToday, kYesterday, kThisYear, kWithYear };
+
+constexpr DayForm FormOfDay(const CivilDay &day, const CivilDay *today)
 {
-    static constexpr const char *kDays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-    static constexpr const char *kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     if (today != nullptr) {
         const int64_t ago = DaysFromCivil(*today) - DaysFromCivil(day);
         if (ago == 0 || ago == 1) {
-            std::snprintf(out, size, "%s", ago == 0 ? "Today" : "Yesterday");
-            return;
+            return ago == 0 ? DayForm::kToday : DayForm::kYesterday;
         }
     }
-    const char *weekday = kDays[Weekday(day)];
-    const char *month = kMonths[(day.month - 1) % 12];
-    if (today != nullptr && today->year == day.year) {
-        std::snprintf(out, size, "%s %d %s", weekday, day.day, month);
-    } else {
-        std::snprintf(out, size, "%s %d %s %d", weekday, day.day, month, day.year);
-    }
+    return today != nullptr && today->year == day.year ? DayForm::kThisYear : DayForm::kWithYear;
 }
 
-// The length: whole seconds, rounded to the nearest, "1 s" at least, as a recording of under half a second still
-// is one; no upper clamp, so a card the old wrote longer clips on still says what it holds.
+// The bytes a day's header takes at its longest, "2025年11月26日 周三", with room to spare.
+inline constexpr size_t kDayLabelSize = 32;
+
+// The day header in those forms; in Chinese "今天", "昨天", "11月28日 周六", "2025年11月26日 周三". Undated recordings take
+// tr::kCommonDateNotSet, not this.
+inline void DayLabel(const CivilDay &day, const CivilDay *today, char *out, size_t size)
+{
+    static constexpr const language::Text *kDays[] = {&tr::kDateWdSun, &tr::kDateWdMon, &tr::kDateWdTue, &tr::kDateWdWed,
+                                                      &tr::kDateWdThu, &tr::kDateWdFri, &tr::kDateWdSat};
+    const DayForm form = FormOfDay(day, today);
+    if (form == DayForm::kToday || form == DayForm::kYesterday) {
+        language::Format(out, size, form == DayForm::kToday ? tr::kDateToday : tr::kDateYesterday, {});
+        return;
+    }
+    language::Format(out, size, form == DayForm::kThisYear ? tr::kDateDay : tr::kDateDayYear,
+                     {{"weekday", *kDays[Weekday(day)]},
+                      {"day", day.day},
+                      {"month", *kMonthWords[(day.month - 1) % 12]},
+                      {"year", day.year}});
+}
+
+// The length in whole seconds, rounded to the nearest, 1 at least, as a recording of under half a second still is one;
+// no upper clamp, so a card the old wrote longer clips on still says what it holds.
+constexpr long long DurationSeconds(uint32_t duration_ms)
+{
+    const long long seconds = (static_cast<long long>(duration_ms) + 500) / 1000;
+    return seconds < 1 ? 1 : seconds;
+}
+
+// The length, "8 s" or "8 秒".
 inline void DurationWords(uint32_t duration_ms, char *out, size_t size)
 {
-    const uint64_t seconds = (static_cast<uint64_t>(duration_ms) + 500) / 1000;
-    std::snprintf(out, size, "%llu s", static_cast<unsigned long long>(seconds < 1 ? 1 : seconds));
+    language::Format(out, size, tr::kDurationSeconds, {{"seconds", DurationSeconds(duration_ms)}});
 }
 
 // --- Settings' storage (slice 1) ------------------------------------------------------------------------------------
 // The card's free space under Settings' bar, the old's FormatStorageBytes: one decimal of the largest unit it fills,
-// in 1024s, "28.4 GB free", and whole bytes under a kilobyte (FOLLOUP_UI_PORT §15, §19).
-inline void FreeWords(uint64_t bytes, char *out, size_t size)
+// in 1024s, "28.4 GB free" or "剩余 28.4 GB", and whole bytes under a kilobyte (FOLLOUP_UI_PORT §15, §19).
+//
+// The figure and its unit with no words in them, so the status task can work them out with no lock.
+struct FreeAmount {
+    const language::Text *words = &tr::kFreeB;  // the words the figure goes in, "{size} B free"
+    const char *unit = "B";                     // the unit alone, for the log
+    char figure[32] = "0";
+};
+
+inline FreeAmount AmountOf(uint64_t bytes)
 {
     constexpr uint64_t kKilobyte = 1024ULL;
     constexpr uint64_t kMegabyte = 1024ULL * kKilobyte;
     constexpr uint64_t kGigabyte = 1024ULL * kMegabyte;
+    FreeAmount free;
+    uint64_t whole = 1;
     if (bytes >= kGigabyte) {
-        std::snprintf(out, size, "%.1f GB free", static_cast<double>(bytes) / static_cast<double>(kGigabyte));
+        free = {&tr::kFreeGb, "GB", ""};
+        whole = kGigabyte;
     } else if (bytes >= kMegabyte) {
-        std::snprintf(out, size, "%.1f MB free", static_cast<double>(bytes) / static_cast<double>(kMegabyte));
+        free = {&tr::kFreeMb, "MB", ""};
+        whole = kMegabyte;
     } else if (bytes >= kKilobyte) {
-        std::snprintf(out, size, "%.1f KB free", static_cast<double>(bytes) / static_cast<double>(kKilobyte));
-    } else {
-        std::snprintf(out, size, "%llu B free", static_cast<unsigned long long>(bytes));
+        free = {&tr::kFreeKb, "KB", ""};
+        whole = kKilobyte;
     }
+    const int written = whole == 1 ? std::snprintf(free.figure, sizeof free.figure, "%llu", static_cast<unsigned long long>(bytes))
+                                   : std::snprintf(free.figure, sizeof free.figure, "%.1f",
+                                                   static_cast<double>(bytes) / static_cast<double>(whole));
+    static_cast<void>(written);  // the figure always fits
+    return free;
+}
+
+inline void FreeWords(const FreeAmount &free, char *out, size_t size)
+{
+    language::Format(out, size, *free.words, {{"size", free.figure}});
+}
+
+inline void FreeWords(uint64_t bytes, char *out, size_t size)
+{
+    FreeWords(AmountOf(bytes), out, size);
 }
 
 // Format SD's wait, in whole seconds, from the card's size, for the wait's words (FOLLOUP_UI_PORT §19): the slowest

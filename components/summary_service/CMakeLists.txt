@@ -5,4 +5,4 @@
 idf_component_register(SRCS "summary_service.cpp"
                        INCLUDE_DIRS "include"
                        REQUIRES recording_archive_service
-                       PRIV_REQUIRES gemini_service storage_service log freertos)
+                       PRIV_REQUIRES gemini_service language storage_service log freertos)

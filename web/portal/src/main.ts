@@ -8,6 +8,7 @@ import { icon, paint } from "./icons"
 import { $, $$, esc, isTouched, say, setBusy, setLabel, toast, touch, whileBusy } from "./ui"
 import type { DrawerEl, RadioGroupEl } from "./ui"
 import * as words from "./words"
+import { t, type Key, type Language } from "./words"
 
 // ---------------------------------------------------------------- the page's static parts
 paint(document)
@@ -52,7 +53,7 @@ function send(run: () => Promise<State>): Promise<State> {
 async function commit(
   run: () => Promise<State>,
   line: HTMLElement | null,
-  say_: (code: string) => string = (c) => words.refusal[c] ?? words.saveFailed,
+  say_: (code: string) => string = words.refusal,
   how: { unreachable?: string | null; failed?: string; after?: Promise<unknown> } = {},
 ): Promise<boolean> {
   say(line, null)
@@ -65,7 +66,7 @@ async function commit(
     await how.after
     if (e instanceof Refused) say(line, say_(e.code))
     else if (e instanceof Unreachable && how.unreachable !== undefined) say(line, how.unreachable)
-    else say(line, how.failed ?? words.saveFailed)
+    else say(line, how.failed ?? t("portal.save_failed"))
     return false
   }
 }
@@ -151,12 +152,60 @@ for (const d of $$<DrawerEl>("ui-drawer")) {
   })
 }
 
+// ---------------------------------------------------------------- the language
+// The page speaks the Sticky's language (APP_ARCHITECTURE §13): each answer carries it, and a change there, or here,
+// is on the page by the next one.
+const LANGUAGE_KEPT = "language"
+
+/** The page in `next`: the markup's words written, the key drawers named, the lines a past write left cleared, and each
+    list marked to be drawn again. The phone keeps the language for the page's next opening. */
+function sayPage(next: Language): void {
+  words.setLanguage(next)
+  document.documentElement.lang = words.htmlLang[next]
+  document.title = t("portal.product")
+  for (const el of $$("[data-t]")) {
+    const text = t(el.dataset.t as Key)
+    if (el.tagName === "BUTTON") setLabel(el, text)
+    else el.textContent = text
+  }
+  for (const el of $$("[data-t-label]")) el.setAttribute("aria-label", t(el.dataset.tLabel as Key))
+  nameKeyDrawers()
+  for (const line of $$(".form-err, #err-time, #err-lang")) say(line, null)
+  savedSig = keysSig = nearbySig = ""
+  try {
+    localStorage.setItem(LANGUAGE_KEPT, next)
+  } catch {
+    // No storage in some sheets: English again until the Sticky answers.
+  }
+}
+
+/** What the page says before the Sticky's first answer: the language it last knew, else English. */
+function lastLanguage(): Language {
+  try {
+    const kept = localStorage.getItem(LANGUAGE_KEPT)
+    if (words.isLanguage(kept)) return kept
+  } catch {
+    // No storage.
+  }
+  return "en"
+}
+
+const languageSelect = $<HTMLSelectElement>("#sel-lang")
+languageSelect.addEventListener("focus", () => touch(languageSelect))
+languageSelect.addEventListener("change", () => {
+  touch(languageSelect)
+  // Refused, the select goes back to the Sticky's own (commit draws it again) and the card says so.
+  void commit(() => write("PUT", "/api/language", { language: languageSelect.value }), $("#err-lang"))
+})
+
 // ---------------------------------------------------------------- render
 const saved = $("#saved")
 let savedSig = ""
 let keysSig = ""
 
 function render(s: State, force = false): void {
+  if (words.isLanguage(s.language) && s.language !== words.language) sayPage(s.language)
+  if (force || !isTouched(languageSelect)) languageSelect.value = words.language
   page.toggleAttribute("inert", !banner.hidden)
   renderHeader(s)
   renderNetworks(s)
@@ -170,13 +219,14 @@ function render(s: State, force = false): void {
 function renderHeader(s: State): void {
   const on = s.wifi.state === "connected"
   $("#wifi-badge").classList.toggle("off", !on)
-  $("#wifi-word").textContent = on ? "Wi-Fi" : s.wifi.state === "connecting" ? "Joining" : "No Wi-Fi"
+  $("#wifi-word").textContent = on ? t("common.wifi") : s.wifi.state === "connecting" ? t("portal.joining") : t("portal.no_wifi")
 }
 
 // ---- the networks
 const signalIcon = (n: { secure: boolean; signal: number }) => {
   const level = Math.max(0, Math.min(3, n.signal))
-  return `<span class="sig" role="img" aria-label="${n.secure ? "Password protected" : "Open"}, ${words.signalName[level]}"><span data-icon="${n.secure ? "wifi-lock" : "wifi"}" data-signal="${level}"></span></span>`
+  const name = t("portal.aria_signal", { security: t(n.secure ? "portal.aria_protected" : "wifi.security_open"), signal: words.signalName(level) })
+  return `<span class="sig" role="img" aria-label="${esc(name)}"><span data-icon="${n.secure ? "wifi-lock" : "wifi"}" data-signal="${level}"></span></span>`
 }
 
 function renderNetworks(s: State): void {
@@ -186,24 +236,24 @@ function renderNetworks(s: State): void {
     savedSig = sig
     const rows = w.saved
       .map(
-        (n) => `<div class="net${n.connected ? " in-use" : ""}"><button class="item-btn join" data-join="${esc(n.ssid)}"${n.connected ? ` aria-current="true" aria-label="${esc(n.ssid)}, connected"` : ""}>${
+        (n) => `<div class="net${n.connected ? " in-use" : ""}"><button class="item-btn join" data-join="${esc(n.ssid)}"${n.connected ? ` aria-current="true" aria-label="${esc(t("portal.aria_connected", { ssid: n.ssid }))}"` : ""}>${
           n.connected ? '<span data-icon="check"></span>' : '<span class="spacer"></span>'
-        }<span class="grow">${esc(n.ssid)}</span></button>${n.in_range ? signalIcon(n) : ""}<button class="btn ghost icon info-btn" data-details="${esc(n.ssid)}" aria-label="${esc(n.ssid)} details"><span data-icon="info"></span></button></div>`,
+        }<span class="grow ssid">${esc(n.ssid)}</span></button>${n.in_range ? signalIcon(n) : ""}<button class="btn ghost icon info-btn" data-details="${esc(n.ssid)}" aria-label="${esc(t("portal.aria_details", { ssid: n.ssid }))}"><span data-icon="info"></span></button></div>`,
       )
       .join("")
-    const empty = `<div class="list-empty"><span class="empty-icon" data-icon="wifi" aria-hidden="true"></span><strong>No recent networks</strong></div>`
+    const empty = `<div class="list-empty"><span class="empty-icon" data-icon="wifi" aria-hidden="true"></span><strong>${esc(t("portal.no_recent"))}</strong></div>`
     const hadFocus = saved.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null
     saved.classList.toggle("empty", w.saved.length === 0)
-    saved.innerHTML = `${w.saved.length ? rows : empty}<button class="item-btn scan-item" id="scan-item"><span class="spacer"></span><span class="grow">Scan networks</span><span class="muted" data-icon="chevron-right"></span></button>`
+    saved.innerHTML = `${w.saved.length ? rows : empty}<button class="item-btn scan-item" id="scan-item"><span class="spacer"></span><span class="grow">${esc(t("portal.scan_networks"))}</span><span class="muted" data-icon="chevron-right"></span></button>`
     paint(saved)
     if (hadFocus?.join) saved.querySelector<HTMLElement>(`[data-join="${CSS.escape(hadFocus.join)}"]`)?.focus()
   }
   // A join the page started, a failure the unit remembers, or neither.
   const joiningNow = w.state === "connecting"
-  const failure = w.failure !== "none" && !joiningNow ? (words.joinFailure[w.failure] ?? words.joinFailure.other!) : null
+  const failure = w.failure !== "none" && !joiningNow ? words.joinFailure(w.failure) : null
   const rejected = w.saved.find((n) => n.rejected)
-  say($("#status-wifi"), joiningNow ? `Joining ${w.ssid ?? "network"}…` : null)
-  say($("#err-wifi"), failure && !joining ? (rejected ? `${rejected.ssid}: ${failure}` : failure) : null)
+  say($("#status-wifi"), joiningNow ? t("portal.joining_name", { ssid: w.ssid ?? t("portal.joining_network") }) : null)
+  say($("#err-wifi"), failure && !joining ? (rejected ? t("portal.name_reason", { ssid: rejected.ssid, reason: failure }) : failure) : null)
   settleJoin(s)
 }
 saved.addEventListener("click", (ev) => {
@@ -237,13 +287,13 @@ function settleJoin(s: State): void {
     joining = null
     say($("#join-status"), null)
   } else if (w.failure !== "none") {
-    const why = words.joinFailure[w.failure] ?? words.joinFailure.other!
-    say(joining.fromSheet ? $("#err-join") : $("#err-wifi"), joining.fromSheet ? why : `${joining.ssid}: ${why}`)
+    const why = words.joinFailure(w.failure)
+    say(joining.fromSheet ? $("#err-join") : $("#err-wifi"), joining.fromSheet ? why : t("portal.name_reason", { ssid: joining.ssid, reason: why }))
     say($("#join-status"), null)
     joining = null
     $<HTMLButtonElement>("#join-go").disabled = !actionReady()
   } else if (Date.now() - joining.since > 30000) {
-    say($("#err-wifi"), words.joinFailure.other!)
+    say($("#err-wifi"), words.joinFailure("other"))
     joining = null
   }
   markGo()
@@ -348,8 +398,8 @@ function renderNearby(s: State): void {
   nearby.hidden = empty
   $("#join-form").hidden = empty
   if (empty) {
-    $("#nearby-empty-line").textContent = scanFailed ? "Couldn't scan" : scanning ? "Scanning…" : "No networks found"
-    $("#nearby-empty-hint").textContent = scanFailed ? words.scanFailedHint : scanning ? "" : words.nearbyNoneHint
+    $("#nearby-empty-line").textContent = scanFailed ? t("portal.couldnt_scan") : scanning ? t("portal.scanning") : t("wifi.none_found")
+    $("#nearby-empty-hint").textContent = scanFailed ? t("portal.scan_failed_hint") : scanning ? "" : t("portal.nearby_none_hint")
     $("#nearby-empty-hint").hidden = scanning && !scanFailed
     $<HTMLButtonElement>("#scan-again").disabled = scanning && !scanFailed
     setBusy($("#scan-again"), scanning && !scanFailed)
@@ -363,7 +413,7 @@ function renderNearby(s: State): void {
     nearbySig = sig
     nearby.innerHTML = list
       .map(
-        (n) => `<div class="net"><button class="item-btn join pick" role="radio" aria-checked="${n.ssid === chosen}" data-pick="${esc(n.ssid)}"${n.ssid === now ? ` data-in-use aria-label="${esc(n.ssid)}, connected"` : ""}><span class="tick" data-icon="check"></span><span class="grow">${esc(n.ssid)}</span></button>${signalIcon(n)}</div>`,
+        (n) => `<div class="net"><button class="item-btn join pick" role="radio" aria-checked="${n.ssid === chosen}" data-pick="${esc(n.ssid)}"${n.ssid === now ? ` data-in-use aria-label="${esc(t("portal.aria_connected", { ssid: n.ssid }))}"` : ""}><span class="tick" data-icon="check"></span><span class="grow ssid">${esc(n.ssid)}</span></button>${signalIcon(n)}</div>`,
       )
       .join("")
     paint(nearby)
@@ -374,12 +424,12 @@ function renderNearby(s: State): void {
   const held = !!net && isSaved(s, net.ssid)
   $("#pw-field").hidden = !net?.secure || leave || held
   if (held) pw.value = ""
-  $("#pw-label").textContent = net ? `Password for ${net.ssid}` : "Password"
+  $("#pw-label").textContent = net ? t("portal.password_for", { ssid: net.ssid }) : t("portal.password")
   const hint = $("#join-hint")
   hint.hidden = !now || leave
-  hint.textContent = now ? `Joining drops ${now}.` : ""
-  setLabel(goButton, leave ? "Disconnect" : "Join")
-  say($("#join-status"), joining ? `Joining ${joining.ssid}…` : leaving ? (leaving.done ? words.disconnected(leaving.ssid) : words.disconnecting(leaving.ssid)) : null)
+  hint.textContent = now ? t("portal.join_drops", { ssid: now }) : ""
+  setLabel(goButton, leave ? t("wifi.disconnect") : t("portal.join"))
+  say($("#join-status"), joining ? t("portal.joining_name", { ssid: joining.ssid }) : leaving ? t(leaving.done ? "portal.disconnected" : "portal.disconnecting", { ssid: leaving.ssid }) : null)
   goButton.disabled = !actionReady()
   markGo()
 }
@@ -413,7 +463,7 @@ async function startLeave(): Promise<void> {
   say($("#err-join"), null)
   goButton.disabled = true
   if (state) renderNearby(state)
-  const ok = await commit(() => write("POST", "/api/wifi/disconnect"), $("#err-join"), words.disconnectRefusal, { failed: words.disconnectFailed })
+  const ok = await commit(() => write("POST", "/api/wifi/disconnect"), $("#err-join"), words.disconnectRefusal, { failed: t("portal.disconnect_failed") })
   if (leaving?.ssid === ssid) leaving = ok ? { ssid, done: true } : null
   if (!ok && leftSsid === ssid) leftSsid = null // still in use, so the list has it by itself
   // The drawer stays and the network left is the pick, so Join is there at once: it was left, not forgotten.
@@ -438,17 +488,17 @@ function renderDetails(s: State): void {
     return
   }
   $("#net-title").textContent = n.ssid
-  const rows: [string, string][] = [["Status", n.connected ? "Connected" : n.in_range ? "Saved" : "Saved, not in range"]]
-  if (n.in_range) rows.push(["Signal", words.signalWord[Math.max(0, Math.min(3, n.signal))] ?? ""])
-  rows.push(["Security", n.secure ? "Password" : "Open"])
-  if (n.connected && n.ip) rows.push(["IP address", n.ip])
+  const rows: [string, string][] = [[t("net.status"), t(n.connected ? "net.connected" : n.in_range ? "portal.saved" : "portal.saved_out_of_range")]]
+  if (n.in_range) rows.push([t("net.signal"), words.signalWord(Math.max(0, Math.min(3, n.signal)))])
+  rows.push([t("portal.security"), t(n.secure ? "portal.security_password" : "wifi.security_open")]) // secret-exception: texts' keys in strings.json, no password
+  if (n.connected && n.ip) rows.push([t("net.ip"), n.ip])
   $("#net-rows").innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")
 }
 $("#forget-go").addEventListener("click", (ev) => {
   const ssid = detailsFor
   if (!ssid) return
   void whileBusy(ev.currentTarget as HTMLElement, async () => {
-    const ok = await commit(() => write("DELETE", `/api/wifi/saved?ssid=${encodeURIComponent(ssid)}`), $("#err-forget"), (c) => (c === "not_found" ? "Already forgotten" : "Could not forget"))
+    const ok = await commit(() => write("DELETE", `/api/wifi/saved?ssid=${encodeURIComponent(ssid)}`), $("#err-forget"), (c) => t(c === "not_found" ? "portal.already_forgotten" : "portal.forget_failed"))
     if (ok) closeDrawer("net-details")
   })
 })
@@ -469,18 +519,18 @@ function fillSelect(sel: HTMLSelectElement, options: [string, string][], current
 }
 
 function renderTime(s: State, force: boolean): void {
-  const t = s.time
-  const m = t.local?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
-  if (t.known && m) {
+  const time = s.time
+  const m = time.local?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (time.known && m) {
     const [, y, mo, d, hh, mm] = m
-    const weekday = words.weekdays[new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d))).getUTCDay()]
+    const weekday = words.weekday(new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d))).getUTCDay())
     $("#time-big").textContent = words.clock12(Number(hh), mm!)
-    $("#time-date").textContent = `${weekday}, ${Number(d)} ${words.months[Number(mo) - 1]} ${y}`
+    $("#time-date").textContent = t("portal.date_line", { weekday, day: Number(d), month: words.monthName(Number(mo)), year: y! })
   } else {
-    $("#time-big").textContent = "--:--"
-    $("#time-date").textContent = "Time not set"
+    $("#time-big").textContent = t("common.time_unknown")
+    $("#time-date").textContent = t("common.time_not_set")
   }
-  fillSelect(zoneSelect, t.zones.map((z) => [z.name, z.label]), t.zone, force)
+  fillSelect(zoneSelect, time.zones.map((z) => [z.name, words.zoneLabel(z.name)]), time.zone, force)
 }
 const timeLine = $("#err-time")
 zoneSelect.addEventListener("focus", () => touch(zoneSelect))
@@ -497,30 +547,30 @@ $("#sync-time").addEventListener("click", (ev) => {
   void whileBusy(ev.currentTarget as HTMLElement, async () => {
     const held = new Promise((done) => window.setTimeout(done, SYNC_MIN_MS))
     // The phone's clock: the unit keeps network time on, and ends a time set by hand (contract.json, PUT /api/time).
-    const ok = await commit(() => write("PUT", "/api/time", { local, source: "phone" }), timeLine, () => words.syncFailed, { failed: words.syncFailed, after: held })
+    const ok = await commit(() => write("PUT", "/api/time", { local, source: "phone" }), timeLine, () => t("portal.sync_failed"), { failed: t("portal.sync_failed"), after: held })
     await held
     // Told as the spinner goes; the clock has shown the new time since the unit answered.
-    if (ok) toast("success", words.timeSynced)
+    if (ok) toast("success", t("time.synced"))
   })
 })
 const handDate = $<HTMLInputElement>("#hand-date")
 const handClock = $<HTMLInputElement>("#hand-clock")
 $("#hand-time").addEventListener("click", (ev) => {
   if (!state) return
-  const t = state.time
-  handDate.min = `${t.earliest_year}-01-01`
-  handDate.max = `${t.latest_year}-12-31`
-  handDate.value = t.local?.slice(0, 10) ?? ""
-  handClock.value = t.local?.slice(11, 16) ?? ""
+  const time = state.time
+  handDate.min = `${time.earliest_year}-01-01`
+  handDate.max = `${time.latest_year}-12-31`
+  handDate.value = time.local?.slice(0, 10) ?? ""
+  handClock.value = time.local?.slice(11, 16) ?? ""
   say($("#err-hand"), null)
   openDrawer("time-hand", ev.currentTarget as Element)
 })
 $("#hand-save").addEventListener("click", (ev) => {
   if (!state) return
-  const t = state.time
+  const time = state.time
   const year = Number(handDate.value.slice(0, 4))
-  if (!handDate.value || !handClock.value || year < t.earliest_year || year > t.latest_year) {
-    say($("#err-hand"), `Pick a date between ${t.earliest_year} and ${t.latest_year}, and a time`)
+  if (!handDate.value || !handClock.value || year < time.earliest_year || year > time.latest_year) {
+    say($("#err-hand"), t("portal.pick_date", { first: time.earliest_year, last: time.latest_year }))
     return
   }
   const local = `${handDate.value}T${handClock.value}:00`
@@ -537,7 +587,7 @@ const agentGroup = $<RadioGroupEl>("#agent-group")
 function renderAgents(s: State): void {
   const el = $('[data-agent-state="gemini"]')
   const check = s.agents.checks.gemini
-  el.textContent = words.keyState[check]
+  el.textContent = words.keyState(check)
   el.classList.toggle("ok", check === "accepted")
   el.classList.toggle("err", check === "refused")
   agentGroup.value = "gemini"
@@ -547,21 +597,31 @@ function renderAgents(s: State): void {
     the row does. It updates the key's toast in place, so a save's toast is replaced by it while it still shows. */
 function tellVerdict(was: KeyCheck | undefined, now: KeyCheck): void {
   if (was === undefined || was === "none" || was === now) return
-  if (now === "accepted") toast("success", words.keyAccepted)
-  else if (now === "refused") toast("error", words.keyNotAccepted, words.keyNotAcceptedNext)
+  if (now === "accepted") toast("success", t("portal.key_accepted_toast"))
+  else if (now === "refused") toast("error", t("portal.key_refused_toast"), t("portal.key_next"))
 }
 
 const keyList = $("#key-list")
-const service = words.agentName
+/** The one agent's name, in the page's words. */
+const service = (): string => t("portal.gemini")
+/** The key's two drawers name the agent they are for. */
+function nameKeyDrawers(): void {
+  const name = service()
+  $("#key-add-title").textContent = t("portal.add_service_key", { service: name })
+  $("#key-add-desc").textContent = t("portal.paste_desc", { service: name })
+  $<HTMLInputElement>("#key-input").placeholder = t("portal.paste_placeholder")
+  $("#key-delete-title").textContent = t("portal.delete_service_title", { service: name })
+  $("#key-delete-desc").textContent = t("portal.key_delete_desc")
+}
 function renderKeys(s: State): void {
   const sig = JSON.stringify([s.agents.keys])
   if (sig === keysSig) return
   keysSig = sig
   const had = keyList.contains(document.activeElement)
-  keyList.innerHTML = `<div class="net"><span class="grow">${service}</span>${
+  keyList.innerHTML = `<div class="net"><span class="grow">${esc(service())}</span>${
     s.agents.keys.gemini
-      ? `<button class="btn destructive sm" data-key-act="delete" aria-label="Delete ${service} key">Delete</button>`
-      : `<button class="btn outline sm" data-key-act="add" aria-label="Add ${service} key">Add</button>`
+      ? `<button class="btn destructive sm" data-key-act="delete" aria-label="${esc(t("portal.delete_service_key", { service: service() }))}">${esc(t("common.delete"))}</button>`
+      : `<button class="btn outline sm" data-key-act="add" aria-label="${esc(t("portal.add_service_key", { service: service() }))}">${esc(t("portal.add"))}</button>`
   }</div>`
   if (had) keyList.querySelector<HTMLElement>("[data-key-act]")?.focus()
 }
@@ -569,18 +629,13 @@ keyList.addEventListener("click", (ev) => {
   const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-key-act]")
   if (!b) return
   if (b.dataset.keyAct === "add") {
-    $("#key-add-title").textContent = `Add ${service} key`
-    $("#key-add-desc").textContent = `Paste the key from your ${service} account. It is never shown again once saved.`
-    $("#key-label").textContent = "Key"
-    $("#key-show").setAttribute("aria-label", "Show key")
-    $<HTMLInputElement>("#key-input").placeholder = "Paste your key"
+    // The drawer was named by sayPage; the show button's name is given back, whatever the last opening left on it.
+    $("#key-show").setAttribute("aria-label", t("portal.show_key"))
     $<HTMLInputElement>("#key-input").value = ""
     $<HTMLButtonElement>("#key-save").disabled = true
     say($("#err-key"), null)
     openDrawer("key-add", b)
   } else {
-    $("#key-delete-title").textContent = `Delete ${service} key?`
-    $("#key-delete-desc").textContent = words.keyDeleteDesc
     say($("#err-key-delete"), null)
     openDrawer("key-delete", b)
   }
@@ -591,7 +646,7 @@ $("#key-save").addEventListener("click", (ev) => {
   const key = keyInput.value.trim()
   if (!key) return
   void whileBusy(ev.currentTarget as HTMLElement, async () => {
-    const ok = await commit(() => write("PUT", "/api/key", { agent: "gemini", key }), $("#err-key"), (code) => words.keyRefusal(service, "key", code))
+    const ok = await commit(() => write("PUT", "/api/key", { agent: "gemini", key }), $("#err-key"), (code) => words.keyRefusal(service(), code))
     if (ok) {
       keyInput.value = ""
       // The row's button became Delete when the state came in: focus goes back to that one.
@@ -599,22 +654,23 @@ $("#key-save").addEventListener("click", (ev) => {
       closeDrawer("key-add")
       // Saved is told in the write's own answer; with no Wi-Fi to check it, the toast says why there is no verdict yet.
       const waiting = state?.agents.checks.gemini === "unchecked" && state.wifi.state !== "connected"
-      toast("success", words.keySaved, waiting ? words.keySavedWifi : "")
+      toast("success", t("gemini.key_saved"), waiting ? t("portal.key_saved_wifi") : "")
     }
   })
 })
 $("#key-delete-go").addEventListener("click", (ev) => {
   void whileBusy(ev.currentTarget as HTMLElement, async () => {
-    const ok = await commit(() => write("DELETE", "/api/key?agent=gemini"), $("#err-key-delete"), (c) => (c === "save_failed" ? "Could not delete" : (words.refusal[c] ?? "Could not delete")))
+    const ok = await commit(() => write("DELETE", "/api/key?agent=gemini"), $("#err-key-delete"), (c) => (c === "save_failed" ? t("portal.delete_failed") : words.refusal(c)))
     if (ok) {
       opener.set(drawer("key-delete"), keyList.querySelector<HTMLElement>("[data-key-act]"))
       closeDrawer("key-delete")
-      toast("info", words.keyDeleted)
+      toast("info", t("gemini.key_deleted"))
     }
   })
 })
 
 // ---------------------------------------------------------------- go
+sayPage(lastLanguage())
 void poll()
 
 // ---------------------------------------------------------------- frosted glass (DESIGN.md → Web portal)

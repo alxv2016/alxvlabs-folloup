@@ -5,12 +5,14 @@
 // the Wi-Fi a joined, a joining, an idle and a radio-off Sticky shows; the network joined listed in nearby with the
 // link's bars whether or not the scan found it, each name once, hidden ones left out, and the list bounded; a join's
 // failure in the contract's words, and the saved network rejected only when its own password was refused; the Gemini
-// key as saved or not and nothing else; the clock in the page's form, and the zones with timezone_service's names and
-// the glass's labels (Time's dropdown, read from the folloup feature's model.cpp), and the years of the glass's Year
-// roller; and memory running out at any allocation gives no state, so the page is told the contract's error.
+// key as saved or not and nothing else; the language chosen, by its code; the clock in the page's form, and the zones
+// by timezone_service's names alone, each named by the page (web/portal/src/words.ts) with the word the glass's Time
+// dropdown gives it (read from the folloup feature's model.cpp), and the years of the glass's Year roller; and memory
+// running out at any allocation gives no state, so the page is told the contract's error.
 // host-sources: components/web_portal/portal_state.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Run: bash tests/host/run.sh portal_state
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -25,6 +27,7 @@
 #include "../../components/web_portal/portal_state.h"
 #include "cJSON.h"
 #include "gemini_service.h"
+#include "language/language.h"
 #include "timezone_service.h"
 #include "wifi_service.h"
 
@@ -66,6 +69,50 @@ std::vector<std::string> QuotedAfter(const char *path, const char *marker)
         const size_t close = text.find('"', open + 1);
         out.push_back(text.substr(open + 1, close - open - 1));
         open = text.find('"', close + 1);
+    }
+    return out;
+}
+
+// The key the page's zone table (web/portal/src/words.ts) gives `name`; "" when it gives none.
+std::string PageZoneKey(const std::string &words, const std::string &name)
+{
+    const size_t table = words.find("const ZONES");
+    const size_t at = words.find("\n  " + name + ": \"", table);
+    if (table == std::string::npos || at == std::string::npos || at > words.find('}', table)) {
+        return "";
+    }
+    const size_t open = words.find('"', at);
+    return words.substr(open + 1, words.find('"', open + 1) - open - 1);
+}
+
+// A key of strings.json as the glass's code names it: "zone.au_east" is tr::kZoneAuEast (language/generate.py).
+std::string GlassName(const std::string &key)
+{
+    std::string out = "tr::k";
+    bool upper = true;
+    for (const char ch : key) {
+        if (ch == '.' || ch == '_') {
+            upper = true;
+            continue;
+        }
+        out += upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch))) : ch;
+        upper = false;
+    }
+    return out;
+}
+
+// The words of Time's dropdown on the glass, in its order, as its code names them.
+std::vector<std::string> GlassZones()
+{
+    const std::string text = ReadFile("components/folloup/model.cpp");
+    std::vector<std::string> out;
+    const size_t at = text.find("kZones[kTimeZoneCount] = {");
+    if (at == std::string::npos) {
+        return out;
+    }
+    const size_t end = text.find("};", at);
+    for (size_t name = text.find("&tr::", at); name < end; name = text.find("&tr::", name + 1)) {  // npos ends it too
+        out.push_back(text.substr(name + 1, text.find_first_of(",\n }", name) - name - 1));
     }
     return out;
 }
@@ -292,7 +339,8 @@ void TestJoined()
 {
     Reset();
     cJSON *state = Built("joined");
-    Check(Number(At(state, "api")) == web_portal::kApiVersion && web_portal::kApiVersion == 1, "the API's version, 1");
+    Check(Number(At(state, "api")) == web_portal::kApiVersion && web_portal::kApiVersion == 2, "the API's version, 2");
+    Check(Text(At(state, "language")) == "en", "the language chosen, English at first, by its code");
     const cJSON *wifi = At(state, "wifi");
     Check(Text(At(wifi, "state")) == "connected" && Text(At(wifi, "ssid")) == "Home", "joined to Home");
     Check(Text(At(wifi, "failure")) == "none", "no failure of a join the page started");
@@ -348,23 +396,41 @@ void TestKeyCheck()
     }
 }
 
-// The zones: timezone_service's 15 names, in its order, with the glass's labels from Time's dropdown.
+// The language chosen is the state's, whether or not the glass shows it yet.
+void TestLanguage()
+{
+    Reset();
+    Check(language::Choose(language::Language::kChinese), "Chinese chosen");
+    cJSON *state = Built("Chinese chosen");
+    Check(Text(At(state, "language")) == "zh_CN", "the state says zh_CN");
+    cJSON_Delete(state);
+    language::Choose(language::Language::kEnglish);
+}
+
+// The zones: timezone_service's 15 names, in its order, and no words; the page names each with the key the glass's
+// Time dropdown draws for it.
 void TestZones()
 {
     Reset();
-    const std::vector<std::string> labels =
-        QuotedAfter("components/folloup/model.cpp", "constexpr const char *kZones[kTimeZoneCount]");
+    const std::vector<std::string> glass = GlassZones();
+    const std::string words = ReadFile("web/portal/src/words.ts");
     Check(static_cast<int>(s.zone_names.size()) == timezone_service::kZoneCount &&
-              static_cast<int>(labels.size()) == timezone_service::kZoneCount,
-          "the service's catalogue and the glass's labels are read, 15 each");
+              static_cast<int>(glass.size()) == timezone_service::kZoneCount,
+          "the service's catalogue and the glass's dropdown are read, 15 each");
     cJSON *state = Built("zones");
     const cJSON *zones = At(state, "time", "zones");
     bool same = cJSON_GetArraySize(zones) == timezone_service::kZoneCount;
     for (int i = 0; same && i < timezone_service::kZoneCount; ++i) {
-        const cJSON *zone = cJSON_GetArrayItem(zones, i);
-        same = Text(At(zone, "name")) == s.zone_names[i] && Text(At(zone, "label")) == labels[i];
+        same = Text(At(cJSON_GetArrayItem(zones, i), "name")) == s.zone_names[i];
     }
-    Check(same, "each zone's name is the service's and its label the glass's, in the same order");
+    Check(same, "each zone's name is the service's, in the same order");
+    std::string unlike;
+    for (size_t i = 0; i < s.zone_names.size() && i < glass.size(); ++i) {
+        if (GlassName(PageZoneKey(words, s.zone_names[i])) != glass[i]) {
+            unlike += " " + s.zone_names[i];
+        }
+    }
+    Check(unlike.empty(), "the page names each zone as the glass does:" + unlike);
     cJSON_Delete(state);
 }
 
@@ -548,6 +614,7 @@ int main()
     TestContractRead();
     TestJoined();
     TestZones();
+    TestLanguage();
     TestKeyCheck();
     TestJoinedUnlisted();
     TestNotJoined();

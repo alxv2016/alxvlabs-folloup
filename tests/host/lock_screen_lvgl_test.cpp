@@ -21,6 +21,9 @@
 #include "../../components/folloup/news.h"
 #include "../../components/folloup/power_off.h"
 #include "../../components/folloup/record.h"
+#include "language/language.h"
+#include "language/strings.h"
+#include "stand_ins/glass_words.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
@@ -523,6 +526,25 @@ void TestNews()
     Settle();
     Check(!ls::Locked() && ShowsNow("Transcript saved"), "and the held news is told after the next unlock");
     widgets::ClearToast();
+    Settle();
+
+    // The language changed while locked: news from the string table is held as what it says, and told in the new words.
+    Lock();
+    folloup::ShowNews(lv_screen_active(), widgets::ToastKind::kError, tr::kRecordSavedNoTranscript, folloup::kFooterToastLowest);
+    language::Show(language::Language::kChinese);
+    folloup::lock_screen::Apply();
+    Draw();
+    const std::string locked_faults = glass_words::Faults();
+    Check(ls::Locked() && locked_faults.empty(), "the lock screen is whole in Chinese" + locked_faults);
+    world::ok_double();
+    Step(160);
+    Settle();
+    Check(!ls::Locked() && folloup::ToastSays(tr::kRecordSavedNoTranscript), "held news is told in the language shown when it is told");
+    const std::string faults = glass_words::Faults();
+    Check(faults.empty(), "and it is whole in Chinese" + faults);
+    widgets::ClearToast();
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
     Settle();
 }
 

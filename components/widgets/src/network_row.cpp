@@ -6,6 +6,7 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/marks.h"
+#include "language/strings.h"
 #include "widgets/list_row.h"
 #include "widgets/network_rules.h"
 
@@ -82,21 +83,21 @@ void Fill(lv_obj_t *row, bool locked, int signal, NetworkState state)
     lv_obj_set_style_pad_column(facts, dt::kSpacingSm, 0);
     switch (state) {
     case NetworkState::kConnected:
-        Fact(facts, &widgets_mark_glyph_fact_check, "Connected", inverted);
+        Fact(facts, &widgets_mark_glyph_fact_check, tr::kNetConnected, inverted);
         if (locked) {
-            Fact(facts, &widgets_mark_glyph_lock_small, "Locked", inverted, true);
+            Fact(facts, &widgets_mark_glyph_lock_small, tr::kNetLocked, inverted, true);
         } else {
-            Fact(facts, nullptr, "Open", inverted, true);
+            Fact(facts, nullptr, tr::kWifiSecurityOpen, inverted, true);
         }
         break;
     case NetworkState::kConnecting:
-        Fact(facts, nullptr, "Connecting…", inverted);
+        Fact(facts, nullptr, tr::kWifiConnecting, inverted);
         break;
     case NetworkState::kRest:
         if (locked) {
-            Fact(facts, &widgets_mark_glyph_lock_small, "Locked", inverted);
+            Fact(facts, &widgets_mark_glyph_lock_small, tr::kNetLocked, inverted);
         } else {
-            Fact(facts, nullptr, "Open", inverted);
+            Fact(facts, nullptr, tr::kWifiSecurityOpen, inverted);
         }
         break;
     }

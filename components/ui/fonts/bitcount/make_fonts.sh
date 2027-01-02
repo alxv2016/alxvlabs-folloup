@@ -31,10 +31,23 @@ FIGURE_SIZES=(100 120 160)          # figures only: a time or a count
 TEXT_RANGE="0x20-0x7E,0xB0,0xB7,0xD7,0x2013,0x2014,0x2019,0x2022,0x2026"
 FIGURE_RANGE="0x20,0x2D,0x30-0x3A"   # space, the hyphen (the lock screen's "--" before a time is set), digits, colon
 
+# The Chinese a font falls back to, at the sizes words are set in (../noto/make_fonts.py); none from 50 px up, where only
+# figures are.
+chinese() {  # weight size
+    case "$1_$2" in
+        *_26) echo noto_600_26 ;;
+        400_30) echo noto_500_30 ;;
+        600_30) echo noto_600_30 ;;
+        700_30) echo noto_700_30 ;;
+        *_40) echo noto_700_40 ;;
+    esac
+}
+
 conv() {  # weight-name file size range
-    local name="bitcount_$1_$3"
+    local name="bitcount_$1_$3" noto
+    noto="$(chinese "$1" "$3")"
     npx --offline -y lv_font_conv@1.5.3 --no-compress --no-prefilter --bpp 1 --size "$3" --font "$2" -r "$4" \
-        --format lvgl --force-fast-kern-format --lv-font-name "$name" -o "$name.c"
+        --format lvgl --force-fast-kern-format ${noto:+--lv-fallback "$noto"} --lv-font-name "$name" -o "$name.c"
 }
 
 for weight in 600 700; do

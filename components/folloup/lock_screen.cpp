@@ -75,7 +75,8 @@ std::atomic<bool> s_locked{false};
 struct Held {
     bool any = false;
     widgets::ToastKind kind = widgets::ToastKind::kDone;
-    char words[160] = "";
+    const language::Text *text = nullptr;  // news from the string table, worded as it is told
+    char words[160] = "";                  // any other news, as it was told
 };
 Held s_held;
 
@@ -186,7 +187,11 @@ void TellHeldNews()
         return;
     }
     s_held.any = false;
-    record::TellHeld(s_held.kind, s_held.words);
+    if (s_held.text != nullptr) {
+        record::TellHeld(s_held.kind, *s_held.text);
+    } else {
+        record::TellHeld(s_held.kind, s_held.words);
+    }
 }
 
 // The one-shot timer's call, on LVGL's task: the unlock sound has played, so news waiting for it is told. LVGL deletes the timer after this, its one run.
@@ -316,7 +321,15 @@ void HoldNews(widgets::ToastKind kind, const char *words)
 {
     s_held.any = true;
     s_held.kind = kind;
+    s_held.text = nullptr;
     std::snprintf(s_held.words, sizeof s_held.words, "%s", words != nullptr ? words : "");
+}
+
+void HoldNews(widgets::ToastKind kind, const language::Text &words)
+{
+    s_held.any = true;
+    s_held.kind = kind;
+    s_held.text = &words;  // the table's, which lives for good
 }
 
 bool UnlockSounding()

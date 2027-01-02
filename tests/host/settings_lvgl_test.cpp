@@ -41,9 +41,13 @@
 #include "../../components/folloup/settings.h"
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/welcome.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
+#include "stand_ins/language_choice.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/toast.h"
@@ -467,6 +471,16 @@ void FormatLosesCard()
     FormatEnds(storage_service::OperationPhase::kFailed, ESP_ERR_NOT_FOUND);
 }
 
+// The page one section down, Network at its top and Scan files on the glass, as a walk to Wake word leaves it: the
+// focus on Mic, no ring.
+void NetworkAtTop()
+{
+    lv_group_focus_obj(fs::PartsNow().wake_word.toggle);
+    Settle();
+    lv_group_focus_obj(fs::PartsNow().mic.toggle);
+    Settle();
+}
+
 // The control focused and ringed as a press of UP or DOWN shows it.
 void Ring(lv_obj_t *obj)
 {
@@ -617,14 +631,20 @@ void TestLayout()
     const Box title = Coords(p.title), band = Coords(p.view.frame);
     Check(TextOf(p.title) == "Settings" && title.x1 == 24 && title.y1 == 60 && title.H() == 48, "the title stands at the column's x, 24, `md` under the status bar at y 60 (" + N(title.x1) + ", " + N(title.y1) + ")");
     Check(band.x1 == 24 && band.y1 == 108 && band.W() == 432 && band.y2 + 1 == Coords(p.footer).y1 && band.y1 == title.y2 + 1, "the page stands from the title's foot, 108, to the footer's top (" + N(band.y1) + ".." + N(band.y2) + ")");
-    // The Network group: the heading `lg` under the title, the rows straight under it.
+    // The Language section: its heading `lg` under the title and, `xs` under the heading, the field alone, which the
+    // heading names (APP_ARCHITECTURE §13).
+    const Box hl = Coords(p.h_language), field = Coords(p.language->field);
+    Check(TextOf(Child(p.h_language, 0)) == "Language" && hl.x1 == 24 && hl.y1 == 108 && hl.H() == 56, "the Language heading stands at x 24, `lg` under the title (y " + N(hl.y1) + ")");
+    Check(field.x1 == 24 && field.W() == 432 && field.H() == 64 && field.y1 == 168 && field.y2 == 231, "the field stands `xs` under its heading, 432 by 64, at y 168 to 231 (" + N(field.y1) + ", " + N(field.W()) + " by " + N(field.H()) + ")");
+    Check(TextOf(p.language->value) == "English" && lv_obj_get_child_count(p.language->frame) == 2 && Hidden(Child(p.language->field, 0)), "it reads the language shown, and no name of its own");
+    // The Network group: the heading `lg` under the field, the rows straight under it.
     const Box hn = Coords(p.h_network), wifi = Coords(p.wifi.root), ap = Coords(p.access_point.root);
-    Check(TextOf(Child(p.h_network, 0)) == "Network" && hn.x1 == 24 && hn.y1 == 108 && hn.H() == 56, "the Network heading stands at x 24, its room `lg` 24 under the title and its line 32 (y " + N(hn.y1) + ", " + N(hn.H()) + " tall)");
+    Check(TextOf(Child(p.h_network, 0)) == "Network" && hn.x1 == 24 && hn.y1 == 232 && hn.H() == 56, "the Network heading stands at x 24, its room `lg` 24 under the field and its line 32 (y " + N(hn.y1) + ", " + N(hn.H()) + " tall)");
     const Box hn_words = Coords(Child(p.h_network, 0));
     Check(hn_words.x1 == 24 && lv_obj_get_style_pad_left(Child(p.h_network, 0), LV_PART_MAIN) == 0 && lv_obj_get_style_pad_top(Child(p.h_network, 0), LV_PART_MAIN) == dt::kSpacingLg,
-          "its words begin 24 under the title's foot, at the column's x (" + N(hn_words.x1) + ", " + N(hn_words.y1) + ")");
-    Check(wifi.x1 == 24 && wifi.W() == 432 && wifi.H() == 64 && wifi.y1 == 164 && ap.x1 == 24 && ap.W() == 432 && ap.H() == 64 && ap.y1 == 228,
-          "the Wi-Fi row stands at y 164 and the Access point row at 228, each 432 by 64 (" + N(wifi.y1) + ", " + N(ap.y1) + ")");
+          "its words begin 24 under the field's foot, at the column's x (" + N(hn_words.x1) + ", " + N(hn_words.y1) + ")");
+    Check(wifi.x1 == 24 && wifi.W() == 432 && wifi.H() == 64 && wifi.y1 == 288 && ap.x1 == 24 && ap.W() == 432 && ap.H() == 64 && ap.y1 == 352,
+          "the Wi-Fi row stands at y 288 and the Access point row at 352, each 432 by 64 (" + N(wifi.y1) + ", " + N(ap.y1) + ")");
     Check(TextOf(p.wifi.label) == "Wi-Fi" && TextOf(p.wifi.state) == "On" && On(p.wifi) && TextOf(p.access_point.label) == "Access point" && TextOf(p.access_point.state) == "Off" && !On(p.access_point),
           "the rows read Wi-Fi On and Access point Off");
     const Box rule = Coords(p.rule);
@@ -632,28 +652,28 @@ void TestLayout()
     Check(Hidden(p.description), "the access point is off, so its description is not shown");
     // Voice: its heading `lg` under the Access point row, the two rows straight under it.
     const Box hv = Coords(p.h_voice), mic = Coords(p.mic.root), wake = Coords(p.wake_word.root), vrule = Coords(p.voice_rule);
-    Check(TextOf(Child(p.h_voice, 0)) == "Voice" && hv.x1 == 24 && hv.y1 == ap.y2 + 1 && hv.y1 == 292 && lv_obj_get_style_pad_top(Child(p.h_voice, 0), LV_PART_MAIN) == dt::kSpacingLg,
-          "the Voice heading stands `lg` 24 under the Access point row, from y 292 (" + N(hv.y1) + ")");
-    Check(mic.x1 == 24 && mic.W() == 432 && mic.H() == 64 && mic.y1 == 348 && wake.W() == 432 && wake.H() == 64 && wake.y1 == 412, "Mic stands at y 348 and Wake word at 412, each 432 by 64 (" + N(mic.y1) + ", " + N(wake.y1) + ")");
+    Check(TextOf(Child(p.h_voice, 0)) == "Voice" && hv.x1 == 24 && hv.y1 == ap.y2 + 1 && hv.y1 == 416 && lv_obj_get_style_pad_top(Child(p.h_voice, 0), LV_PART_MAIN) == dt::kSpacingLg,
+          "the Voice heading stands `lg` 24 under the Access point row, from y 416 (" + N(hv.y1) + ")");
+    Check(mic.x1 == 24 && mic.W() == 432 && mic.H() == 64 && mic.y1 == 472 && wake.W() == 432 && wake.H() == 64 && wake.y1 == 536, "Mic stands at y 472 and Wake word at 536, each 432 by 64 (" + N(mic.y1) + ", " + N(wake.y1) + ")");
     Check(TextOf(p.mic.label) == "Mic" && TextOf(p.mic.state) == "On" && On(p.mic) && TextOf(p.wake_word.label) == "Wake word" && TextOf(p.wake_word.state) == "On" && On(p.wake_word),
           "the rows read Mic On and Wake word On, a new Sticky's");
     Check(vrule.x1 == 28 && vrule.x2 == 451 && vrule.H() == 2 && vrule.y1 == wake.y1 - 1, "the same hairline stands between them (y " + N(vrule.y1) + ")");
     Check(Hidden(p.wake_word.reason), "no reason under Wake word while Mic is on");
-    // Storage follows at once: the page is one column, Archive recordings is cut by its foot and Format SD is past it.
-    Check(Coords(p.h_storage).y1 == 476 && Coords(p.scan).y1 == 608 && Coords(p.archive).y1 == 688 &&
-              Coords(p.archive).y2 > band.y2 && Coords(p.format).y1 > band.y2,
-          "Storage stands under Voice from y 476, Scan files at 608, Archive recordings from 688, cut at the foot (" +
-              N(Coords(p.h_storage).y1) + ", " + N(Coords(p.scan).y1) + ", " + N(Coords(p.archive).y1) + ")");
-    Check(mic.y1 - ap.y2 - 1 == 56 && Coords(p.wifi.toggle).W() == 72 && Coords(p.wifi.toggle).H() == 32 && Coords(p.wifi.toggle).x2 == 455 && Coords(p.wifi.toggle).y1 == wifi.y1 + 16,
+    // Storage follows at once: the page is one column, the card's status is cut by its foot and Scan files is past it.
+    Check(Coords(p.h_storage).y1 == 600 && Coords(p.scan).y1 == 732 && Coords(p.scan).y1 > band.y2 &&
+              Coords(p.sd_icon).y1 < band.y2,
+          "Storage stands under Voice from y 600, the card's status under it and Scan files past the foot (" +
+              N(Coords(p.h_storage).y1) + ", " + N(Coords(p.scan).y1) + ")");
+    Check(mic.y1 - ap.y2 - 1 == 56&& Coords(p.wifi.toggle).W() == 72 && Coords(p.wifi.toggle).H() == 32 && Coords(p.wifi.toggle).x2 == 455 && Coords(p.wifi.toggle).y1 == wifi.y1 + 16,
           "the toggle is 72 by 32 at the column's right edge, 16 over and under it");
-    // The lane: five places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
+    // The lane: seven places to stand, the thumb at the top end, x 467 to 474, 248 long, centred on the view.
     const Box lane = Coords(p.view.indicator.lane);
-    Check(widgets::SectionViewPositions(p.view) == 5 && Position() == 0 && Offset() == 0 &&
+    Check(widgets::SectionViewPositions(p.view) == 7 && Position() == 0 && Offset() == 0 &&
               !Hidden(p.view.indicator.lane),
-          "five places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
+          "seven places to stand, at the top one (" + N(widgets::SectionViewPositions(p.view)) + ")");
     Check(lane.x1 == 467 && lane.W() == 8 && lane.H() == 248 && lane.y1 == 282 && Thumb().y1 == 282 &&
-              Thumb().y2 == 457,
-          "the lane at x 467, 248 long from y 282, the thumb at y 282-457 (" + N(lane.x1) + ", " + N(lane.y1) + ", " +
+              Thumb().y2 == 434,
+          "the lane at x 467, 248 long from y 282, the thumb at y 282-434 (" + N(lane.x1) + ", " + N(lane.y1) + ", " +
               N(Thumb().y1) + "-" + N(Thumb().y2) + ")");
     SaveFrame("g1_rest");
 }
@@ -676,8 +696,8 @@ void TestLayoutStorage()
     const Box band = Coords(p.view.frame), lane = Coords(p.view.indicator.lane);
     const std::vector<uint8_t> over = OverPage();
     Swipe(+1);
-    Check(Position() == 4 && Offset() == 240 && Thumb().y2 == lane.y2,
-          "a swipe up stands the page at its end, 240 down, the thumb at the lane's foot (" + N(Offset()) + ", " +
+    Check(Position() == 6 && Offset() == 364 && Thumb().y2 == lane.y2,
+          "a swipe up stands the page at its end, 364 down, the thumb at the lane's foot (" + N(Offset()) + ", " +
               N(Thumb().y1) + ")");
     const Box hs = Coords(p.h_storage), icon = Coords(p.sd_icon), bar = Coords(p.sd_bar.root),
               label = Coords(p.sd_label), fr = Coords(p.sd_free), scan = Coords(p.scan), arch = Coords(p.archive),
@@ -718,6 +738,7 @@ void TestCutButton()
 {
     Ready();
     Open();
+    NetworkAtTop();
     const fs::Parts p = P();
     const Box cut = Coords(p.archive);
     lv_obj_t *focused = lv_group_get_focused(G());
@@ -727,16 +748,16 @@ void TestCutButton()
     Finger(240, cut.y1 + 10, false);
     Settle();
     Check(!widgets::DialogOpen() && lv_group_get_focused(G()) == focused &&
-              !lv_obj_has_state(p.archive, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 0,
+              !lv_obj_has_state(p.archive, LV_STATE_PRESSED) && s_frames == 0 && Offset() == 124,
           "a tap on the cut Archive recordings does nothing: no dialog, no focus, no pressed look, no refresh (" +
               N(s_frames) + " frames)");
     Swipe(+1, cut.y1 + 10);
-    Check(router::Depth() == 2 && !widgets::DialogOpen() && Offset() == 240,
+    Check(router::Depth() == 2 && !widgets::DialogOpen() && Offset() == 364,
           "a swipe starting on it moves the page and opens nothing");
     Tap(Coords(p.setup_guide));
     Check(router::Depth() == 3 && lv_screen_active() == folloup::welcome::Root(), "whole, Setup guide takes the tap");
     Click(folloup::welcome::PartsNow().carousel.skip);
-    Check(router::Depth() == 2 && Offset() == 240, "and Settings keeps its place");
+    Check(router::Depth() == 2 && Offset() == 364, "and Settings keeps its place");
 }
 
 // The walk is the old Settings' controls with Voice's two between them, then the five tiles; it opens on the Wi-Fi toggle with no ring.
@@ -745,16 +766,16 @@ void TestStops()
     Ready();
     Open();
     const fs::Parts q = P();
-    Check(lv_group_get_obj_count(G()) == 13, "thirteen stops: the eight controls and the five tiles (" +
+    Check(lv_group_get_obj_count(G()) == 14, "fourteen stops: the nine controls and the five tiles (" +
                                                  N(static_cast<int>(lv_group_get_obj_count(G()))) + ")");
-    lv_obj_t *order[] = {q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle,
-                         q.scan,        q.archive,             q.format,     q.setup_guide};
-    for (uint32_t i = 0; i < 8; ++i) {
+    lv_obj_t *order[] = {q.language->field, q.wifi.toggle, q.access_point.toggle, q.mic.toggle, q.wake_word.toggle,
+                         q.scan,            q.archive,     q.format,              q.setup_guide};
+    for (uint32_t i = 0; i < 9; ++i) {
         Check(lv_group_get_obj_by_index(G(), i) == order[i], "stop " + N(static_cast<int>(i)) + " is the screen's own, in the walk's order");
     }
     for (uint32_t i = 0; i < 5; ++i) {
-        Check(lv_group_get_obj_by_index(G(), 8 + i) == Tile(i),
-              "stop " + N(static_cast<int>(8 + i)) + " is footer tile " + N(static_cast<int>(i)));
+        Check(lv_group_get_obj_by_index(G(), 9 + i) == Tile(i),
+              "stop " + N(static_cast<int>(9 + i)) + " is footer tile " + N(static_cast<int>(i)));
     }
     Check(lv_group_get_focused(G()) == q.wifi.toggle && !Ringed(q.wifi.toggle) && Position() == 0, "Settings opens at the top, on the Wi-Fi toggle with no ring");
     Check(lv_obj_get_group(q.title) == nullptr && lv_obj_get_group(q.h_network) == nullptr && lv_obj_get_group(q.h_voice) == nullptr && lv_obj_get_group(q.sd_icon) == nullptr && lv_obj_get_group(q.description) == nullptr &&
@@ -820,20 +841,20 @@ void TestAccessPoint()
           "the description reads the network, the password and the address on three lines (" + TextOf(p.description) + ")");
     Check(TextOf(p.access_point.state) == "On" && On(p.access_point) && ap.H() == 64, "the Access point row reads On and stays 64 tall");
     Check(desc.x1 == 24 && desc.W() == 432 && desc.H() == 96, "the description stands in the name's x, 24, in three lines of 32 (" + N(desc.x1) + ", " + N(desc.W()) + " by " + N(desc.H()) + ")");
-    Check(desc.y1 == 294 && desc.y2 == 389 && hv.y1 == 390 && mic.y1 == 446 && Coords(p.wake_word.root).y1 == 510,
-          "the mock's places: the description y 294-389, the Voice heading from 390, Mic at 446, Wake word at 510 (" + N(desc.y1) + ", " + N(hv.y1) + ", " + N(mic.y1) + ", " + N(Coords(p.wake_word.root).y1) + ")");
+    Check(desc.y1 == 418 && desc.y2 == 513 && hv.y1 == 514 && mic.y1 == 570 && Coords(p.wake_word.root).y1 == 634,
+          "the mock's places, 124 lower under the Language section: the description y 418-513, the Voice heading from 514, Mic at 570, Wake word at 634 (" + N(desc.y1) + ", " + N(hv.y1) + ", " + N(mic.y1) + ", " + N(Coords(p.wake_word.root).y1) + ")");
     Check(desc.y1 == ap.y1 + (64 + 36) / 2 + dt::kSpacingPairMd && desc.y1 > ap.y2, "it stands `pair-md` 16 under the name's line box, below the row's own box (y " + N(desc.y1) + ", the row ends " + N(ap.y2) + ")");
     Check(hv.y1 == desc.y2 + 1, "the Voice heading's room starts at the description's foot, so its words stand `lg` 24 under it (" + N(hv.y1) + " against " + N(desc.y2 + 1) + ")");
-    Check(widgets::SectionViewPositions(p.view) == 5 && Position() == 0 && Thumb().y1 == 282 && Thumb().y2 == 439,
-          "with the access point on the page has five places to stand, the thumb at y 282-439 (" +
+    Check(widgets::SectionViewPositions(p.view) == 7 && Position() == 0 && Thumb().y1 == 282 && Thumb().y2 == 420,
+          "with the access point on the page has seven places to stand, the thumb at y 282-420 (" +
               N(widgets::SectionViewPositions(p.view)) + ", " + N(Thumb().y2) + ")");
     Check(lv_obj_get_group(p.description) == nullptr, "the description is no stop");
     SaveFrame("g3_ap_on");
     Ring(p.access_point.toggle);
     SaveFrame("g3_ring_ap");
     Ring(p.format);
-    Check(Position() == 4 && Offset() == 338 && Coords(p.format).y1 == 528 && Coords(p.setup_guide).y2 == 667,
-          "Setup guide, the stop after Format SD, whole: the page stands 338 down, its end (" + N(Offset()) +
+    Check(Position() == 6 && Offset() == 462 && Coords(p.format).y1 == 528 && Coords(p.setup_guide).y2 == 667,
+          "Setup guide, the stop after Format SD, whole: the page stands 462 down, its end (" + N(Offset()) +
               ", Format SD at " + N(Coords(p.format).y1) + ")");
     SaveFrame("g3_ring_format");
     // The bar's Wi-Fi glyph says the access point (phone setup) and the star stays while Wi-Fi is on.
@@ -896,7 +917,7 @@ void TestToggles()
     Check(!On(P().wifi) && !folloup::Settings().wifi && !folloup::Settings().access_point, "turning Wi-Fi off turns the access point off with it");
     Check(!On(P().access_point) && TextOf(P().access_point.state) == "Off" && TextOf(P().wifi.state) == "Off" && Hidden(P().description), "both rows read Off and the description goes");
     Check(folloup::Status().wifi == widgets::WifiState::kOff && !folloup::Status().gemini_ready, "the bar says Wi-Fi off and shows no star");
-    Check(Coords(P().h_voice).y1 == 292 && Coords(P().mic.root).y1 == 348, "Voice returns to its place (the heading at y " + N(Coords(P().h_voice).y1) + ")");
+    Check(Coords(P().h_voice).y1 == 416 && Coords(P().mic.root).y1 == 472,"Voice returns to its place (the heading at y " + N(Coords(P().h_voice).y1) + ")");
     SaveFrame("g2_wifi_off");
     Ring(P().access_point.toggle);
     Flip(P().access_point.toggle);
@@ -950,11 +971,11 @@ void TestStorage()
     Ring(q.format);
     const int storage_y = Coords(q.h_storage).y1;
     CardIn(false);
-    Check(Position() == 4 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format &&
+    Check(Position() == 6 && Coords(q.h_storage).y1 == storage_y && lv_group_get_focused(G()) == q.format &&
               Ringed(q.format),
           "the card taken out with the page at its end leaves the page and the ring where they were (" + N(Coords(q.h_storage).y1) + ")");
     CardIn(true);
-    Check(Position() == 4 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
+    Check(Position() == 6 && Coords(q.h_storage).y1 == storage_y, "and put back, the same");
     // The extremes: the card nearly full, 512.0 MB free at 96 % used, with the access point on.
     Ready();
     world::free_bytes = 512 * kMiB;
@@ -976,10 +997,10 @@ void TestWalk()
     Ready();
     Open();
     const fs::Parts p = P();
-    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle, p.scan,
-                         p.archive,     p.format,              p.setup_guide, Tile(0),            Tile(1),
-                         Tile(2),       Tile(3),               Tile(4),       p.wifi.toggle};
-    const int position[] = {0, 0, 0, 0, 1, 3, 4, 4, 4, 4, 4, 4, 4, 0};
+    lv_obj_t *order[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle,   p.wake_word.toggle, p.scan,
+                         p.archive,     p.format,              p.setup_guide,  Tile(0),            Tile(1),
+                         Tile(2),       Tile(3),               Tile(4),        p.language->field,  p.wifi.toggle};
+    const int position[] = {0, 0, 0, 2, 3, 5, 6, 6, 6, 6, 6, 6, 6, 0, 0};
     Check(lv_group_get_focused(G()) == order[0], "Settings opens on the Wi-Fi toggle");
     for (size_t i = 1; i < sizeof order / sizeof order[0]; ++i) {
         Down();
@@ -989,30 +1010,33 @@ void TestWalk()
         Check(Position() == position[i], "DOWN step " + N(static_cast<int>(i)) + " leaves the page at position " + N(position[i]) + " (" + N(Position()) + ")");
     }
     Up();
-    Check(lv_group_get_focused(G()) == Tile(4) && Position() == 0, "UP from the Wi-Fi toggle wraps to Home, turning nothing");
+    Check(lv_group_get_focused(G()) == p.language->field && Position() == 0, "UP from the Wi-Fi toggle reaches the Language field, turning nothing");
+    Up();
+    Check(lv_group_get_focused(G()) == Tile(4) && Position() == 0, "UP from the Language field wraps to Home, turning nothing");
     Up();
     Up();
     Up();
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 4,
+    Check(lv_group_get_focused(G()) == p.setup_guide && Position() == 6,
           "UP from the tiles reaches Setup guide at the page's end (" + N(Position()) + ")");
     Up();
     Up();
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 4,
+    Check(lv_group_get_focused(G()) == p.wake_word.toggle && Position() == 6,
           "UP to Wake word finds the stop on each side whole, and the page stays (" + N(Position()) + ")");
     Up();
     Up();
-    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 1,
-          "UP to the Access point row moves the page as far as keeps Wi-Fi whole, one place under the top (" +
-              N(Position()) + ")");
+    Check(lv_group_get_focused(G()) == p.access_point.toggle && Position() == 3,
+          "UP to the Access point row moves the page as far as keeps Wi-Fi whole (" + N(Position()) + ")");
     Up();
-    Check(lv_group_get_focused(G()) == p.wifi.toggle && Position() == 0, "UP to Wi-Fi, the first stop, stands the page at its top, the Network heading shown");
+    Check(lv_group_get_focused(G()) == p.wifi.toggle && Position() == 1, "UP to Wi-Fi keeps the Language field, the stop before it, whole (" + N(Position()) + ")");
+    Up();
+    Check(lv_group_get_focused(G()) == p.language->field && Position() == 0, "UP to the Language field, the first stop, stands the page at its top, its heading shown");
 }
 
-// The walk with the access point on, the page's five places: one stop is kept whole ahead of the ring, down and up, and
+// The walk with the access point on, the page's seven places: one stop is kept whole ahead of the ring, down and up, and
 // the page moves as far as that needs.
 void TestWalkAccessPoint()
 {
@@ -1021,21 +1045,23 @@ void TestWalkAccessPoint()
     const fs::Parts p = P();
     lv_obj_t *down[] = {p.wifi.toggle, p.access_point.toggle, p.mic.toggle, p.wake_word.toggle,
                         p.scan,        p.archive,             p.format,     p.setup_guide};
-    const int down_at[] = {0, 0, 0, 120, 282, 282, 338, 338};
+    const int down_at[] = {0, 0, 0, 244, 406, 406, 462, 462};
     for (size_t i = 1; i < 8; ++i) {
         Down();
         Check(lv_group_get_focused(G()) == down[i] && Offset() == down_at[i], "access point on, DOWN step " + N(static_cast<int>(i)) + " stands the page " + N(down_at[i]) + " down (" + N(Offset()) + ")");
     }
-    const int up_at[] = {338, 338, 338, 338, 120, 56, 0};
+    const int up_at[] = {462, 462, 462, 462, 244, 180, 60};
     for (size_t i = 0; i < 7; ++i) {
         Up();
         Check(lv_group_get_focused(G()) == down[6 - i] && Offset() == up_at[i],
               "access point on, UP step " + N(static_cast<int>(i)) + " stands the page " + N(up_at[i]) + " down (" +
                   N(Offset()) + ")");
     }
+    Up();
+    Check(lv_group_get_focused(G()) == p.language->field && Offset() == 0, "access point on, UP to the Language field stands the page at its top (" + N(Offset()) + ")");
     // A swipe is a screenful less one row, so from the top it reaches the end; the focus, gone off the top, goes to the first control whole in view with no ring.
     Swipe(+1);
-    Check(Offset() == 338 && lv_group_get_focused(G()) == p.mic.toggle && !Ringed(p.mic.toggle),
+    Check(Offset() == 462 && lv_group_get_focused(G()) == p.mic.toggle && !Ringed(p.mic.toggle),
           "a swipe up reaches the end, the focus on Mic, the first control whole in view (" + N(Offset()) + ")");
     Swipe(-1, 130);  // from the Voice heading: a finger that lands on a control moves the focus to it
     Check(Offset() == 0 && lv_group_get_focused(G()) == p.mic.toggle, "a swipe down reaches the top, the focus where it was, still whole");
@@ -1043,7 +1069,7 @@ void TestWalkAccessPoint()
     folloup::SetMic(false);
     Open();
     Ring(P().mic.toggle);
-    Check(Offset() == 120 && Coords(P().scan).y2 <= Coords(P().view.frame).y2,
+    Check(Offset() == 244 && Coords(P().scan).y2 <= Coords(P().view.frame).y2,
           "with Mic off, Mic ringed keeps Scan files whole, the stop after it (" + N(Offset()) + ")");
     folloup::SetMic(true);
     Open();
@@ -1060,13 +1086,13 @@ void TestTurn()
     Settle();
     ResetDirty();
     PressKey(LV_KEY_NEXT);
-    Check(Offset() == 56 && lv_group_get_focused(G()) == p.scan && Ringed(p.scan) && s_refreshes == 1,
+    Check(Offset() == 180 && lv_group_get_focused(G()) == p.scan && Ringed(p.scan) && s_refreshes == 1,
           "DOWN from Wake word rings Scan files and steps the page in ONE refresh (" + N(s_refreshes) + ")");
     Check(s_dirty_y1 <= 116 && s_dirty_y2 >= 691, "the refresh reaches the view (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
     SaveFrame("turn_key");
     ResetDirty();
     PressKey(LV_KEY_PREV);
-    Check(Offset() == 56 && lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && s_refreshes == 1,
+    Check(Offset() == 180 && lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && s_refreshes == 1,
           "UP back to Wake word moves the ring alone: every stop beside it is whole (" + N(s_refreshes) + ")");
 
     // A swipe down stands the page at its top; the ring goes, and the focus, still whole, stays on Wake word.
@@ -1079,22 +1105,22 @@ void TestTurn()
           "a swipe drops the ring and moves the page, two frames, the focus where it was (" + N(s_frames) + " frames, " + N(Offset()) + ")");
     ResetDirty();
     Swipe(+1, 440);
-    Check(Offset() == 240 && s_frames == 1, "a swipe, no ring: one frame (" + N(s_frames) + ", " + N(Offset()) + ")");
+    Check(Offset() == 364 && s_frames == 1, "a swipe, no ring: one frame (" + N(s_frames) + ", " + N(Offset()) + ")");
     KeyDown();
     Check(lv_group_get_focused(G()) == p.wake_word.toggle && Ringed(p.wake_word.toggle) && !widgets::DialogOpen(), "the next key rings the focus where it is and presses nothing");
     // A focus the swipe leaves cut or gone goes to the first control whole in view.
     Ring(p.setup_guide);
     Swipe(-1, 250);
-    Check(Offset() == 0 && lv_group_get_focused(G()) == p.wifi.toggle && !Ringed(p.wifi.toggle), "Setup guide, cut at the top position, hands the focus to Wi-Fi, no ring");
+    Check(Offset() == 0 && lv_group_get_focused(G()) == p.language->field && !Ringed(p.language->field), "Setup guide, cut at the top position, hands the focus to the Language field, no ring");
     KeyDown();
-    Check(lv_group_get_focused(G()) == p.wifi.toggle && Ringed(p.wifi.toggle), "the next key rings Wi-Fi");
+    Check(lv_group_get_focused(G()) == p.language->field && Ringed(p.language->field), "the next key rings the field");
 
     // At each end: at-end, no move, and nothing wraps.
     Swipe(-1);
     Check(Offset() == 0 && s_at_end == at_end + 1, "a swipe down at the top moves nothing and sounds at-end");
     Swipe(+1);
     Swipe(+1, 640);
-    Check(Offset() == 240 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
+    Check(Offset() == 364 && s_at_end == at_end + 2, "a swipe up at the end moves nothing and sounds at-end");
 
     // A drag that starts on a control is the swipe's, not a press.
     const Box setup = Coords(p.setup_guide);
@@ -1103,13 +1129,13 @@ void TestTurn()
     const bool mic_was = folloup::Voice().mic;
     const Box mic = Coords(p.mic.toggle);
     Swipe(+1, (mic.y1 + mic.y2) / 2, (mic.x1 + mic.x2) / 2);
-    Check(Offset() == 240 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe from Mic flips nothing");
+    Check(Offset() == 364 && folloup::Voice().mic == mic_was && On(p.mic), "a swipe from Mic flips nothing");
     Swipe(-1, 250);
 
     // With focus on a tile the swipe leaves it there.
     Ring(Tile(2));
     Swipe(+1, 500);
-    Check(Position() == 4 && lv_group_get_focused(G()) == Tile(2), "a tile keeps the focus (" + N(Position()) + ")");
+    Check(Position() == 6 && lv_group_get_focused(G()) == Tile(2), "a tile keeps the focus (" + N(Position()) + ")");
 }
 
 // Mic and Wake word: each kept at once; Mic off disables Wake word, which keeps and shows its state with the reason under its name, is
@@ -1147,7 +1173,7 @@ void TestVoice()
     const char *home_mic = widgets::NavFooterMicName(folloup::home::Footer());
     Check(home_mic != nullptr && std::string(home_mic) == "Can\xE2\x80\x99t record: mic is off",
           "Home's footer under Settings is slashed too, with no screen rebuilt (RefreshFooterMics)");
-    Check(Coords(q.wake_word.root).H() == 72 && Coords(q.wake_word.root).y1 == 412, "the Wake word row grows to 72 to hold its reason (" + N(Coords(q.wake_word.root).H()) + ")");
+    Check(Coords(q.wake_word.root).H() == 72 && Coords(q.wake_word.root).y1 == 536,"the Wake word row grows to 72 to hold its reason (" + N(Coords(q.wake_word.root).H()) + ")");
     Check(s_dirty_y1 <= Coords(q.mic.root).y1 + 16 && s_dirty_y2 >= Coords(q.footer).y1 + 40, "the tap's frames reach the Mic row and the footer's mic (rows " + N(s_dirty_y1) + " to " + N(s_dirty_y2) + ")");
     SaveFrame("v_micoff");
     Tap(Coords(q.wake_word.root));
@@ -1158,10 +1184,10 @@ void TestVoice()
     // The keys skip it: DOWN from Mic reaches Scan files, and UP from there reaches Mic, ringed.
     Ring(r.mic.toggle);
     PressKey(LV_KEY_NEXT);
-    Check(lv_group_get_focused(G()) == r.scan && Position() == 1,
+    Check(lv_group_get_focused(G()) == r.scan && Position() == 3,
           "DOWN from Mic skips Wake word to Scan files (" + N(Position()) + ")");
     PressKey(LV_KEY_PREV);
-    Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 1,
+    Check(lv_group_get_focused(G()) == r.mic.toggle && Ringed(r.mic.toggle) && Position() == 3,
           "UP from Scan files skips Wake word back to Mic, the ring on it, the page as it stood (" +
               N(Position()) + ")");
     SaveFrame("v_micoff_ring_mic");
@@ -1203,7 +1229,7 @@ void TestRows()
     Check(folloup::Welcome().from_settings && folloup::Welcome().card == 0 && widgets::CarouselIndex(folloup::welcome::PartsNow().carousel) == 0, "Welcome opened from Setup guide stands on card 1");
     Click(folloup::welcome::PartsNow().carousel.skip);
     Check(router::Depth() == 2 && lv_screen_active() == P().root, "Skip on Welcome returns to Settings");
-    Check(Position() == 4, "on the Storage position it left (" + N(Position()) + ")");
+    Check(Position() == 6, "on the Storage position it left (" + N(Position()) + ")");
 }
 
 // Format SD with no card says so as an error toast and opens nothing: the button stays enabled, as the earlier firmware's does.
@@ -1304,6 +1330,7 @@ void TestTapOnToast()
         const std::string how = by_keys ? "raised by key: " : "raised by touch: ";
         Ready();
         Open();
+        NetworkAtTop();  // Scan files stands where the card comes
         s_voice_refuses = true;
         if (by_keys) {
             Ring(P().mic.toggle);
@@ -1336,13 +1363,14 @@ void TestTapOnToast()
     }
     Ready();
     Open();
+    NetworkAtTop();
     s_voice_refuses = true;
     Tap(Coords(P().mic.root));
     const Box card = Coords(widgets::ToastNow().box);
     Swipe(+1, (card.y1 + card.y2) / 2);
-    Check(!widgets::ToastShowing() && Offset() == 0 && router::Depth() == 2 && !widgets::DialogOpen(), "a swipe that starts on the card takes it away and moves nothing");
+    Check(!widgets::ToastShowing() && Offset() == 124 &&router::Depth() == 2 && !widgets::DialogOpen(), "a swipe that starts on the card takes it away and moves nothing");
     Swipe(+1, (card.y1 + card.y2) / 2);
-    Check(Offset() == 240, "the next swipe from there moves the page (" + N(Offset()) + ")");
+    Check(Offset() == 364, "the next swipe from there moves the page (" + N(Offset()) + ")");
     Ready();
 }
 
@@ -3864,7 +3892,7 @@ void TestArchiveNewsFrames()
     CardRead();
     // Home picks its greeting at random: the draft's frames drew this one.
     for (size_t i = 0; i < folloup::kGreetingCount; ++i) {
-        if (std::strcmp(folloup::kGreetings[i], "Pick up where you left off") == 0) {
+        if (std::strcmp(*folloup::kGreetings[i], "Pick up where you left off") == 0) {
             folloup::home::SetGreeting(i);
         }
     }
@@ -4162,6 +4190,9 @@ void PressScan(bool keys)
         WalkTo(P().scan);
         PressKey(LV_KEY_ENTER);
     } else {
+        if (Coords(P().scan).y1 > Coords(P().view.frame).y2) {
+            NetworkAtTop();  // a finger swipes to it; the page stands one section down
+        }
         Tap(Coords(P().scan));
     }
     world::DrawFrame();
@@ -4330,8 +4361,8 @@ void TestScanStopByTouch()
     ResetDirty();
     FirstSecondEnds();
     const Box scan = Coords(P().scan), card = Coords(widgets::ToastNow().box);
-    Check(Offset() == 56 && scan.y2 + dt::kFocusRingReach < card.y1 && s_frames == 1 && !Ringed(P().scan),
-          "a tap from the top: the page stands one item down, Stop and its ring clear above the wait, in one refresh, "
+    Check(Offset() == 180 && scan.y2 + dt::kFocusRingReach < card.y1 && s_frames == 1 && !Ringed(P().scan),
+          "a tap from Network's top: the page stands one item down, Stop and its ring clear above the wait, in one refresh, "
           "no ring (" +
               N(Offset()) + ", " + N(s_frames) + ")");
     SaveFrame("scan_wait_touch");
@@ -4341,7 +4372,7 @@ void TestScanStopByTouch()
     Check(WatchedTap(scan) && world::scan_stops == 1 && !Ringed(P().scan), "a tap on Stop stops it, with no ring");
     ScanOver(ScanOutcome::kStopped);
     Check(ToastWords() == kScanStopped && Label(P().scan) == "Scan files" && !world::input_held && !Ringed(P().scan) &&
-              Offset() == 56,
+              Offset() == 180,
           "the outcome, no ring, the page where it stood");
     SaveFrame("scan_stopped_touch");
 }
@@ -4372,7 +4403,7 @@ void TestScanPageMove()
     PressKey(LV_KEY_ENTER);
     world::DrawFrame();
     FirstSecondEnds();
-    Check(before == 56 && Offset() == 56 &&
+    Check(before == 180 && Offset() == 180 &&
               Coords(P().scan).y2 + dt::kFocusRingReach < Coords(widgets::ToastNow().box).y1,
           "by keys the page is clear already and does not move (" + N(Offset()) + ")");
     ScanOver(ScanOutcome::kStopped);
@@ -4382,7 +4413,7 @@ void TestScanPageMove()
     const int end = Offset();
     PressScan(false);
     FirstSecondEnds();
-    Check(end == 240 && Offset() == 240 && Label(P().scan) == "Stop",
+    Check(end == 364 && Offset() == 364 && Label(P().scan) == "Stop",
           "a tap at the page's end moves nothing (" + N(Offset()) + ")");
     ScanOver(ScanOutcome::kStopped);
 
@@ -4394,7 +4425,7 @@ void TestScanPageMove()
     world::DrawFrame();
     world::ScanReads(40, 206);
     FirstSecondEnds();
-    Check(with_ap == 282 && Offset() == 282 &&
+    Check(with_ap == 406 && Offset() == 406 &&
               Coords(P().scan).y2 + dt::kFocusRingReach < Coords(widgets::ToastNow().box).y1 && Ringed(P().scan),
           "access point on, by keys: the page does not move (" + N(with_ap) + ", " + N(Offset()) + ")");
     SaveFrame("scan_ap_wait");
@@ -4886,7 +4917,7 @@ void TestScanFrames()
     ScanFresh();
     SaveFrame("scan_rest");
     WalkTo(P().scan);
-    Check(Ringed(P().scan) && Offset() == 56, "the fifth DOWN rings Scan files, one item down");
+    Check(Ringed(P().scan) && Offset() == 180, "the fifth DOWN rings Scan files, three items down");
     SaveFrame("scan_ringed");
     ScanFresh();
     Swipe(+1);
@@ -5001,9 +5032,220 @@ void RunCardAndArchiveChecks()
     TestViewTeardown();
 }
 
+// --- Language (APP_ARCHITECTURE §13) -----------------------------------------------------------------------------------
+
+// Whether a label of `root` or under it says `words`, whole or as part of it; a hidden one and its children are not looked at.
+bool Says(lv_obj_t *root, const std::string &words)
+{
+    if (Hidden(root)) {
+        return false;
+    }
+    if (lv_obj_check_type(root, &lv_label_class) && TextOf(root).find(words) != std::string::npos) {
+        return true;
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(root); ++i) {
+        if (Says(Child(root, i), words)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Settings with English chosen and shown, and nothing owed.
+void InEnglish()
+{
+    host_language::refuse = false;
+    Ready();
+    (void)language::Choose(language::Language::kEnglish);
+    language::Show(language::Language::kEnglish);
+    (void)router::Rebuild();
+    Settle();
+    Open();
+}
+
+void PageChoosesLanguage(language::Language chosen, web_portal::WriteResult result = web_portal::WriteResult::kDone)
+{
+    if (result == web_portal::WriteResult::kDone) {
+        (void)language::Choose(chosen);  // the page's route keeps it before it tells the write
+    }
+    PageWrites(web_portal::PageWrite::kLanguage, result);
+    Settle();
+}
+
+bool InChinese()
+{
+    return language::Shown() == language::Language::kChinese && TextOf(P().title) == "设置" &&
+           TextOf(Child(P().h_language, 0)) == "语言" && TextOf(Child(P().h_network, 0)) == "网络" &&
+           TextOf(P().language->value) == "中文";
+}
+
+// The five presses from Settings at rest: a press shows the ring, UP reaches the field, OK opens its list, DOWN reaches
+// 中文 and OK picks it. Every word changes in one frame, the field keeps the focus and its ring, and the page its place.
+void TestLanguageByKeys()
+{
+    InEnglish();
+    PressKey(LV_KEY_ENTER);
+    PressKey(LV_KEY_PREV);
+    Check(lv_group_get_focused(G()) == P().language->field && Ringed(P().language->field), "UP from Wi-Fi rings the Language field");
+    SaveFrame("lang_field_ringed");
+    PressKey(LV_KEY_ENTER);
+    Check(widgets::SelectSheetOpen() && TextOf(P().title) == "Settings", "OK on the field opens its list over the page");
+    SaveFrame("lang_sheet");
+    PressKey(LV_KEY_NEXT);
+    ResetDirty();
+    PressKey(LV_KEY_ENTER);
+    Check(language::Chosen() == language::Language::kChinese && InChinese(), "picking 中文 keeps it and shows the screen in Chinese");
+    Check(s_frames == 1 && s_full_frames == 0, "in one partial refresh, the list closing with it (" + N(s_frames) + " frames, " + N(s_full_frames) + " full)");
+    Check(!widgets::SelectSheetOpen() && lv_group_get_focused(G()) == P().language->field && Ringed(P().language->field) && Offset() == 0, "the focus and its ring are on the field again, the page where it was");
+    Check(!widgets::ToastShowing(), "nothing else is said");
+    Check(TextOf(P().wifi.state) == "开启" || TextOf(P().wifi.state) == static_cast<const char *>(tr::kCommonOn), "the rows' state words follow");
+    Check(Says(P().root, "热点") && Says(P().root, "麦克风") && Says(P().root, "使用引导") && !Says(P().root, "Network"), "and every other word of the page");
+    SaveFrame("lang_settings_zh");
+    // The list in Chinese: its title and Cancel; the row chosen already changes nothing.
+    PressKey(LV_KEY_ENTER);
+    Check(widgets::SelectSheetOpen() && Says(lv_screen_active(), "取消"), "the list's Cancel reads 取消");
+    SaveFrame("lang_sheet_zh");
+    ResetDirty();
+    PressKey(LV_KEY_ENTER);
+    Check(!widgets::SelectSheetOpen() && InChinese() && s_frames == 1, "OK on the language already chosen closes the list and changes nothing more (" + N(s_frames) + ")");
+    // Every screen on the stack was built again: Home's words and date.
+    router::PopToRoot();
+    Settle();
+    Check(Says(lv_screen_active(), "待办") && Says(lv_screen_active(), "星期日"), "Home under Settings reads Chinese, its date too");
+    // And back, by touch.
+    Open();
+    SaveFrame("lang_rest_zh");
+    Tap(Coords(P().language->field));
+    lv_obj_t *english = lv_group_get_obj_by_index(G(), 0);
+    Tap(Coords(english));
+    Check(language::Chosen() == language::Language::kEnglish && TextOf(P().title) == "Settings" && !Ringed(P().language->field), "a tap on English puts it back, with no ring");
+}
+
+// A choice NVS refuses: the field keeps the language shown and the toast says so, with the error sound.
+void TestLanguageRefused()
+{
+    InEnglish();
+    host_language::refuse = true;
+    Tap(Coords(P().language->field));
+    const int bad = s_error;
+    ResetDirty();
+    Tap(Coords(lv_group_get_obj_by_index(G(), 1)));
+    Check(language::Chosen() == language::Language::kEnglish && TextOf(P().language->value) == "English" && TextOf(P().title) == "Settings", "a refused choice leaves the field and the page in English");
+    Check(ToastWords() == "Couldn\xE2\x80\x99t change the language. Try again." && s_error == bad + 1, "and says so, with the error sound (" + ToastWords() + ")");
+    SaveFrame("lang_refused");
+    host_language::refuse = false;
+    Tap(Coords(P().language->field));
+    Check(widgets::SelectSheetOpen(), "the field's press opens the list again");
+    Tap(Coords(lv_group_get_obj_by_index(G(), 1)));
+    Check(InChinese() && !widgets::ToastShowing(), "a choice kept takes the failure's toast away and shows Chinese");
+}
+
+// The setup page's choice: drawn at once with the page's cue; a refused one draws nothing; one under a dialog, a wait, a
+// toast's outcome or a recording waits for it.
+void TestLanguageFromPage()
+{
+    InEnglish();
+    int ok = s_success, bad = s_error;
+    ResetDirty();
+    PageChoosesLanguage(language::Language::kChinese);
+    Check(InChinese() && s_success == ok + 1 && s_frames == 1 && s_full_frames == 0, "the page's choice is shown in one partial refresh, with its cue (" + N(s_frames) + " frames)");
+    ResetDirty();
+    PageChoosesLanguage(language::Language::kEnglish, web_portal::WriteResult::kFailed);
+    Check(InChinese() && s_error == bad + 1 && s_frames == 0, "a refused write of the page's draws nothing");
+    InEnglish();
+    fs::OpenFormatDialog();
+    Settle();
+    PageChoosesLanguage(language::Language::kChinese);
+    Settle();
+    Check(widgets::DialogOpen() && language::Shown() == language::Language::kEnglish && TextOf(P().title) == "Settings", "under a dialog the change waits");
+    Click(DialogStop(0));
+    Settle();
+    Check(!widgets::DialogOpen() && InChinese(), "and is shown once it closes");
+
+    // A format: nothing changes while it runs, nor while its outcome stands, told only once.
+    InEnglish();
+    StartFormatByTouch();
+    PageChoosesLanguage(language::Language::kChinese);
+    Check(language::Shown() == language::Language::kEnglish, "during a format the change waits");
+    FormatSucceeds();
+    Settle();
+    Check(ToastWords() == "SD card formatted" && language::Shown() == language::Language::kEnglish, "and while its outcome stands (" + ToastWords() + ")");
+    Wait(dt::kMotionToastDwellDelayMs);
+    world::DrawFrame();
+    Wait(dt::kMotionToastDwellDelayMs);
+    Settle();
+    Check(!widgets::ToastShowing() && InChinese(), "then the screen is shown in Chinese");
+
+    // A recording: held from its start to its end.
+    InEnglish();
+    folloup::record::Begin();
+    Settle();
+    PageChoosesLanguage(language::Language::kChinese);
+    Check(language::Shown() == language::Language::kEnglish, "during a recording the change waits");
+    world::session.duration_ms = 100;
+    world::session.phase = recording_session_service::Phase::kFailed;
+    world::session.last_error_code = "recording_too_short";
+    folloup::record::End();
+    Settle();
+    Check(widgets::ToastShowing() && language::Shown() == language::Language::kEnglish, "and while what it came to is told");
+    KeyDown();
+    Settle();
+    Check(InChinese(), "then the screen is shown in Chinese");
+}
+
+// Locked: the lock screen's date changes at once, without unlocking, and the screens under it as it is unlocked.
+void TestLanguageLocked()
+{
+    InEnglish();
+    folloup::lock_screen::Show();
+    Settle();
+    Check(folloup::lock_screen::Locked() && Says(lv_screen_active(), "Sunday"), "locked, the date reads English");
+    PageChoosesLanguage(language::Language::kChinese);
+    Check(folloup::lock_screen::Locked() && Says(lv_screen_active(), "星期日"), "the page's choice changes the lock screen's date and stays locked");
+    SaveFrame("lang_locked_zh");
+    ResetDirty();
+    folloup::lock_screen::Hide(false);
+    Settle();
+    Check(!folloup::lock_screen::Locked() && InChinese() && s_frames == 1, "unlocked, Settings is drawn in Chinese in the unlock's one frame (" + N(s_frames) + ")");
+    InEnglish();
+}
+
+// Scan files in Chinese: the button's "停止", the wait and the outcome from the string table, whole.
+void TestScanChinese()
+{
+    InEnglish();
+    PageChoosesLanguage(language::Language::kChinese);
+    ScanFresh();
+    PressScan(true);
+    FirstSecondEnds();
+    std::string faults = glass_words::Faults();
+    Check(Label(P().scan) == static_cast<const char *>(tr::kScanStop) && folloup::ToastSays(tr::kScanWaitUnknown) && faults.empty(),
+          "the wait in Chinese, whole: " + ToastWords() + faults);
+    world::ScanReads(40, 206);
+    PollAfter(5);
+    faults = glass_words::Faults();
+    Check(ToastWords().find("40/206") != std::string::npos && faults.empty(), "and its count: " + ToastWords() + faults);
+    ScanOver(ScanOutcome::kDone, 206, 3);
+    faults = glass_words::Faults();
+    Check(ToastWords().find("206") != std::string::npos && Label(P().scan) == static_cast<const char *>(tr::kScanButton) && faults.empty(),
+          "the outcome in Chinese, whole: " + ToastWords() + faults);
+    widgets::ClearToast();
+    InEnglish();
+}
+
+void RunLanguageChecks()
+{
+    TestLanguageByKeys();
+    TestLanguageRefused();
+    TestLanguageFromPage();
+    TestLanguageLocked();
+    TestScanChinese();
+}
+
 void RunChecks()
 {
     RunLayoutAndKeyChecks();
+    RunLanguageChecks();
     RunControlChecks();
     RunFormatChecks();
     RunCardAndArchiveChecks();

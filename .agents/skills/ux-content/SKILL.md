@@ -17,14 +17,14 @@ decisions — its voice, sentence case, word list, how a button is labelled, its
 this page.
 
 **The device.** The reTerminal Sticky: a 3.97-inch e-paper glass, 480 × 800 portrait, read in a glance from a fridge, a
-desk or a wall. Words are Bitcount Single at one bit a pixel, compiled with only the glyphs it was given; `label` is 18
-px a character and `caption` 16. The inputs are touch on the GT911 and three keys — UP, DOWN and OK — and the buzzer's
+desk or a wall. Words are Bitcount Single at one bit a pixel, and Noto Sans SC where a character is Chinese, each
+compiled with only the glyphs it was given (TYPOGRAPHY §18); `label` is 18 px a Latin character and `caption` 16. The inputs are touch on the GT911 and three keys — UP, DOWN and OK — and the buzzer's
 sounds carry the outcome's kind; there is no screen reader, so the visible word is each control's only name. Every word
 that changes is a partial refresh.
 
 **The scripts.** [scripts/ux_lint.py](scripts/ux_lint.py), the string check, reads `UX_STRINGS` from
-`.agents/project.py` — the C++ files of FolloUp's screens and words (`FOLLOUP_UI`) and the widgets kit, with the calls
-that carry words (`widgets::Make…`, `ui::NewLine`, `router::Say`, LVGL's own). [scripts/ux_proxies.py](scripts/ux_proxies.py)
+`.agents/project.py` — the English of the words' one table, `components/language/strings.json`, and the C++ files of
+FolloUp's screens and the widgets kit (`UI_PATHS`), with the calls that carry words (`widgets::Make…`, `ui::NewLine`, `router::Say`, LVGL's own). [scripts/ux_proxies.py](scripts/ux_proxies.py)
 measures each string against the room its element has (UX_CONTENT §2.4) and the share each rule flags; the screen
 audit adds its numbers to the `ux-designer` judge's results (UX_CONTENT_RUBRIC §5). Both need git and Python 3.9+.
 
@@ -96,8 +96,8 @@ Every string is purposeful, short, human and means one thing — and is edited i
     (UX_CONTENT §6.2).
 17. **Wrap words people read rather than cut them, and never build a sentence from fragments** — one string with a
     placeholder: "Couldn’t connect to %s" (UX_CONTENT §2.4, §6.6).
-18. **Put every character the strings use in Bitcount's glyph ranges** — "…", "’", "–" — rather than dropping the rule
-    the character serves (UX_CONTENT §3.4).
+18. **Put every character the strings use in the compiled fonts** — "…", "’", "–" in Bitcount, Chinese in Noto Sans SC —
+    rather than dropping the rule the character serves (UX_CONTENT §3.4; TYPOGRAPHY §18).
 19. **Keep DESIGN's word list current** — a new term joins it with the words not to use and its meaning, in the change
     that brings it in (UX_CONTENT §4.1).
 
@@ -132,7 +132,7 @@ Every string is purposeful, short, human and means one thing — and is edited i
 5. **Read every string aloud, and every status as if glimpsed alone**; give each glyph that carries meaning its word
    (UX_CONTENT §6.2, §6.3).
 6. **Check the room** — each string against its element's room in UX_CONTENT §2.4, in the host build where it is close;
-   it wraps rather than cuts, and every glyph is in Bitcount (UX_CONTENT §2.4, §3.4).
+   it wraps rather than cuts, and every glyph is in the compiled fonts (UX_CONTENT §2.4, §3.4).
 7. **Return a string table**: element, string, its length against its room, its sound where it is news, and why it is
    worded so where that is not obvious. The person's yes on the words is recorded as the `ui-designer` skill's copy
    draft (`verify.py approve <file> --kind copy`).
@@ -179,10 +179,10 @@ python3 .agents/skills/ux-content/scripts/ux_proxies.py --self-test
 - [ ] One name for each thing and each key, one verb for each action; DESIGN's word list updated
 - [ ] Every glyph that carries meaning has a word, or is in DESIGN → Exceptions; every status reads alone, outcome first
 - [ ] No key legend or instruction outside Welcome
-- [ ] Every glyph the strings use is in Bitcount's compiled ranges
+- [ ] Every glyph the strings use is in the compiled fonts, Bitcount's or Noto Sans SC's
 - [ ] The words read on the glass at a glance — needs the person
 
-The check reads the strings it can find in C and C++: every string literal at the own level of a call `calls` names —
+The check reads the English in the words' table and the strings it can find in C and C++: every string literal at the own level of a call `calls` names —
 each argument, so a dialog's title and message are both read, but never a literal inside a nested call — and the literal
 after an assignment `calls` names, or each literal of a `{…}` list (a button matrix's map, a table of rows). A small lexer
 reads each file, so comments, character literals, raw strings and C's adjacent literals are read as the language reads
@@ -192,7 +192,7 @@ them; files are UTF-8, so "…" and "’" read as written. Its settings, from `U
 accepted today) and an optional `case`. It reports the hits, the strings checked and the files read, and says "nothing
 was checked" when it read no files or found no UI strings. A hit is a string to look at, not always a fault; a sanctioned
 one carries `ux-exception` on its line with the reason. It cannot read a string built at run time, whether a glyph is in
-Bitcount, or whether a word helps.
+the compiled fonts, or whether a word helps.
 
 ## Traps
 

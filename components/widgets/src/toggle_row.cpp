@@ -3,6 +3,7 @@
 #include "design_tokens.h"
 #include "internal/base.h"
 #include "internal/setting_row.h"
+#include "language/strings.h"
 #include "widgets/toggle.h"
 
 namespace widgets {
@@ -11,7 +12,7 @@ namespace dt = design_tokens;
 namespace {
 void ShowState(lv_obj_t *toggle, lv_obj_t *state)
 {
-    lv_label_set_text(state, lv_obj_has_state(toggle, LV_STATE_CHECKED) ? "On" : "Off");
+    lv_label_set_text(state, lv_obj_has_state(toggle, LV_STATE_CHECKED) ? tr::kCommonOn : tr::kCommonOff);
 }
 
 // A tap on the row, off the toggle, flips the toggle: the whole row toggles.

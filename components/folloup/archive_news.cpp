@@ -2,6 +2,7 @@
 
 #include "app_hooks.h"
 #include "archive_rules.h"
+#include "language/strings.h"
 #include "lock_screen.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
@@ -16,9 +17,6 @@ namespace folloup::archive_news {
 
 namespace {
 
-// The words (the person's yes, archive_mock1, 2026-12-30, and scan_files_strings1, its string 13).
-constexpr const char *kArchiveOlder = "Archive older recordings in Settings.";
-constexpr const char *kUnseenCard = "Recordings on the card.\nScan files in Settings.";
 // How often the card, the count and the glass are looked at: the news follows what was in its way within this.
 constexpr uint32_t kPollMs = 500;
 
@@ -47,7 +45,7 @@ void Hook()
 }
 
 // At the screen's own toast spot, as a recording's news is (record.cpp's LowestTop).
-void Tell(const char *words)
+void Tell(const language::Text &words)
 {
     record::TellHeld(widgets::ToastKind::kInfo, words);
 }
@@ -78,13 +76,13 @@ void Poll()
     // waits for a later look.
     if (UnseenCard()) {
         if (Free()) {
-            Tell(kUnseenCard);
+            Tell(tr::kScanNewsOnCard);
             MarkUnseenCardTold();
         }
         return;
     }
     if (count >= 0 && archive_rules::Due(count, mark) && Free()) {
-        Tell(kArchiveOlder);
+        Tell(tr::kArchiveNewsOlder);
         KeepArchiveToldMark(archive_rules::Reached(count));
     }
 }

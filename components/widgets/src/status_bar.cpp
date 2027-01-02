@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "internal/base.h"
 #include "internal/marks.h"
+#include "language/strings.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -69,8 +70,6 @@ int32_t Advance(const char *text)
 {
     return ui::TextWidth(ui::Font(kWords), text);
 }
-
-constexpr const char *kClockNotSet = "Time not set";
 
 // What MakeStatusRow leaves in the bar's user data, so SetStatusBar keeps its clock hidden.
 const int s_row_marker = 0;
@@ -184,9 +183,9 @@ void SetStatusBar(lv_obj_t *bar, const DeviceStatus &status)
 
     lv_obj_t *clock = lv_obj_get_child(bar, kClock);
     const bool clock_set = status.clock != nullptr && status.clock[0] != '\0';
-    lv_label_set_text(clock, clock_set ? status.clock : "--:--");
+    lv_label_set_text(clock, clock_set ? status.clock : static_cast<const char *>(tr::kCommonTimeUnknown));
     // The unset clock's accessible name, for a tool: never drawn, since the device has no screen reader (FOLLOUP_UI_PORT §17).
-    lv_obj_set_user_data(clock, clock_set ? nullptr : const_cast<char *>(kClockNotSet));
+    lv_obj_set_user_data(clock, clock_set ? nullptr : const_cast<char *>(static_cast<const char *>(tr::kCommonTimeNotSet)));
     lv_obj_set_pos(clock, dt::kSpacingMd, words_y);
     lv_obj_set_hidden(clock, IsRow(bar));  // the lock screen's row has no clock
 

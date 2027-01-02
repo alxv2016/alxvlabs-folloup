@@ -133,7 +133,8 @@ each a compiled Bitcount size, and never a size of its own.**
 
 ## 5. Families and fonts
 
-**One face, Bitcount Single, in the weights the glass holds; every font holds every character FolloUp shows.**
+**One face, Bitcount Single, in the weights the glass holds, with Noto Sans SC as its fallback for Chinese; between
+them they hold every character FolloUp shows.**
 
 - **Bitcount Single is a pixel font** — each letter built from square cells, so at one bit a pixel its strokes are the
   glass's own pixels (§19).
@@ -315,7 +316,8 @@ The draft's values file (`<screen>_mock<n>.md` in the `ui-designer` skill) holds
 3. **Hierarchy** — one top level; three sizes at most; ranks clear by one property at a time (§4); every text pairing
    checked against §17 — size step, weights, the secondary never heavier, the glued gap against the spaced one, no rank
    by grey.
-4. **The font and its glyphs** — Bitcount alone; every glyph the screen's strings use in the fonts' ranges (§5, §18).
+4. **The font and its glyphs** — Bitcount, with its Chinese fallback and no other face; every glyph the screen's strings
+   use in the fonts (§5, §18).
 5. **Line pitch** — the role's pitch; whole pixels; no letter spacing (§6).
 6. **Length and alignment** — the longest string fits or wraps as the spec says; start-aligned; nothing justified; a
    button's name shortened, never cut (§7).
@@ -506,11 +508,12 @@ and (Pixel-int), in §17.5.
 - **`lv_font_conv` 1.5.3 converts each Bitcount size and weight to C arrays at one bit a pixel** —
   `components/ui/fonts/bitcount/make_fonts.sh` holds the recipe; the token header names each primitive and `ui::Font`
   gives a role its `lv_font_t` (§13).
-- **The ranges are the strings' characters** — ASCII and · ° × – — ’ • … at 26 to 80 px; the space, the hyphen, the
-  digits and the colon at 100 px and up (`FIGURE_RANGE`, `0x20,0x2D,0x30-0x3A`). Bitcount has no arrows, so no string
-  uses one. A name with an accent or a currency needs a range added first.
-- **A string added to FolloUp is checked against the ranges** — LVGL's placeholder box is on
-  (`CONFIG_LV_USE_FONT_PLACEHOLDER`).
+- **Bitcount's ranges are the English strings' characters** — ASCII and · ° × – — ’ • … at 26 to 80 px; the space, the
+  hyphen, the digits and the colon at 100 px and up (`FIGURE_RANGE`, `0x20,0x2D,0x30-0x3A`). Bitcount has no arrows, so
+  no string uses one. A name with an accent or a currency needs a range added first. Chinese comes from the fallback
+  below.
+- **A string added to FolloUp is checked against the fonts** — `components/language/generate.py --check` fails a Chinese
+  character they lack. LVGL's placeholder box is on (`CONFIG_LV_USE_FONT_PLACEHOLDER`).
 - **A glyph can change the font's metrics** — an accented capital or a tall symbol raises the font's `line_height` and
   `base_line`, which moves every layout set in it. Compare both with the previous file whenever the ranges change `[J]`.
   The tables below record them, `line_height` then `base_line`.
@@ -542,6 +545,35 @@ and (Pixel-int), in §17.5.
   `components/ui/fonts/bitcount/OFL.txt`), at `wght` 400, 600 and 700 with `ELXP`, `ELSH`, `slnt` and `CRSV` at 0, cut
   with fontTools' instancer. A weight from another release draws differently from its siblings.
 - **No font engine runs on the device** — no `tiny_ttf`, no FreeType; every size is compiled.
+
+### The Chinese fallback
+
+**Each Bitcount font that words are set in names a Noto Sans SC font as its `fallback`, so a line mixes the two.** The
+Latin letters and figures stay Bitcount's, and so do the line box and baseline. The person chose the face (`[P]`
+2027-01-01, "I think C looks the best and most legible") and the list (`[P]` 2027-01-01, "About 8,100").
+
+| Noto Sans SC cut | Falls back for | Lowered | Holds |
+| --- | --- | --- | --- |
+| `noto_600_26` (600 at 26 px) | Bitcount 400, 600 and 700 at 26 px | 1 px | `characters.txt` |
+| `noto_500_30` (500 at 30 px) | Bitcount 400 at 30 px | 2 px | `characters.txt` |
+| `noto_600_30` (600 at 30 px) | Bitcount 600 at 30 px | 2 px | `characters.txt` |
+| `noto_700_30` (700 at 30 px) | Bitcount 700 at 30 px | 2 px | `characters.txt` |
+| `noto_700_40` (700 at 40 px) | Bitcount 600 and 700 at 40 px | 2 px | `characters_40.txt` |
+
+- **`characters.txt` holds 8,223 characters** — China's standard list of 8,105 (通用规范汉字表, 2013), with the
+  full-width punctuation, letters and figures. It covers what a person says.
+- **`characters_40.txt` holds the 307 that FolloUp's own words use** — no one else's words are set at 40 px. From 50 px
+  up there is no fallback, as only figures are set there.
+- **The five take 3.33 MB of flash** (3,332,296 bytes of `.bin`, `[D]`). Each is a small `.c` that takes its bitmaps,
+  glyph table and code points in with `#embed`, since LVGL's C text would be about 5 MB.
+- **Lowered glyphs stand centred on Bitcount's figures** — the shift is in `make_fonts.py`'s `FONTS`.
+- **To add a character**, add the word to `components/language/strings.json`, then run
+  `components/ui/fonts/noto/make_fonts.py <NotoSansSC.ttf>`. It adds the character to both lists and cuts all five. The
+  source font is not in the repo, and the script refuses another file than the one it names by SHA-256.
+- **To change which Bitcount font takes which cut**, edit `chinese()` in `components/ui/fonts/bitcount/make_fonts.sh`.
+- **The Chinese ellipsis on the glass is `⋯` (U+22EF)**, centred on the line, since Bitcount's `…` stands on the
+  baseline.
+- **A character outside `characters.txt` draws LVGL's placeholder box** `[D]`.
 
 ## 19. Bitmap and pixel fonts
 

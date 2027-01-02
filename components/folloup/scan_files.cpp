@@ -5,12 +5,12 @@
 #include "design_tokens.h"
 #include "esp_log.h"
 #include "key_rules.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "news.h"
 #include "router/router.h"
 #include "settings.h"
 #include "widgets/toast.h"
-#include "words.h"
 
 namespace folloup::scan_files {
 namespace dt = design_tokens;
@@ -18,21 +18,6 @@ namespace dt = design_tokens;
 namespace {
 
 constexpr const char *kTag = "scan_files";
-
-// The button's and the toasts' words (the person's yes, scan_files_strings1.md; FOLLOUP_UI_PORT §15). A curly
-// apostrophe is \xE2\x80\x99 and the ellipsis \xE2\x80\xA6.
-constexpr const char *kStop = "Stop";
-constexpr const char *kWait = "Scanning\xE2\x80\xA6 %d of %d";
-constexpr const char *kWaitUnknown = "Scanning\xE2\x80\xA6";  // the total not yet known: never "0 of 0"
-constexpr const char *kFoundMany = "Found %d recordings";
-constexpr const char *kFoundOne = "Found 1 recording";
-constexpr const char *kFoundManyUnread = "Found %d recordings.\n%d couldn\xE2\x80\x99t be read.";
-constexpr const char *kFoundOneUnread = "Found 1 recording.\n%d couldn\xE2\x80\x99t be read.";
-constexpr const char *kFoundNone = "No recordings found";
-constexpr const char *kStopped = "Scan stopped.\nNothing changed.";
-constexpr const char *kNoCard = "No SD card. Insert one to scan it.";
-constexpr const char *kPulled = "Couldn\xE2\x80\x99t scan: no SD card. Insert one and try again.";
-constexpr const char *kFailed = "Couldn\xE2\x80\x99t scan the SD card. Try again.";
 
 // The scan's task not started yet when the first second ends: asked again this soon.
 constexpr uint32_t kNotStartedPollMs = 50;
@@ -48,7 +33,7 @@ struct State {
     bool seen = false;             // `generation` has been looked at
     uint32_t generation = 0;
     int32_t stop_y = -1;           // Stop's top as last stood clear of the wait; -1 before
-    char words[64] = {};           // the toast's words as last told
+    char words[96] = {};           // the toast's words as last told
 };
 State s;
 
@@ -103,10 +88,10 @@ void Stop()
 const char *WaitWords(const FileScanRequest &request)
 {
     if (request.total == 0) {
-        return kWaitUnknown;
+        return tr::kScanWaitUnknown;  // the total not yet known: never "0 of 0"
     }
-    std::snprintf(s.words, sizeof s.words, kWait, static_cast<int>(request.read), static_cast<int>(request.total));
-    return s.words;
+    return language::Format(s.words, sizeof s.words, tr::kScanWait,
+                            {{"done", static_cast<int>(request.read)}, {"all", static_cast<int>(request.total)}});
 }
 
 void ShowWait(const FileScanRequest &request)
@@ -119,33 +104,31 @@ widgets::ToastKind Outcome(const FileScanRequest &request)
 {
     const int found = request.found;
     const int unread = request.unread;
-    const auto say = [](const char *words) { std::snprintf(s.words, sizeof s.words, "%s", words); };
+    const auto say = [found, unread](const language::Text &text) {
+        language::Format(s.words, sizeof s.words, text, {{"count", found}, {"unread", unread}});
+    };
     switch (request.phase) {
     case FileScanPhase::kDone:
-        if (unread > 0 && found == 1) {
-            std::snprintf(s.words, sizeof s.words, kFoundOneUnread, unread);
-        } else if (unread > 0) {
-            std::snprintf(s.words, sizeof s.words, kFoundManyUnread, found, unread);
-        } else if (found == 1) {
-            say(kFoundOne);
+        if (unread > 0) {
+            say(found == 1 ? tr::kScanFoundOneBad : tr::kScanFoundManyBad);
         } else {
-            std::snprintf(s.words, sizeof s.words, kFoundMany, found);
+            say(found == 1 ? tr::kScanFoundOne : tr::kScanFoundMany);
         }
         return widgets::ToastKind::kDone;
     case FileScanPhase::kNone:
-        say(kFoundNone);
+        say(tr::kScanNone);
         return widgets::ToastKind::kInfo;
     case FileScanPhase::kStopped:
-        say(kStopped);
+        say(tr::kScanStopped);
         return widgets::ToastKind::kInfo;
     case FileScanPhase::kPulled:
-        say(kPulled);
+        say(tr::kScanGone);
         break;
     case FileScanPhase::kIdle:
     case FileScanPhase::kStarting:
     case FileScanPhase::kScanning:
     case FileScanPhase::kFailed:
-        say(kFailed);
+        say(tr::kScanFailed);
         break;
     }
     return widgets::ToastKind::kError;
@@ -294,11 +277,11 @@ void Pressed()
     if (refusal != FileScanRefusal::kNone) {
         // Raised by the button: a second OK or tap draws nothing.
         widgets::ShowToast(s.root, widgets::ToastKind::kError,
-                           refusal == FileScanRefusal::kNoCard ? kNoCard : words::kStillTranscribing,
+                           refusal == FileScanRefusal::kNoCard ? tr::kScanNoCard : tr::kCommonStillTranscribing,
                            kFooterToastLowest, s.button);
         return;
     }
-    if (ToastSays(kNoCard) || ToastSays(words::kStillTranscribing)) {
+    if (ToastSays(tr::kScanNoCard) || ToastSays(tr::kCommonStillTranscribing)) {
         widgets::ClearToast();  // what an earlier press was told is no longer true
     }
     if (StartFileScan()) {
@@ -317,7 +300,7 @@ void Show(const FileScanRequest &request, bool tell)
     } else if (!s.shown && s.second == nullptr) {
         s.second = lv_timer_create(OnSecond, dt::kMotionWaitIndicatorDelayMs, nullptr);
     }
-    lv_label_set_text(lv_obj_get_child(s.button, 0), s.shown ? kStop : kScanFiles);
+    lv_label_set_text(lv_obj_get_child(s.button, 0), s.shown ? tr::kScanStop : tr::kScanButton);
     if (tell && (!s.seen || request.generation != s.generation)) {
         s.seen = true;
         s.generation = request.generation;

@@ -4,6 +4,7 @@
 #include "internal/base.h"
 #include "internal/hard_shape.h"
 #include "internal/marks.h"
+#include "widgets/wrap.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -49,7 +50,7 @@ constexpr int32_t WordsX()
 void SetBannerWords(lv_obj_t *banner, const char *words)
 {
     lv_obj_t *label = lv_obj_get_child(banner, kWords);
-    lv_label_set_text(label, words);
+    SetWrappedWords(label, words);
     ui::FitLineBox(label, ui::Type::kCaption);
     lv_obj_align(label, LV_ALIGN_LEFT_MID, WordsX(), 0);
 }
@@ -84,6 +85,7 @@ lv_obj_t *MakeBanner(lv_obj_t *parent, int32_t width, const char *words)
     lv_obj_set_style_text_line_space(label, 0, 0);
     lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(label, width - dt::kSpacingSm - words_x);
+    SetWrappedWords(label, words);
     ui::FitLineBox(label, ui::Type::kCaption);
     lv_obj_align(label, LV_ALIGN_LEFT_MID, words_x, 0);
     if (shape != nullptr) {

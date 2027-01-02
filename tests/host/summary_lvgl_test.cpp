@@ -29,9 +29,11 @@
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/summary.h"
 #include "../../components/widgets/include/widgets/toast.h"
+#include "language/language.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
 #include "router/router.h"
+#include "stand_ins/glass_words.h"
 #include "stand_ins/world.h"
 #include "ui.h"
 #include "widgets/widgets.h"
@@ -706,6 +708,16 @@ void TestSegment()
     Check(widgets::TextViewPage(View()) == 0, "and the view is back on its first page");
     Click(Item(0));
     Check(ViewWords() == notes, "Notes again puts Notes' back");
+
+    // A change of language builds the screen again with the choice as it was; a new visit opens on Notes.
+    Click(Item(1));
+    router::Rebuild();
+    Settle();
+    Check(folloup::summary::Kind() == folloup::SummaryKind::kTodos && widgets::SegmentChosen(folloup::summary::Segment()) == 1 &&
+              ViewWords().rfind("Five things are open", 0) == 0,
+          "built again, To-dos is still chosen and its summary stands");
+    Open(kU1);
+    Check(folloup::summary::Kind() == folloup::SummaryKind::kNotes && ViewWords() == notes, "a new visit opens on Notes");
 }
 
 // A press starts the request: the wait toast, the busy label; the outcome replaces the wait; the next press leaves it.
@@ -1251,6 +1263,26 @@ void TestBootWindow()
     world::gemini_ready = false;
 }
 
+// Every state in Chinese, each with no word missing a glyph, cut or opening a line with closing punctuation.
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::PopToRoot();
+    Check(router::Rebuild() == ESP_OK, "Home built again in Chinese");
+    Settle();
+    const Scene chinese_words = {.notes = "大家同意下周五前把预算发给王芳。团队外出活动的清单需要共享，请在周一之前补充想带的东西。",
+                                 .todos = "周五前发送修订后的预算（约 30 页）。"};
+    const Scene scenes[] = {kU1, kU3, kU4, kU5, kU6, kU8, kU9, kU10, kU11, kU13, kU14, chinese_words};
+    for (size_t i = 0; i < sizeof scenes / sizeof scenes[0]; ++i) {
+        Open(scenes[i]);
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), "state " + std::to_string(i) + " is whole in Chinese" + faults);
+        SaveFrame("zh_" + std::to_string(i));
+    }
+    language::Show(language::Language::kEnglish);
+    Open(kU1);
+}
+
 void RunChecks()
 {
     TestBootWindow();
@@ -1271,6 +1303,7 @@ void RunChecks()
     TestToldOnce();
     TestWordsFit();
     SaveStates();
+    TestChinese();
 }
 
 }  // namespace

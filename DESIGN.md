@@ -955,6 +955,11 @@ When two pull against each other, the earlier wins — between options that both
   them keep their centre. What is placed by a word's ink elsewhere (the timeline's box and glyphs, the record line) follows the word. No
   token or role changes; the roles' line pitches stay.
 
+- **Chinese falls back to Noto Sans SC** — Bitcount has no Chinese, so each Bitcount size words are set in names a Noto
+  cut as its fallback (the person, 2027-01-01: "I think C looks the best and most legible"). The Latin letters, the
+  figures, the line box and the baseline stay Bitcount's. Which weight takes which cut, and what each holds, is
+  [TYPOGRAPHY §18](.agents/skills/design-system/references/typography.md#18-compiled-fonts-and-glyph-ranges)'s.
+
 ### Scale and roles
 
 At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
@@ -984,6 +989,10 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 ### Reading
 
 - **24 characters of `body` a line** across the content width — wrap, never truncate, words people read.
+- **A Chinese line never starts with closing punctuation, never ends with an opening mark, and never parts a figure from
+  its unit** — no line starts with "，" or "。" or ends with "“", and "30" stays with "秒". The break moves back instead.
+  It is applied in dialogs, toasts, banners, carousel cards' titles and words, text views, empty blocks and Vibe check's
+  reason ([APP_ARCHITECTURE §13](docs/APP_ARCHITECTURE.md#13-language)).
 - **Truncate only a label whose full words are one press away.**
 - **`hero` and `display` are large text** for contrast — WCAG's 14 pt bold.
 - **`hero` and `display` set one or two lines** — a third line is `body`.
@@ -1278,6 +1287,16 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   passing.
 - **Sentence case** everywhere: titles, buttons, hints, tags.
 
+### Two languages
+
+- **English and Simplified Chinese, both from one table** — every word on the glass and the setup page is
+  `components/language/strings.json`'s, written in both ([APP_ARCHITECTURE §13](docs/APP_ARCHITECTURE.md#13-language)).
+- **Some names stay English in Chinese** — FolloUp, Gemini, Wi-Fi, UTC, SD, AI, API, IP, GB, MB, KB and the keys' names.
+  Each language is named in its own words, "English" and "中文".
+- **The Chinese ellipsis on the glass is "⋯" (U+22EF)**, centred on the line (the person, 2027-01-01: "Centred"). The
+  setup page keeps "…", left to the phone's Chinese font to centre; that is not seen on a phone.
+- **Logic never reads a word** — a recording's kind is kept as data and worded when it is drawn.
+
 ### Words FolloUp uses
 
 - **Idea, To-do, Note** — the three kinds of capture; **Follow-up** — one kept in view; **Sticky** — a follow-up shown
@@ -1318,13 +1337,16 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **An error says what happened and what to do next** — "Couldn't reach Wi-Fi. Check the network in Settings."
 - **A wait says what is happening** — "Transcribing…", never "Loading".
 - **An ellipsis is the one character "…", never three full stops** — the fonts hold U+2026, and every word the firmware writes
-  uses it ("Connecting…"). The one place three full stops stand is a word LVGL cuts to fit its line
+  uses it ("Connecting…"), but for the Chinese glass's "⋯" (Two languages). The one place three full stops stand is a word LVGL cuts to fit its line
   (`LV_LABEL_LONG_MODE_DOTS`): LVGL writes the dots itself, a full stop each, and offers no way to choose the character.
 
 ### Dates, times and numbers
 
 - **"Today, 8:12", "Yesterday", then "Mon 17 Nov"**; the clock in the person's 12- or 24-hour setting; a percentage
   with no space before `%`.
+- **In Chinese the 12-hour clock puts the part of day first, "下午2:34"** (the person, 2027-01-01: "12-hour, 下午2:34"),
+  and a date runs year, month, day: "2026年11月29日", "11月28日 周六". Home's date line stands the date before the
+  weekday. Time's wheels stand in the same order: AM/PM, hour, minute, then year, month, day.
 
 ## Components
 
@@ -1529,9 +1551,10 @@ serves, reached and used by the keys and by touch.
   - A to-do's actions are Open, Follow up (Remove follow-up), Mark complete (Mark incomplete on a done one) and Delete (Components → To-dos).
   - It opens with focus on the first option. On close, focus goes back to the row, ringed if the row had a ring.
 - **Chip, segment** — a chip is a rounded box `rounded.lg` as wide as its words, on the light dither, chosen with a
-  black edge of `spacing.stroke.strong` and the fill unchanged — the deck's chip, never a pill; a segment is up to four
-  choices on one light-dither track `spacing.target` high, `spacing.sm` round the items and between them, the chosen
-  item a black pill behind its white word; every item is a focus stop.
+  black edge of `spacing.stroke.strong` and the fill unchanged. It is the deck's chip, never a pill. A segment is up to
+  four choices on one light-dither track `spacing.target` high, with `spacing.sm` round the items and between them. Its
+  chosen item is a black pill behind its white word. Every item is a focus stop. A segment is for tabs only, the views
+  of one screen, as Summary's Notes and To-dos. A setting's choice is a dropdown, with two options as with fifteen.
 - **Sticky** (`sticky`) — one follow-up at a time as a card, an overlay over whichever screen's footer Sticky tile opens it, with its own focus group while it is open.
   - **The card** is a floating surface: `background`, `rounded.2xl`, and an edge in the light dither (`band`) 2 px wide, the one edge drawn in a
     dither (Exceptions → The Sticky's card). It takes elevation 3's offset and keyline.
@@ -1701,7 +1724,12 @@ serves, reached and used by the keys and by touch.
   with a select chevron `spacing.md` after the value, in the text input's frame. The frame is a `spacing.stroke.default` outline at `rounded.xl`
   at rest as well as focused, the ring outside it, and none while it is disabled. Its other form puts the name above it, as Time's time
   zone does: the name in `caption` `text-primary`, `spacing.pair-sm` over the field, which then holds the value alone, left, in
-  `text-primary`, for a value as long as a zone's. OK or a tap opens the select list, a bottom sheet. The sheet is full
+  `text-primary`, for a value as long as a zone's. Its third form draws no name (`DropdownName::kNone`): the field alone,
+  its value left, under a section heading that names it; the name still titles the list. Settings' Language section is
+  the heading "Language" and, `spacing.xs` under it, that field, first in the page and in the walk. Welcome's first card
+  carries the Language drop-down with its name above it, under the card's words, and that card's picture stands lower to
+  keep its room. The person chose a drop-down over a segment for a setting's choice (2027-01-01), and the first card
+  for the first run. OK or a tap opens the select list, a bottom sheet. The sheet is full
   width, anchored to the glass's bottom and hanging off its sides and bottom, so only its top edge shows: a
   `spacing.stroke.strong` outline round the top edge and its `rounded.2xl` corners, and the offset rising from it in
   `shadow-2`, elevation 2 (Elevation & Depth). From its top: the outline, `spacing.md`, the field's name in `label`, `spacing.md`, a list view of
@@ -1712,7 +1740,9 @@ serves, reached and used by the keys and by touch.
   or higher takes four, one lower takes three, never fewer. The sheet keeps its height, and the scroll indicator shows from the second page.
   It opens with focus on the chosen row, on its page. The page behind is out of the walk, and a touch above the sheet is
   eaten. OK on a row chooses it and closes, the field reporting one change. Cancel or the chosen row closes
-  with nothing changed. Focus goes back to the field. It appears and closes on a partial refresh.
+  with nothing changed. Focus goes back to the field. It appears and closes on a partial refresh. One field moves it on:
+  on Welcome's first card, a language the Sticky saved puts the focus on Next (`[P]` 2027-01-01,
+  [FOLLOUP_UI_PORT §18](docs/FOLLOUP_UI_PORT.md#18-how-welcome-is-built)).
   - **The save sheet** is the same sheet as an actions sheet with no field and no foot (Exceptions → The save sheet has no Cancel). "Save recording as" opens over the screen on top when a recording ends, on Note,
     with Note, To-do, Idea and Discard. It is `spacing.stroke.strong`, `spacing.md`, the title in `label`, `spacing.md`, four rows `spacing.md` apart, and `spacing.edge` to the glass: 400 px, its top edge at y 400, its rows at y 472, 552, 632 and 712.
     The rows stand `spacing.edge` in from the sides. A row chooses and closes it: Note, To-do and Idea save the recording as that kind, and Discard throws it away with no question. Only a row closes it, or, for a recording "Hey Sticky" started,

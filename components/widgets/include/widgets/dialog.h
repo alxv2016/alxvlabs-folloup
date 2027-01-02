@@ -32,7 +32,7 @@ struct DialogConfig {
     const char *title;
     const char *message;
     const char *action;  // named for what it does: "Delete"
-    const char *cancel;  // "Cancel"; nullptr is "Cancel"
+    const char *cancel;  // "Cancel"; nullptr is tr::kCommonCancel
     bool destructive;    // the action destroys something: the dialog opens with focus on Cancel (DESIGN → Components → Dialog)
     DialogDone done;
     void *user;

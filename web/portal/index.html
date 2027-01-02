@@ -21,50 +21,60 @@
   <link rel="stylesheet" href="/src/styles.css" />
 </head>
 <body>
+  <!-- No words are written here: data-t and data-t-label name each one's key in components/language/strings.json, and
+       src/main.ts writes them in the page's language (APP_ARCHITECTURE §13). The product's name in the title and on the
+       logo is the same in every language. -->
   <p class="vh" id="page-status" role="status"></p>
-  <div class="banner" id="banner" role="alert" hidden><span data-icon="triangle-alert"></span>Can't reach FolloUp. Join its Wi-Fi again. Trying…</div>
+  <div class="banner" id="banner" role="alert" hidden><span data-icon="triangle-alert"></span><span data-t="portal.banner"></span></div>
 
   <header class="top">
     <span class="logo" data-logo aria-label="FolloUp" role="img"></span>
     <div class="status">
-      <span class="badge wifi-badge off" id="wifi-badge"><i class="dot"></i><span id="wifi-word">Wi-Fi</span></span>
+      <span class="badge wifi-badge off" id="wifi-badge"><i class="dot"></i><span id="wifi-word" data-t="common.wifi"></span></span>
     </div>
   </header>
 
   <main id="page" inert>
     <div class="group top-group">
       <section class="card" id="networks">
-        <div class="card-head"><span data-icon="globe-check"></span><h2>Recent networks</h2></div>
-        <small id="status-wifi" role="status" hidden></small>
-        <small class="err" id="err-wifi" role="alert" hidden></small>
+        <div class="card-head"><span data-icon="globe-check"></span><h2 data-t="portal.recent"></h2></div>
+        <small class="ssid" id="status-wifi" role="status" hidden></small>
+        <small class="err ssid" id="err-wifi" role="alert" hidden></small>
         <div class="list" id="saved"></div>
       </section>
     </div>
 
     <div class="group">
-      <h2 class="overline">Device</h2>
+      <h2 class="overline" data-t="portal.device"></h2>
       <section class="card" id="time">
-        <div class="card-head"><span data-icon="clock"></span><h2>Time</h2></div>
-        <div class="reading"><p class="big" id="time-big">--:--</p><p class="desc" id="time-date"></p></div>
-        <div class="field"><span class="field-label" id="l-zone">Time zone</span>
+        <div class="card-head"><span data-icon="clock"></span><h2 data-t="time.title"></h2></div>
+        <div class="reading"><p class="big" id="time-big" data-t="common.time_unknown"></p><p class="desc" id="time-date"></p></div>
+        <div class="field"><span class="field-label" id="l-zone" data-t="time.zone"></span>
           <span class="select-wrap"><select class="select" id="sel-zone" aria-labelledby="l-zone"></select></span></div>
-        <div class="btns"><button class="btn outline" id="sync-time">Sync time</button><button class="btn ghost" id="hand-time">Set by hand</button></div>
+        <div class="btns"><button class="btn outline" id="sync-time" data-t="portal.sync_time"></button><button class="btn ghost" id="hand-time" data-t="portal.set_by_hand"></button></div>
         <small class="err" id="err-time" role="alert" hidden></small>
+      </section>
+
+      <!-- Each language in its own name, whatever the page speaks, so a reader finds their own. -->
+      <section class="card" id="language">
+        <div class="card-head"><span data-icon="languages"></span><h2 id="h-lang" data-t="language.label"></h2></div>
+        <span class="select-wrap"><select class="select" id="sel-lang" aria-labelledby="h-lang"><option value="en" lang="en" data-t="language.english"></option><option value="zh_CN" lang="zh-Hans" data-t="language.chinese"></option></select></span>
+        <small class="err" id="err-lang" role="alert" hidden></small>
       </section>
     </div>
 
     <div class="group">
-      <h2 class="overline">AI Agents</h2>
+      <h2 class="overline" data-t="portal.ai_agents"></h2>
       <section class="card" id="agents">
-        <div class="card-head"><span data-icon="astroid"></span><h2 id="h-agent">Agents</h2></div>
+        <div class="card-head"><span data-icon="astroid"></span><h2 id="h-agent" data-t="portal.agents"></h2></div>
         <ui-radio-group aria-labelledby="h-agent" class="radios" id="agent-group">
-          <label class="radio-row"><ui-radio value="gemini"><ui-radio-indicator></ui-radio-indicator></ui-radio><span class="grow">Gemini</span><span class="status" data-agent-state="gemini"></span></label>
+          <label class="radio-row"><ui-radio value="gemini"><ui-radio-indicator></ui-radio-indicator></ui-radio><span class="grow" data-t="portal.gemini"></span><span class="status" data-agent-state="gemini"></span></label>
         </ui-radio-group>
         <small class="err" id="err-agent" role="alert" hidden></small>
       </section>
 
       <section class="card" id="keys">
-        <div class="card-head"><span data-icon="key-round"></span><h2>API Keys</h2></div>
+        <div class="card-head"><span data-icon="key-round"></span><h2 data-t="portal.api_keys"></h2></div>
         <div class="list keys" id="key-list"></div>
       </section>
     </div>
@@ -74,20 +84,20 @@
   <ui-drawer id="wifi-sheet">
     <ui-drawer-backdrop hidden></ui-drawer-backdrop>
     <ui-drawer-content hidden class="nearby-sheet">
-      <div class="sheet-head glass-head"><ui-drawer-title>Nearby networks</ui-drawer-title></div>
-      <div class="list nearby" id="nearby" role="radiogroup" aria-label="Nearby networks"></div>
+      <div class="sheet-head glass-head"><ui-drawer-title data-t="portal.nearby"></ui-drawer-title></div>
+      <div class="list nearby" id="nearby" role="radiogroup" data-t-label="portal.nearby"></div>
       <div class="sheet-empty" id="nearby-empty" hidden><span class="empty-icon" data-icon="wifi" aria-hidden="true"></span><strong id="nearby-empty-line"></strong><small id="nearby-empty-hint"></small></div>
-      <div class="sheet-actions glass-foot" id="nearby-empty-actions" hidden><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="scan-again">Scan again</button></div>
+      <div class="sheet-actions glass-foot" id="nearby-empty-actions" hidden><ui-drawer-close><button class="btn outline" data-t="common.cancel"></button></ui-drawer-close><button class="btn primary" id="scan-again" data-t="portal.scan_again"></button></div>
       <div class="form glass-foot" id="join-form">
-        <div class="pw-field" id="pw-field" hidden><label class="field-label" for="pw" id="pw-label">Password</label>
+        <div class="pw-field" id="pw-field" hidden><label class="field-label ssid" for="pw" id="pw-label" data-t="portal.password"></label>
           <ui-password-input class="input-group" id="pw-group">
             <input id="pw" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
-            <ui-password-input-toggle><button class="btn ghost icon" aria-label="Show password"><span data-icon="eye"></span><span data-icon="eye-off"></span></button></ui-password-input-toggle>
+            <ui-password-input-toggle><button class="btn ghost icon" data-t-label="portal.show_password"><span data-icon="eye"></span><span data-icon="eye-off"></span></button></ui-password-input-toggle>
           </ui-password-input></div>
-        <p class="desc" id="join-hint" hidden></p>
-        <small id="join-status" role="status" hidden></small>
+        <p class="desc ssid" id="join-hint" hidden></p>
+        <small class="ssid" id="join-status" role="status" hidden></small>
         <small class="form-err" id="err-join" role="alert" hidden></small>
-        <div class="sheet-actions"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="join-go" disabled>Join</button></div>
+        <div class="sheet-actions"><ui-drawer-close><button class="btn outline" data-t="common.cancel"></button></ui-drawer-close><button class="btn primary" id="join-go" disabled data-t="portal.join"></button></div>
       </div>
     </ui-drawer-content>
   </ui-drawer>
@@ -95,52 +105,52 @@
   <ui-drawer id="net-details">
     <ui-drawer-backdrop hidden></ui-drawer-backdrop>
     <ui-drawer-content hidden>
-      <div class="sheet-head glass-head"><ui-drawer-title id="net-title">Network</ui-drawer-title></div>
+      <div class="sheet-head glass-head"><ui-drawer-title class="ssid" id="net-title" data-t="settings.network"></ui-drawer-title></div>
       <dl class="details" id="net-rows"></dl>
       <small class="form-err" id="err-forget" role="alert" hidden></small>
-      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Close</button></ui-drawer-close><button class="btn destructive" id="forget-go">Forget</button></div>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline" data-t="common.close"></button></ui-drawer-close><button class="btn destructive" id="forget-go" data-t="net.forget"></button></div>
     </ui-drawer-content>
   </ui-drawer>
 
   <ui-drawer id="key-add">
     <ui-drawer-backdrop hidden></ui-drawer-backdrop>
     <ui-drawer-content hidden>
-      <div class="sheet-head glass-head"><ui-drawer-title id="key-add-title">Add key</ui-drawer-title></div>
+      <div class="sheet-head glass-head"><ui-drawer-title id="key-add-title" data-t="portal.add_key"></ui-drawer-title></div>
       <p class="desc" id="key-add-desc"></p>
       <div class="form">
-        <label class="field-label" for="key-input" id="key-label">Key</label>
+        <label class="field-label" for="key-input" id="key-label" data-t="portal.key"></label>
         <ui-password-input class="input-group" id="key-group">
           <input id="key-input" class="input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <ui-password-input-toggle><button class="btn ghost icon" id="key-show" aria-label="Show key"><span data-icon="eye"></span><span data-icon="eye-off"></span></button></ui-password-input-toggle>
+          <ui-password-input-toggle><button class="btn ghost icon" id="key-show" data-t-label="portal.show_key"><span data-icon="eye"></span><span data-icon="eye-off"></span></button></ui-password-input-toggle>
         </ui-password-input>
         <small class="form-err" id="err-key" role="alert" hidden></small>
       </div>
-      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="key-save" disabled>Save</button></div>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline" data-t="common.cancel"></button></ui-drawer-close><button class="btn primary" id="key-save" disabled data-t="common.save"></button></div>
     </ui-drawer-content>
   </ui-drawer>
 
   <ui-drawer id="key-delete">
     <ui-drawer-backdrop hidden></ui-drawer-backdrop>
     <ui-drawer-content hidden>
-      <div class="sheet-head glass-head"><ui-drawer-title id="key-delete-title">Delete key?</ui-drawer-title></div>
+      <div class="sheet-head glass-head"><ui-drawer-title id="key-delete-title" data-t="portal.delete_key_title"></ui-drawer-title></div>
       <p class="desc" id="key-delete-desc"></p>
       <small class="form-err" id="err-key-delete" role="alert" hidden></small>
-      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn destructive" id="key-delete-go">Delete</button></div>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline" data-t="common.cancel"></button></ui-drawer-close><button class="btn destructive" id="key-delete-go" data-t="common.delete"></button></div>
     </ui-drawer-content>
   </ui-drawer>
 
   <ui-drawer id="time-hand">
     <ui-drawer-backdrop hidden></ui-drawer-backdrop>
     <ui-drawer-content hidden>
-      <div class="sheet-head glass-head"><ui-drawer-title>Set time by hand</ui-drawer-title></div>
+      <div class="sheet-head glass-head"><ui-drawer-title data-t="portal.set_time_title"></ui-drawer-title></div>
       <div class="form">
-        <label class="field-label" for="hand-date">Date</label>
+        <label class="field-label" for="hand-date" data-t="portal.date"></label>
         <div class="input-group"><input id="hand-date" class="input" type="date" /></div>
-        <label class="field-label" for="hand-clock">Time</label>
+        <label class="field-label" for="hand-clock" data-t="time.title"></label>
         <div class="input-group"><input id="hand-clock" class="input" type="time" /></div>
         <small class="form-err" id="err-hand" role="alert" hidden></small>
       </div>
-      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline">Cancel</button></ui-drawer-close><button class="btn primary" id="hand-save">Save</button></div>
+      <div class="sheet-actions glass-foot"><ui-drawer-close><button class="btn outline" data-t="common.cancel"></button></ui-drawer-close><button class="btn primary" id="hand-save" data-t="common.save"></button></div>
     </ui-drawer-content>
   </ui-drawer>
 

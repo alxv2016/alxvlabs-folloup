@@ -9,6 +9,7 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "lvgl_private.h"  // lv_group_t's list of stops, which PlaceRows orders
 #include "router/router.h"
@@ -176,7 +177,7 @@ void UpdateCounter(State *s, lv_obj_t *focused = nullptr)
         }
     }
     char words[32];
-    std::snprintf(words, sizeof words, "%d of %d", at + 1, total);
+    language::Format(words, sizeof words, tr::kCommonPageCount, {{"at", at + 1}, {"all", total}});
     lv_label_set_text(s->counter_words, words);
 }
 
@@ -575,6 +576,7 @@ void BuildWindow(State *s, int shown)
 void SetTimeline(const Timeline &timeline, const TimelineDay *days, int day_count, int focus)
 {
     State *s = Of(timeline.band);
+    const bool focus_in = s->group != nullptr && RowIndex(s, lv_group_get_focused(s->group)) >= 0;
     int pages = 1;
     const std::vector<Place> places = LayOut(days, day_count, s->pitch, &pages);
 
@@ -595,7 +597,8 @@ void SetTimeline(const Timeline &timeline, const TimelineDay *days, int day_coun
     // it was; with no new row it goes to the stop the rows stood before in the walk, the first after them, never to the group's other end.
     const int total = static_cast<int>(s->rows.size());
     const int at = focus >= 0 && focus < total ? focus : 0;
-    const int landing = total > 0 ? s->rows[at].page : 0;
+    // With no row asked for and the focus outside the timeline, on a footer's tile, the page shown stays.
+    const int landing = total == 0 ? 0 : focus < 0 && !focus_in ? std::min(s->page, pages - 1) : s->rows[at].page;
     BuildWindow(s, landing);
     lv_obj_t *target = total > 0 ? s->rows[at].obj : nullptr;
     if (target != nullptr) {
@@ -654,6 +657,17 @@ int TimelinePage(const Timeline &timeline)
 int TimelinePages(const Timeline &timeline)
 {
     return Of(timeline.band)->pages;
+}
+
+int TimelineTop(const Timeline &timeline)
+{
+    const State *s = Of(timeline.band);
+    for (size_t i = 0; i < s->rows.size(); ++i) {
+        if (s->rows[i].page == s->page) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
 }
 
 }  // namespace widgets

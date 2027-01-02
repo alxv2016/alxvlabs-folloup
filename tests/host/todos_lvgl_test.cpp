@@ -31,8 +31,10 @@
 #include "../../components/folloup/sticky.h"
 #include "../../components/folloup/timeline_page.h"
 #include "../../components/folloup/todos.h"
-#include "../../components/folloup/words.h"
+#include "language/language.h"
+#include "language/strings.h"
 #include "lvgl.h"
+#include "stand_ins/glass_words.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "stand_ins/world.h"
@@ -585,7 +587,7 @@ void TestPin()
     Choose(0, 1);  // Follow up
     Check(folloup::Todos().list.days[0].items[0].pinned && Pinned(0), "Follow up sets the pin and the row shows it");
     Check(OnCard("20261130-091500-t001")->follow_up && OnCard("20261130-091500-t001")->tag == RecordingTag::kTask, "the card's recording is a follow-up now, and still a to-do");
-    Check(std::string(folloup::Todos().list.days[0].items[0].tag) == "To-do" && !Ticked(0), "the to-do keeps its kind and its done flag");
+    Check(folloup::Todos().list.days[0].items[0].kind == folloup::RecordTag::kTask && !Ticked(0), "the to-do keeps its kind and its done flag");
     Check(Rows() == 9 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 9", "nothing moved and the list still counts nine");
     Check(widgets::ToastShowing() && ToastWords() == "Added to follow-ups" && s_success == ok0 + 1, "the toast says Added to follow-ups, with the success sound (" + ToastWords() + ")");
     Check(lv_group_get_focused(G()) == RowOf(0) && lv_obj_has_state(RowOf(0), LV_STATE_FOCUS_KEY), "the focus and the ring stay on the to-do: the toast stands under it");
@@ -615,7 +617,7 @@ void TestComplete()
     Check(RowOf(0) == row_before, "the row is the same object after Mark complete: it changed in place, nothing was rebuilt");
     Check(folloup::Todos().list.days[0].items[0].checked && Ticked(0), "Mark complete sets the to-do's done flag and ticks its box");
     Check(OnCard("20261130-091500-t001")->completed && !OnCard("20261130-091500-t001")->follow_up_completed, "the card's to-do is done, and no follow-up");
-    Check(!folloup::Todos().list.days[0].items[0].pinned && !Pinned(0) && std::string(folloup::Todos().list.days[0].items[0].tag) == "To-do", "the pin and the kind are as they were");
+    Check(!folloup::Todos().list.days[0].items[0].pinned && !Pinned(0) && folloup::Todos().list.days[0].items[0].kind == folloup::RecordTag::kTask, "the pin and the kind are as they were");
     Check(Rows() == 9 && Coords(RowOf(0)).y1 == 182 && CounterWords() == "1 of 9" && lv_obj_get_style_opa(RowOf(0), LV_PART_MAIN) == LV_OPA_COVER,
           "a done to-do keeps its place and its count, and is never greyed");
     Check(widgets::ToastShowing() && ToastWords() == "Marked complete" && s_complete == done0 + 1 && s_success == ok0 && s_error == bad0,
@@ -784,13 +786,13 @@ void TestSaveTranscribing()
     world::TranscriptionEnds("");
     Settle();
     // The to-do was saved a moment ago, so the news says it is kept without its words (the save's own failure, news.cpp's TellTranscription).
-    Check(ToastWords() == folloup::words::kSavedNoTranscript && s_error == bad0 + 1, "a failure's toast says the to-do is saved with no transcript (" + ToastWords() + ")");
+    Check(ToastWords() == std::string(tr::kRecordSavedNoTranscript) && s_error == bad0 + 1, "a failure's toast says the to-do is saved with no transcript (" + ToastWords() + ")");
     Check(TextOf(BodyOf(RowOf(3))) == "No transcript", "the to-do says No transcript again");
     // And one that Gemini's limit refuses.
     OpenWaiting();
     world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
     Settle();
-    Check(ToastWords() == folloup::words::kSavedNoTranscriptLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+    Check(ToastWords() == std::string(tr::kRecordSavedLimit) && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
           "Gemini\xE2\x80\x99s limit: saved with no transcript, in three lines, 128 px (" + ToastWords() + ")");
     router::PopToRoot();
     Settle();
@@ -862,7 +864,7 @@ void TestTranscribing()
     PushTodos();
     world::TranscriptionEnds("", "RESOURCE_EXHAUSTED");
     Settle();
-    Check(ToastWords() == folloup::words::kTranscribeLimit && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
+    Check(ToastWords() == std::string(tr::kTranscribeLimit) && widgets::ToastNow().box != nullptr && Coords(widgets::ToastNow().box).H() == 128,
           "Gemini\xE2\x80\x99s limit, in three lines, 128 px (" + ToastWords() + ")");
     SaveFrame("d5_limit");
     Home();
@@ -887,7 +889,7 @@ void TestWaitAgain()
     // The transcription ends, so no later screen opens on its wait.
     world::TranscriptionEnds("");
     Settle();
-    Check(ToastWords() == folloup::words::kSavedNoTranscript, "the end replaces the wait");
+    Check(ToastWords() == std::string(tr::kRecordSavedNoTranscript), "the end replaces the wait");
 }
 
 // The empty and no-card states: the task mark and one line, no header, no rail, no counter, no instruction; the mic slashed with no card.
@@ -1153,7 +1155,40 @@ void TestLive()
     world::mounted = false;
     const int bad0 = s_error;
     Choose(0, 1);  // Follow up
-    Check(widgets::ToastShowing() && ToastWords() == folloup::words::kFollowNoCard && s_error == bad0 + 1, "live: Follow up with no card says so (" + ToastWords() + ")");
+    Check(widgets::ToastShowing() && ToastWords() == std::string(tr::kFollowupAddNoCard) && s_error == bad0 + 1, "live: Follow up with no card says so (" + ToastWords() + ")");
+}
+
+// To-dos in Chinese: its rows, a to-do's sheet, the Delete dialog and the empty states, every word whole
+// (APP_ARCHITECTURE §13).
+void TestChinese()
+{
+    language::Show(language::Language::kChinese);
+    router::Rebuild();
+    const auto whole = [](const char *what, const char *frame) {
+        const std::string faults = glass_words::Faults();
+        Check(faults.empty(), std::string(what) + " is whole in Chinese" + faults);
+        SaveFrame(frame);
+    };
+    const std::vector<RecordingEntry> card = {
+        world::Recording("zh-t1", RecordingTag::kTask, world::At(2026, 11, 30, 10, 42), 10000, "订购USB-C连接器和一卷黑色耗材"),
+        world::Recording("zh-t2", RecordingTag::kTask, world::At(2025, 11, 26, 11, 30), 7000, "周四去取干洗的衣服", false, true),
+    };
+    Open(card);
+    whole("To-dos", "zh_rest");
+    Ring(0);
+    Click(RowOf(0));
+    whole("a to-do's sheet", "zh_sheet");
+    Click(lv_group_get_obj_by_index(G(), 2));
+    whole("the Delete dialog", "zh_dialog");
+    widgets::CloseDialog();
+    Settle();
+    Open({});
+    whole("To-dos with none", "zh_empty");
+    Open(card, false);
+    whole("To-dos with no card", "zh_nocard");
+    language::Show(language::Language::kEnglish);
+    router::Rebuild();
+    Settle();
 }
 
 void RunChecks()
@@ -1179,6 +1214,7 @@ void RunChecks()
     TestStickyTile();
     TestLive();
     SaveStates();
+    TestChinese();
 }
 
 }  // namespace

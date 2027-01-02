@@ -3,33 +3,24 @@
 #include "card.h"
 #include "design_tokens.h"
 #include "footer.h"
+#include "language/strings.h"
 #include "request_button.h"
 #include "router/router.h"
 #include "ui.h"
 #include "widgets/toast.h"
 #include "widgets/widgets.h"
-#include "words.h"
 
 namespace folloup::summary {
 namespace dt = design_tokens;
 
 namespace {
 
-// The words only Summary says (toast_and_summary_strings1); the ones other screens share are words.h's. A curly apostrophe is \xE2\x80\x99 and the
-// ellipsis \xE2\x80\xA6.
-constexpr const char *kTitle = "Summaries";
-constexpr const char *kSegmentWords[2] = {"Notes", "To-dos"};
-constexpr const char *kSummarize = "Summarize";
-constexpr const char *kSummarizing = "Summarizing\xE2\x80\xA6";
-constexpr const char *kNoSummary[2] = {"No summary of your notes yet", "No summary of your to-dos yet"};
-constexpr const char *kNothing[2] = {"No notes to summarize yet", "No to-dos to summarize yet"};
-constexpr const char *kNeedWifi = "Summaries need Wi-Fi. Connect to a network to get one.";
-constexpr const char *kNeedGemini = "Summaries need Gemini. Check its key on the FolloUp setup page.";
-constexpr const char *kWaiting[2] = {"Summarizing your notes\xE2\x80\xA6", "Summarizing your to-dos\xE2\x80\xA6"};
-constexpr const char *kDone[2] = {"Notes summarized", "To-dos summarized"};
-constexpr const char *kFailed[2] = {"Couldn\xE2\x80\x99t summarize your notes. Try again.", "Couldn\xE2\x80\x99t summarize your to-dos. Try again."};
-constexpr const char *kLimit = "Couldn\xE2\x80\x99t summarize: Gemini\xE2\x80\x99s at its limit. Try later.";
-constexpr const char *kNotStarted = "Couldn\xE2\x80\x99t start the summary. Try again.";
+// The words that differ with the segment, Notes' first (At).
+constexpr const language::Text *kNoSummary[2] = {&tr::kSummaryNoneNotes, &tr::kSummaryNoneTodos};
+constexpr const language::Text *kNothing[2] = {&tr::kSummaryNoNotes, &tr::kSummaryNoTodos};
+constexpr const language::Text *kWaiting[2] = {&tr::kSummaryWaitNotes, &tr::kSummaryWaitTodos};
+constexpr const language::Text *kDone[2] = {&tr::kSummaryDoneNotes, &tr::kSummaryDoneTodos};
+constexpr const language::Text *kFailed[2] = {&tr::kSummaryFailedNotes, &tr::kSummaryFailedTodos};
 
 // The column is the glass less Home's `md` either side, as Follow-ups' and the Sticky's are; the title `md` under the bar, then `lg` to the segment, `lg` to
 // the view. The view holds whole lines of `caption-loose` (a 40 px line at the 26 px scale) and ends `md` over the button, which stands on the footer's room.
@@ -81,13 +72,13 @@ const SummaryText &TextOf(const SummaryData &data, SummaryKind kind)
 const char *CauseOf(const SummaryData &data, SummaryKind kind)
 {
     if (!data.wifi) {
-        return kNeedWifi;
+        return tr::kSummaryNeedsWifi;
     }
     if (!data.gemini) {
-        return kNeedGemini;
+        return tr::kSummaryNeedsGemini;
     }
     if (TextOf(data, kind).sources == 0) {
-        return kNothing[At(kind)];
+        return *kNothing[At(kind)];
     }
     return nullptr;
 }
@@ -103,9 +94,9 @@ const char *ReasonOf(const SummaryData &data, SummaryKind kind)
         return cause;
     }
     if (!data.card) {
-        return words::kNoCard;
+        return tr::kCommonNoSdCard;
     }
-    return kNoSummary[At(kind)];
+    return *kNoSummary[At(kind)];
 }
 
 // With no summary showing and a cause the request cannot be made for, Summarize is disabled and the view's line is its reason (DESIGN → States → Disabled).
@@ -143,7 +134,7 @@ void ShowKind(const SummaryData &data)
 // the person has not moved it since. A button disabled for a cause, or by a request that ended into one, gets no ring back.
 void ShowButton(const SummaryData &data)
 {
-    lv_label_set_text(lv_obj_get_child(s.button, 0), Busy(data) ? kSummarizing : kSummarize);
+    lv_label_set_text(lv_obj_get_child(s.button, 0), Busy(data) ? tr::kSummarySummarizing : tr::kSummarySummarize);
     // Only a ring that was showing on Summarize waits on the half (SetButtonOff).
     SetButtonOff(s.button, Busy(data) || Blocked(data, s.kind), Busy(data), lv_obj_get_child(s.segment, static_cast<int32_t>(At(s.kind))), s.parked, /*park_unringed=*/false);
 }
@@ -167,15 +158,15 @@ void Tell(const SummaryRequest &request)
     case SummaryPhase::kIdle:
         break;
     case SummaryPhase::kStarted:
-        widgets::ShowToast(s.root, widgets::ToastKind::kWait, kWaiting[at], kButtonY);
+        widgets::ShowToast(s.root, widgets::ToastKind::kWait, *kWaiting[at], kButtonY);
         break;
     case SummaryPhase::kSucceeded:
-        widgets::ShowToast(s.root, widgets::ToastKind::kDone, kDone[at], kButtonY);
+        widgets::ShowToast(s.root, widgets::ToastKind::kDone, *kDone[at], kButtonY);
         break;
     case SummaryPhase::kFailed: {
-        const char *words = request.failure == SummaryFailure::kLimit        ? kLimit
-                            : request.failure == SummaryFailure::kNotStarted ? kNotStarted
-                                                                             : kFailed[at];
+        const language::Text &words = request.failure == SummaryFailure::kLimit        ? tr::kSummaryLimit
+                                      : request.failure == SummaryFailure::kNotStarted ? tr::kSummaryStartFailed
+                                                                                       : *kFailed[at];
         widgets::ShowToast(s.root, widgets::ToastKind::kError, words, kButtonY);
         break;
     }
@@ -238,28 +229,38 @@ void OnToastGone()
     }
 }
 
+// Everything but the segment's choice, which outlives a build: a change of language builds the screen again
+// (router::Rebuild). Make puts it back to Notes.
+void Reset()
+{
+    const SummaryKind kind = s.kind;
+    s = Parts{};
+    s.kind = kind;
+}
+
 void OnRootDelete(lv_event_t *e)
 {
     if (lv_event_get_target_obj(e) == s.root) {
         widgets::ClearToastGone(OnToastGone);  // only its own: the next screen may have set its callback already
-        s = Parts{};
+        Reset();
     }
 }
 
 void Create(lv_obj_t *root, lv_group_t *, void *)
 {
-    s = Parts{};
+    Reset();
     s.root = root;
     widgets::SetToastGone(OnToastGone);
     ui::StyleScreen(root);
     lv_obj_add_event_cb(root, OnRootDelete, LV_EVENT_DELETE, nullptr);
     s.bar = widgets::MakeStatusBar(root);
 
-    MakeTitle(root, kTitle);
+    MakeTitle(root, tr::kHomeSummaries);
 
     // The segment: each choice a stop, the ring inside its track.
     lv_obj_t *segment_host = widgets::MakePlaced(root, kColumnX, kSegmentY, kColumnW, dt::kSpacingTarget, true);
-    s.segment = widgets::MakeSegment(segment_host, kSegmentWords, 2, 0);
+    const char *const kinds[2] = {tr::kKindNotes, tr::kKindTodos};
+    s.segment = widgets::MakeSegment(segment_host, kinds, 2, static_cast<int>(At(s.kind)));
     lv_obj_add_event_cb(s.segment, OnSegment, LV_EVENT_VALUE_CHANGED, nullptr);
 
     // The summary: no box, `caption-loose`, the lane inside the ring; and in its place, when there is none, the star over the line that says why.
@@ -276,7 +277,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
     lv_obj_add_flag(s.empty, LV_OBJ_FLAG_HIDDEN);
 
     // The one call to action, last of the screen's controls: the footer's five follow it.
-    s.button = widgets::MakeButton(root, kSummarize, widgets::ButtonVariant::kAction, kColumnW);
+    s.button = widgets::MakeButton(root, tr::kSummarySummarize, widgets::ButtonVariant::kAction, kColumnW);
     lv_obj_add_flag(s.button, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_set_pos(s.button, kColumnX, kButtonY);
     lv_obj_add_event_cb(s.button, OnSummarize, LV_EVENT_CLICKED, nullptr);
@@ -292,6 +293,7 @@ void Create(lv_obj_t *root, lv_group_t *, void *)
 
 std::unique_ptr<router::Screen> Make()
 {
+    s.kind = SummaryKind::kNotes;
     return router::MakeScreen(Create);
 }
 

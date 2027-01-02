@@ -5,10 +5,12 @@
 
 #include "design_tokens.h"
 #include "internal/base.h"
+#include "language/strings.h"
 #include "lvgl_display.h"
 #include "router/router.h"
 #include "widgets/button.h"
 #include "widgets/page_dots.h"
+#include "widgets/wrap.h"
 
 namespace widgets {
 namespace dt = design_tokens;
@@ -26,6 +28,7 @@ struct State {
     lv_obj_t *title, *body, *words, *dots;
     lv_obj_t *back, *skip, *next, *next_label;
     lv_obj_t *pictures[kPageDotsMax];  // each card's illustration holder, nullptr for a card with none
+    lv_obj_t *attached[kPageDotsMax];  // each card's own control (AttachToCarouselCard), nullptr for a card with none
 };
 
 State *Of(lv_obj_t *card)
@@ -40,14 +43,17 @@ void Show(lv_obj_t *card, int index)
     State *s = Of(card);
     index = std::clamp(index, 0, s->count - 1);
     s->index = index;
-    lv_label_set_text(s->title, s->cards[index].title);
-    lv_label_set_text(s->body, s->cards[index].body);
+    SetWrappedWords(s->title, s->cards[index].title);
+    SetWrappedWords(s->body, s->cards[index].body);
     char words[24];
-    std::snprintf(words, sizeof words, "%d of %d", index + 1, s->count);
+    language::Format(words, sizeof words, tr::kCommonPageCount, {{"at", index + 1}, {"all", s->count}});
     lv_label_set_text(s->words, words);
     SetPageDot(s->dots, index);
-    lv_label_set_text(s->next_label, index == s->count - 1 ? "Done" : "Next");
+    lv_label_set_text(s->next_label, index == s->count - 1 ? tr::kCommonDone : tr::kCommonNext);
     for (int i = 0; i < s->count; ++i) {
+        if (s->attached[i] != nullptr) {
+            router::SetHiddenHandingFocus(s->attached[i], i != index, s->next);
+        }
         if (s->pictures[i] == nullptr) {
             continue;
         }
@@ -159,7 +165,7 @@ void MakeIndicator(State *s, lv_obj_t *content)
     s->dots = MakePageDots(indicator, s->count, s->index);
     // Skip is the first stop: a ghost link, `caption`, flush right at the row's end (out of the row's flow, so the
     // words and the dots keep theirs).
-    s->skip = MakeLink(indicator, "Skip");
+    s->skip = MakeLink(indicator, tr::kCommonSkip);
     lv_obj_set_ignore_layout(s->skip, true);
     lv_obj_align(s->skip, LV_ALIGN_RIGHT_MID, 0, 0);
 }
@@ -175,9 +181,9 @@ void MakeFooter(State *s, lv_obj_t *screen)
     lv_obj_set_style_pad_hor(footer, dt::kSpacingEdge, 0);
     detail::LetRingOut(footer);
     const int32_t y = (dt::kSpacingFooter - dt::kSpacingTarget) / 2;
-    s->back = MakeButton(footer, "Back", ButtonVariant::kOutline, kSlot);
+    s->back = MakeButton(footer, tr::kCommonBack, ButtonVariant::kOutline, kSlot);
     lv_obj_set_pos(s->back, kSlot + dt::kSpacingMd, y);
-    s->next = MakeButton(footer, "Next", ButtonVariant::kAction, kSlot);
+    s->next = MakeButton(footer, tr::kCommonNext, ButtonVariant::kAction, kSlot);
     lv_obj_set_pos(s->next, 2 * (kSlot + dt::kSpacingMd), y);
     s->next_label = lv_obj_get_child(s->next, 0);
 }
@@ -260,6 +266,18 @@ lv_obj_t *CarouselPicture(const Carousel &carousel, int index)
 {
     const State *s = Of(carousel.card);
     return index >= 0 && index < s->count ? s->pictures[index] : nullptr;
+}
+
+void AttachToCarouselCard(const Carousel &carousel, int index, lv_obj_t *object)
+{
+    State *s = Of(carousel.card);
+    if (index < 0 || index >= s->count) {
+        return;
+    }
+    lv_obj_set_parent(object, carousel.card);
+    lv_obj_add_flag(object, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    s->attached[index] = object;
+    router::SetHiddenHandingFocus(object, index != s->index, s->next);
 }
 
 }  // namespace widgets
